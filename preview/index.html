@@ -296,9 +296,13 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
         <select class="sel" id="f-lineup" aria-label="Lineup"><option value="">Any lineup</option><option value="confirmed">Confirmed</option><option value="projected">Projected</option></select>
         <select class="sel" id="f-sort" aria-label="Sort">
           <option value="zone_fit">Sort: Zone Fit</option>
+          <option value="laser">Sort: Laser</option>
+          <option value="moonshot">Sort: Moonshot</option>
+          <option value="contact">Sort: Contact</option>
+          <option value="freq">Sort: Freq</option>
           <option value="hr_in_both_bands">Sort: HR both bands</option>
           <option value="hr_both_bands_rate_pct">Sort: HR band rate</option>
-          <option value="recent_avg_ev">Sort: Recent EV</option>
+          <option value="recent_form_score">Sort: Recent form</option>
           <option value="environment_score_pct">Sort: Environment</option>
           <option value="zs_met_count">Sort: ZS Form</option>
           <option value="pitcher_hr_rate_allowed_pct">Sort: Pitcher HR% allowed</option>
@@ -610,6 +614,9 @@ $('f-reset').addEventListener('click', () => {
 /* ---------- cards ---------- */
 function cardHTML(r, rank){
   const t = r.tier; const id = pidOf(r.batter, r);
+  const mb = [['Laser', r.laser],['Moonshot', r.moonshot],['Contact', r.contact],['Freq', r.freq]].map(([l,v]) => {
+    const n = num(v); return `<div class="mb"><div class="l"><span>${l}</span><b>${n===null?'—':Math.round(n)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`;
+  }).join('');
   return `<button class="card ${tierClass(t)}" data-b="${esc(r.batter)}" data-p="${esc(r.pitcher)}">
     <span class="rank">#${rank}</span>
     <div class="photo">${avatarHTML(r.batter, id)}${logoHTML(r.batter_team)}</div>
@@ -620,6 +627,7 @@ function cardHTML(r, rank){
       <div class="htags"><span class="tag ${r.lineup_status==='confirmed'?'c':'p'}">${r.lineup_status==='confirmed'?'✓ Confirmed':'Projected'}</span>${r.pitch_types?`<span class="tag">${esc(r.pitch_types)}</span>`:''}</div>
     </div>
     <div class="score"><div class="zf"><small>ZONE FIT</small>${fmt(r.zone_fit)}</div><span class="badge b-${slug(t)}">${esc(t)}</span></div>
+    <div class="minibars">${mb}</div>
   </button>`;
 }
 function renderCards(){
@@ -727,6 +735,12 @@ function heroHTML(d){
     </div>
   </div>`;
 }
+function breakdownHTML(d){
+  const parts = [['Laser', d.laser], ['Moonshot', d.moonshot], ['Contact', d.contact], ['Freq', d.freq]];
+  return `<div class="sec"><h3>Zone Fit Breakdown</h3><div class="brk">` +
+    parts.map(([l,v]) => { const n = num(v); return `<div class="brk-row"><div class="top2"><span>${l}</span><b>${n===null?'—':n.toFixed(1)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`; }).join('') +
+    `</div></div>`;
+}
 function statsHTML(d){
   const env = num(d.environment_score_pct);
   const envTxt = env === null ? '—' : (env > 0 ? '+' : '') + env + '%';
@@ -738,7 +752,7 @@ function statsHTML(d){
     ${st('HR Both-Bands Rate', fmt(d.hr_both_bands_rate_pct, 2, '%'), `Both ${esc(d.hr_in_both_bands ?? 0)} · All 3 ${esc(d.hr_in_all_bands ?? 0)}`)}
     ${st('HR In Bands', `${esc(d.hr_in_ev_band ?? 0)} / ${esc(d.hr_in_dist_band ?? 0)} / ${esc(d.hr_in_la_band ?? 0)}`, 'EV / Distance / Launch angle')}
     ${st('Avg HR', fmt(d.avg_hr_ev, 1), `${fmt(d.avg_hr_dist, 0)} ft · EV mph`)}
-    ${st('Recent Form', fmt(d.recent_avg_ev, 1), `Avg EV mph · Dist ${fmt(d.recent_avg_distance,0)} ft (L${esc(rfDays)}D)`)}
+    ${st('Recent Form', fmt(d.recent_form_score, 1), `EV ${fmt(d.recent_avg_ev,1)} · Dist ${fmt(d.recent_avg_distance,0)} (L${esc(rfDays)}D)`)}
     ${st('Pitcher Allowed', fmt(d.pitcher_barrel_pct_allowed, 1, '%') + ' Brl', `${fmt(d.pitcher_hr_rate_allowed_pct, 2, '%')} HR rate allowed`)}
     ${st('Environment', envTxt, 'Park + weather', envCol)}
     ${st('ZS Form', `${esc(d.zs_met_count ?? '—')}/${esc(d.zs_total_evaluable ?? '—')}`, 'criteria met')}
@@ -749,6 +763,7 @@ function matchupHTML(d, st, withHero){
   const merged = Object.assign({}, z, d);
   ['zones','usage','pitcher_zones','zs_metrics','zs_criteria_results'].forEach(k => { if(z[k] !== undefined) merged[k] = z[k]; });
   return (withHero ? heroHTML(merged) : '') +
+    breakdownHTML(merged) +
     `<div class="sec"><h3>Shark Sonar</h3><div class="sd">Hitter zone strength vs pitcher zone attack</div><div class="insight" style="margin-bottom:10px"><b>Read:</b> ${insightText(merged)}</div>${sonarBlockHTML(merged, st)}</div>` +
     statsHTML(merged);
 }
