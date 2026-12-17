@@ -93,6 +93,7 @@ img{display:block;}
 .photo{position:relative;width:64px;height:64px;}
 .avatar{width:64px;height:64px;border-radius:50%;background:#0a1522;border:2px solid var(--tc);overflow:hidden;display:flex;align-items:center;justify-content:center;font-family:'Oswald',sans-serif;font-size:20px;color:var(--dim);}
 .avatar img{width:100%;height:100%;object-fit:cover;object-position:top;}
+.avatar.has-img .ini{display:none;}
 .tlogo{position:absolute;right:-4px;bottom:-3px;width:24px;height:24px;border-radius:50%;background:#0b1420;border:1px solid var(--line2);padding:2px;object-fit:contain;}
 .tlogo.txt{display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--dim);padding:0;}
 .who{min-width:0;}
@@ -270,7 +271,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <div class="slate-head">
         <div>
           <h1 class="h1">HR <span>Leaderboard</span></h1>
-          <div class="sub" id="slate-sub">Zone Fit = 35% Laser + 35% Moonshot + 15% Contact + 15% Freq</div>
+          <div class="sub" id="slate-sub">Every matchup ranked by Zone Fit</div>
         </div>
       </div>
       <div class="games" id="games"></div>
@@ -390,7 +391,7 @@ const headshotUrl = id => `https://a.espncdn.com/i/headshots/mlb/players/full/${
 const slug = t => String(t||'Secondary').replace(/\s+/g,'-');
 const tierClass = t => 't-' + slug(t);
 const TIERS = ['Megalodon','Great White','Hammerhead','Secondary'];
-function tierOf(r){ if(r.tier && TIERS.includes(r.tier)) return r.tier; const z = num(r.zone_fit); if(z===null) return 'Secondary'; return z>=64?'Megalodon':z>=60?'Great White':z>=54?'Hammerhead':'Secondary'; }
+function tierOf(r){ return (r.tier && TIERS.includes(r.tier)) ? r.tier : 'Secondary'; }
 
 /* ---------- CSV parser (no external library) ---------- */
 function parseCSV(text){
@@ -451,9 +452,10 @@ function resolveMissing(names){
     rerenderAll();
   });
 }
+function markLoadedAvatars(root){ (root||document).querySelectorAll('.avatar img').forEach(im => { if(im.complete && im.naturalWidth > 0) im.parentElement.classList.add('has-img'); }); }
 function avatarHTML(name, id, tier){
-  const img = id ? `<img src="${headshotUrl(id)}" alt="" loading="lazy" onerror="this.remove()">` : '';
-  return `<div class="avatar">${esc(initials(name))}${img}</div>`;
+  const img = id ? `<img src="${headshotUrl(id)}" alt="" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">` : '';
+  return `<div class="avatar"><span class="ini">${esc(initials(name))}</span>${img}</div>`;
 }
 function logoHTML(team){
   const u = logoUrl(team);
@@ -734,9 +736,9 @@ function heroHTML(d){
   </div>`;
 }
 function breakdownHTML(d){
-  const parts = [['Laser', d.laser, '35%'], ['Moonshot', d.moonshot, '35%'], ['Contact', d.contact, '15%'], ['Freq', d.freq, '15%']];
-  return `<div class="sec"><h3>Zone Fit Breakdown</h3><div class="sd">Zone Fit = 35% Laser + 35% Moonshot + 15% Contact + 15% Freq</div><div class="brk">` +
-    parts.map(([l,v,w]) => { const n = num(v); return `<div class="brk-row"><div class="top2"><span>${l}<span class="w">weight ${w}</span></span><b>${n===null?'—':n.toFixed(1)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`; }).join('') +
+  const parts = [['Laser', d.laser], ['Moonshot', d.moonshot], ['Contact', d.contact], ['Freq', d.freq]];
+  return `<div class="sec"><h3>Zone Fit Breakdown</h3><div class="brk">` +
+    parts.map(([l,v]) => { const n = num(v); return `<div class="brk-row"><div class="top2"><span>${l}</span><b>${n===null?'—':n.toFixed(1)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`; }).join('') +
     `</div></div>`;
 }
 function statsHTML(d){
@@ -874,6 +876,7 @@ function pollMeta(initial){
     S.meta = m; renderHeader(); if(!S.archive) renderGames(); renderNotice();
   }).catch(() => { if(initial) return loadAll(true); });
 }
+new MutationObserver(() => markLoadedAvatars()).observe(document.body, {childList:true, subtree:true});
 pollMeta(true).then(() => {
   const h = decodeURIComponent(location.hash || '');
   if(h.startsWith('#matchup=')){
