@@ -360,7 +360,6 @@
           <button data-sort="zone_fit" data-dir="desc">Best Zone Fit</button>
           <button data-sort="hr_in_both_bands" data-dir="desc">Best HR Both-Bands</button>
           <button data-sort="hr_both_bands_rate_pct" data-dir="desc">Best HR Rate</button>
-          <button data-sort="recent_form_score" data-dir="desc">Hottest Recent Form</button>
           <button data-sort="environment_score_pct" data-dir="desc">Best Environment</button>
           <button data-sort="zs_met_count" data-dir="desc">Best ZS Form</button>
           <button data-sort="pitcher_hr_rate_allowed_pct" data-dir="desc">Most Hittable Pitcher</button>
@@ -465,8 +464,6 @@
 
         <div class="ze-summary">
           <div><div class="ze-stat-label">Zone Fit</div><div class="ze-stat-val ze-tierbadge" id="ze-tier"></div></div>
-          <div><div class="ze-stat-label">Laser / Moonshot</div><div class="ze-stat-val" id="ze-lasermoon"></div></div>
-          <div><div class="ze-stat-label">Contact</div><div class="ze-stat-val" id="ze-contact"></div></div>
           <div><div class="ze-stat-label">HR Both-Bands Rate</div><div class="ze-stat-val" id="ze-hrrate" style="color:var(--teal)"></div><div class="ze-stat-sub" id="ze-hrrate-sub"></div></div>
           <div><div class="ze-stat-label">Pitcher Suppression</div><div class="ze-stat-val" id="ze-pitchervuln"></div><div class="ze-stat-sub" id="ze-pitchervuln-sub"></div></div>
           <div><div class="ze-stat-label">Recent Form</div><div class="ze-stat-val" id="ze-recentform"></div><div class="ze-stat-sub" id="ze-recentform-sub"></div></div>
@@ -550,12 +547,12 @@ let zdSortDir = 'desc';
 
 const ZD_LABELS = {
   date:'Date', batter:'Batter', batter_team:'Team', pitcher:'Pitcher', pitcher_team:'Opp', game:'Game', pitch_types:'Pitches', pitcher_hand:'P.Hand', batter_hand:'B.Hand', lineup_status:'Lineup',
-  laser:'Laser', moonshot:'Moonshot', contact:'Contact', freq:'Freq', zone_fit:'Zone Fit', tier:'Tier',
-  overlap_ev:'Ov.EV', overlap_barrel:'Ov.Brl', overlap_iso:'Ov.ISO', pa_count:'PA',
+  zone_fit:'Zone Fit', tier:'Tier',
+  pa_count:'PA',
   total_hr:'Tot HR', hr_in_ev_band:'HR EV Band', hr_in_dist_band:'HR Dist Band', hr_in_la_band:'HR LA Band',
   hr_in_both_bands:'HR Both', hr_in_all_bands:'HR All 3', hr_both_bands_rate_pct:'HR Both %',
   avg_hr_ev:'Avg HR EV', avg_hr_dist:'Avg HR Dist', pitcher_barrel_pct_allowed:'P.Brl% Allow',
-  pitcher_hr_rate_allowed_pct:'P.HR% Allow', recent_form_score:'Recent Form', recent_avg_ev:'Recent EV',
+  pitcher_hr_rate_allowed_pct:'P.HR% Allow', recent_avg_ev:'Recent EV',
   recent_avg_distance:'Recent Dist',
   zs_games_found:'ZS Games', zs_fb_pct:'ZS FB%', zs_gb_pct:'ZS GB%', zs_hh_pct:'ZS HH%', zs_barrel_pct:'ZS Barrel%',
   zs_ev:'ZS EV', zs_slg:'ZS SLG', zs_iso:'ZS ISO', zs_met_count:'ZS Met', zs_total_evaluable:'ZS Total',
@@ -563,9 +560,9 @@ const ZD_LABELS = {
   environment_score_pct:'Environment (park+weather)'
 };
 const ZD_COLS = Object.keys(ZD_LABELS);
-const ZD_DEFAULT_VISIBLE = ['batter','pitcher','pitch_types','pitcher_hand','lineup_status','laser','moonshot',
-  'contact','freq','zone_fit','tier','hr_in_both_bands','hr_both_bands_rate_pct','pitcher_barrel_pct_allowed',
-  'pitcher_hr_rate_allowed_pct','recent_form_score','environment_score_pct'];
+const ZD_DEFAULT_VISIBLE = ['batter','pitcher','pitch_types','pitcher_hand','lineup_status',
+  'zone_fit','tier','hr_in_both_bands','hr_both_bands_rate_pct','pitcher_barrel_pct_allowed',
+  'pitcher_hr_rate_allowed_pct','recent_avg_ev','environment_score_pct'];
 let zdVisibleCols = new Set(ZD_DEFAULT_VISIBLE);
 const ZD_TIER_STYLE = {
   Megalodon:'background:var(--gold-dim);color:var(--gold);',
@@ -1140,16 +1137,13 @@ function zeRender(){
   tierEl.textContent = `${d.zone_fit} \u00b7 ${d.tier}`;
   tierEl.style.background = bg; tierEl.style.color = fg;
 
-  document.getElementById('ze-lasermoon').textContent = `${d.laser} / ${d.moonshot}`;
-  document.getElementById('ze-contact').textContent = d.contact + '%';
   document.getElementById('ze-hrrate').textContent = d.hr_both_bands_rate_pct + '%';
   document.getElementById('ze-hrrate-sub').textContent =
     `${d.total_hr || 0} HR total \u00b7 EV:${d.hr_in_ev_band || 0} Dist:${d.hr_in_dist_band || 0} LA:${d.hr_in_la_band || 0} All3:${d.hr_in_all_bands || 0}`;
   const pBarrel = d.pitcher_barrel_pct_allowed, pHrRate = d.pitcher_hr_rate_allowed_pct;
   document.getElementById('ze-pitchervuln').textContent = pBarrel != null ? `${pBarrel}% Brl` : '\u2014';
   document.getElementById('ze-pitchervuln-sub').textContent = pHrRate != null ? `${pHrRate}% HR rate allowed` : 'No data';
-  const rfScore = d.recent_form_score;
-  document.getElementById('ze-recentform').textContent = rfScore == null ? '\u2014' : rfScore;
+  document.getElementById('ze-recentform').textContent = d.recent_avg_ev == null ? '\u2014' : d.recent_avg_ev;
   const rfEv = d.recent_avg_ev, rfDist = d.recent_avg_distance, rfDays = d.recent_days;
   document.getElementById('ze-recentform-sub').textContent =
     (rfEv != null || rfDist != null)
