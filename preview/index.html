@@ -235,12 +235,72 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
   .updated{font-size:9px;}
   .brand-tag{display:none;}
   .h1{font-size:22px;}
-  .bottom{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(9,16,25,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);height:calc(64px + env(safe-area-inset-bottom));}
+  .bottom{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(9,16,25,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);height:calc(64px + env(safe-area-inset-bottom));}
   .bottom button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--faint);font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;}
   .bottom button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;}
   .bottom button.on{color:var(--teal);}
   .chips{margin:0 -12px;padding-left:12px;padding-right:12px;}
   .games{margin:0 -12px;padding-left:12px;padding-right:12px;}
+}
+
+/* ---------- matchup lookup ---------- */
+.lk-form{display:grid;grid-template-columns:1fr auto 1fr auto;gap:10px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;}
+.lk-field label{display:block;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--faint);margin-bottom:5px;}
+.ac{position:relative;}
+.ac input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:11px 12px;font-size:16px;outline:none;}
+.ac input:focus{border-color:var(--teal);}
+.ac input.picked{border-color:var(--teal);background:var(--teal-dim);}
+.ac-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;background:var(--card2);border:1px solid var(--line2);border-radius:10px;max-height:300px;overflow:auto;display:none;box-shadow:0 14px 40px rgba(0,0,0,.5);}
+.ac-list.on{display:block;}
+.ac-item{display:flex;align-items:center;gap:10px;padding:8px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid var(--line);}
+.ac-item:last-child{border-bottom:0;}
+.ac-item.hl,.ac-item:hover{background:var(--teal-dim);}
+.ac-item .avatar{width:30px;height:30px;flex:none;}
+.ac-item .ac-meta{color:var(--faint);font-size:11px;margin-left:auto;white-space:nowrap;}
+.ac-empty{padding:10px;color:var(--faint);font-size:12px;}
+.lk-vs{font-family:'Oswald',sans-serif;color:var(--faint);font-size:14px;padding-bottom:12px;}
+.lk-go{background:var(--teal);color:#04231e;border:0;border-radius:10px;padding:12px 20px;font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;font-weight:600;white-space:nowrap;}
+.lk-go:disabled{opacity:.4;cursor:default;}
+.lk-msg{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);font-size:13px;color:var(--dim);display:flex;gap:10px;align-items:center;}
+.lk-msg.err{border-color:rgba(224,104,74,.5);color:#f3b2a2;background:rgba(224,104,74,.08);}
+.lk-msg.warn{border-color:rgba(242,182,50,.45);color:#f5d68c;background:rgba(242,182,50,.07);}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--teal);animation:spin .8s linear infinite;flex:none;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.lk-res{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;}
+.lk-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.lk-add{background:transparent;border:1px solid var(--teal);color:var(--teal);border-radius:10px;padding:9px 14px;font-family:'Oswald',sans-serif;letter-spacing:.8px;text-transform:uppercase;font-size:13px;cursor:pointer;}
+.lk-add.in{background:var(--teal-dim);}
+.lk-asof{font-size:11px;color:var(--faint);}
+.lk-cmp{margin-top:22px;margin-bottom:24px;}
+.lk-cmp-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+.lk-cmp-head h2{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.5px;font-size:20px;margin:0;}
+.lk-cmp-head h2 span{color:var(--teal);}
+.lk-cmp-tools{display:flex;gap:8px;align-items:center;}
+.lk-clear{background:none;border:1px solid var(--line2);border-radius:8px;padding:7px 10px;color:var(--dim);cursor:pointer;font-size:12px;}
+.cmp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;}
+.cmp{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 16px;cursor:pointer;overflow:hidden;}
+.cmp:before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--tc);}
+.cmp.on{border-color:var(--teal);}
+.cmp-top{display:flex;align-items:center;gap:10px;}
+.cmp-pics{display:flex;flex:none;}
+.cmp-pics .avatar{width:38px;height:38px;}
+.cmp-pics .avatar + .avatar{margin-left:-10px;}
+.cmp-names{min-width:0;flex:1;}
+.cmp-names b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cmp-names span{display:block;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cmp-zf{text-align:right;flex:none;margin-right:18px;}
+.cmp-zf .n{font-family:'Oswald',sans-serif;font-size:26px;line-height:1;color:var(--tc);}
+.cmp-zf .badge{margin-top:4px;display:inline-block;}
+.cmp-bars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;}
+.cmp-bars .l{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);text-transform:uppercase;margin-bottom:3px;}
+.cmp-bars .l b{color:var(--text);font-weight:500;}
+.cmp-bars .bar{height:4px;}
+.cmp-x{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:var(--dim);cursor:pointer;font-size:12px;line-height:24px;padding:0;}
+@media (max-width:760px){
+  .lk-form{grid-template-columns:1fr;gap:8px;}
+  .lk-vs{display:none;}
+  .lk-go{width:100%;padding:14px;}
+  .cmp-grid{grid-template-columns:1fr;}
 }
 </style>
 </head>
@@ -259,6 +319,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <button data-tab="leaderboard" class="on">Leaderboard</button>
       <button data-tab="sonar">Shark Sonar</button>
       <button data-tab="track">Track Record</button>
+      <button data-tab="lookup">Lookup</button>
     </nav>
     <div class="updated" id="updated">Loading…</div>
   </div>
@@ -345,12 +406,45 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
     <div id="tr-body"><div class="empty">Loading track record…</div></div>
     <div class="tr-note">HR Rate = picks with a home run ÷ matchups that actually happened. Band Hit = batter's contact landed in the predicted exit-velo or distance band. Ungraded picks (games not yet checked) count toward Picks only.</div>
   </section>
+
+  <!-- MATCHUP LOOKUP -->
+  <section class="panel" id="panel-lookup">
+    <div class="slate">
+      <h1 class="h1">Matchup <span>Lookup</span></h1>
+      <div class="sub">Score any hitter vs any pitcher — even if they aren't playing today</div>
+    </div>
+    <div class="lk-form">
+      <div class="lk-field"><label for="lk-b">Hitter</label><div class="ac"><input id="lk-b" type="search" placeholder="Search a hitter…" autocomplete="off" spellcheck="false"><div class="ac-list" id="lk-b-list"></div></div></div>
+      <div class="lk-vs">VS</div>
+      <div class="lk-field"><label for="lk-p">Pitcher</label><div class="ac"><input id="lk-p" type="search" placeholder="Search a pitcher…" autocomplete="off" spellcheck="false"><div class="ac-list" id="lk-p-list"></div></div></div>
+      <button class="lk-go" id="lk-go" disabled>Score it</button>
+    </div>
+    <div id="lk-msg"></div>
+    <div id="lk-result"></div>
+    <div class="lk-cmp">
+      <div class="lk-cmp-head">
+        <h2>Compare <span id="lk-cmp-n"></span></h2>
+        <div class="lk-cmp-tools">
+          <select class="sel" id="lk-sort" aria-label="Sort compare list">
+            <option value="zf_desc">Zone Fit: high → low</option>
+            <option value="zf_asc">Zone Fit: low → high</option>
+            <option value="laser">Laser</option>
+            <option value="moonshot">Moonshot</option>
+            <option value="recent">Recently added</option>
+          </select>
+          <button class="lk-clear" id="lk-clear">Clear</button>
+        </div>
+      </div>
+      <div id="lk-cmp-list"></div>
+    </div>
+  </section>
 </main>
 
 <nav class="bottom" id="bottom">
   <button data-tab="leaderboard" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Leaderboard</button>
   <button data-tab="sonar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/><path d="M12 12l6-6"/></svg>Sonar</button>
   <button data-tab="track"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Track Record</button>
+  <button data-tab="lookup"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21M7.5 10h5M10 7.5v5"/></svg>Lookup</button>
 </nav>
 
 <div class="overlay" id="overlay"></div>
@@ -515,7 +609,7 @@ async function loadAll(initial){
   resolveMissing(S.rows.flatMap(r => [r.batter, r.pitcher]).concat(S.son.list.flatMap(d => [d.batter, d.pitcher])));
   loadTrack();
 }
-function rerenderAll(){ renderCards(); renderSonar(); if(S.detail && $('sheet').classList.contains('on')) renderDetail(); }
+function rerenderAll(){ renderCards(); renderSonar(); if(typeof renderLookup === 'function') renderLookup(); if(S.detail && $('sheet').classList.contains('on')) renderDetail(); }
 
 /* ---------- header / games / notice ---------- */
 function slateDate(){ return (S.meta && S.meta.slate_date) || (S.rows[0] && S.rows[0].date) || ''; }
@@ -729,7 +823,7 @@ function heroHTML(d){
       <div><div class="lbl">Zone Fit</div><div class="zf">${fmt(d.zone_fit)}</div></div>
       <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
         <span class="badge b-${slug(t)}">${esc(t)}</span>
-        <span class="tag ${d.lineup_status==='confirmed'?'c':'p'}">${d.lineup_status==='confirmed'?'✓ Confirmed lineup':'Projected lineup'}</span>
+        ${d.lineup_status==='lookup' ? '<span class="tag c">Matchup Lookup</span>' : `<span class="tag ${d.lineup_status==='confirmed'?'c':'p'}">${d.lineup_status==='confirmed'?'✓ Confirmed lineup':'Projected lineup'}</span>`}
         ${d.game ? `<span class="dsub">${esc(d.game)}${d.date ? ' · ' + esc(fmtDate(d.date)) : ''}</span>` : ''}
       </div>
     </div>
@@ -854,9 +948,159 @@ function renderTrack(tr){
 }
 function loadTrack(){ getJSON(DATA + 'track_record.json').then(tr => { S.track = tr; renderTrack(tr); }).catch(() => renderTrack(null)); }
 
+
+/* ---------- matchup lookup (scores computed on the Zone Sharks server) ---------- */
+const LK_API = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get('api')) || 'https://zone-sharks-lookup.onrender.com';
+const LK_CMP_KEY = 'zs_lookup_compare_v1', LK_PL_KEY = 'zs_lookup_players_v1';
+const LK = {players: null, b: null, p: null, cur: null, st: {stat:'iso', pitMode:'allowed', sub:'zones'}, cmp: [], sort: 'zf_desc', busy: false, warmed: false};
+try{ LK.cmp = JSON.parse(localStorage.getItem(LK_CMP_KEY) || '[]'); if(!Array.isArray(LK.cmp)) LK.cmp = []; }catch(e){ LK.cmp = []; }
+try{ LK.sort = localStorage.getItem(LK_CMP_KEY + '_sort') || 'zf_desc'; }catch(e){}
+const lkKey = (b, p) => b + '|' + p;
+function lkSaveCmp(){ try{ localStorage.setItem(LK_CMP_KEY, JSON.stringify(LK.cmp)); }catch(e){} }
+function lkMsg(html, cls){ $('lk-msg').innerHTML = html ? '<div class="lk-msg ' + (cls||'') + '">' + html + '</div>' : ''; }
+function lkFetch(path, ms){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 90000);
+  return fetch(LK_API + path, {signal: ctl.signal, cache: 'no-store'}).finally(() => clearTimeout(t));
+}
+function lkWarm(){ if(LK.warmed) return; LK.warmed = true; lkFetch('/health', 90000).catch(() => { LK.warmed = false; }); }
+let lkPlP = null;
+function lkLoadPlayers(){
+  if(LK.players) return Promise.resolve(LK.players);
+  try{
+    const c = JSON.parse(localStorage.getItem(LK_PL_KEY) || 'null');
+    if(c && c.t && Date.now() - c.t < 12 * 3600e3 && c.d && c.d.hitters){ LK.players = c.d; lkWarm(); return Promise.resolve(LK.players); }
+  }catch(e){}
+  if(lkPlP) return lkPlP;
+  const slow = setTimeout(() => lkMsg('<span class="spin"></span>Waking up the server, up to a minute…'), 2500);
+  lkPlP = lkFetch('/players', 90000).then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+    LK.players = d; LK.warmed = true;
+    try{ localStorage.setItem(LK_PL_KEY, JSON.stringify({t: Date.now(), d: d})); }catch(e){}
+    lkMsg(''); return d;
+  }).catch(() => { lkMsg("Couldn't reach the lookup server. Check your connection and try again in a minute.", 'err'); return null; })
+    .finally(() => { clearTimeout(slow); lkPlP = null; });
+  return lkPlP;
+}
+function lkMatches(list, q){
+  q = norm(q); if(!q) return list.slice(0, 8);
+  const starts = [], has = [];
+  for(const pl of list){ const n = norm(pl.name); if(n.startsWith(q) || n.split(' ').some(w => w.startsWith(q))) starts.push(pl); else if(n.includes(q)) has.push(pl); if(starts.length >= 8) break; }
+  return starts.concat(has).slice(0, 8);
+}
+function lkSetupAC(role){
+  const inp = $('lk-' + role), box = $('lk-' + role + '-list');
+  let items = [], hl = -1;
+  const listOf = () => LK.players ? (role === 'b' ? LK.players.hitters : LK.players.pitchers) : [];
+  function draw(){
+    if(document.activeElement !== inp) return;
+    if(!LK.players){ box.innerHTML = '<div class="ac-empty">Loading players…</div>'; box.classList.add('on'); return; }
+    items = lkMatches(listOf(), inp.value);
+    box.innerHTML = items.length ? items.map((pl, i) => '<div class="ac-item' + (i === hl ? ' hl' : '') + '" data-i="' + i + '">' + avatarHTML(pl.name, pidOf(pl.name)) + '<span>' + esc(pl.name) + '</span><span class="ac-meta">' + esc(teamAbbr(pl.team) || '') + (pl.hand ? ' · ' + (role === 'b' ? 'Bats ' : 'Throws ') + esc(pl.hand) : '') + '</span></div>').join('') : '<div class="ac-empty">No match — players need a real Statcast sample in the last two seasons.</div>';
+    box.classList.add('on');
+  }
+  function pick(pl){
+    LK[role] = pl; inp.value = pl.name; inp.classList.add('picked'); box.classList.remove('on'); hl = -1;
+    $('lk-go').disabled = !(LK.b && LK.p) || LK.busy;
+  }
+  inp.addEventListener('focus', () => { lkLoadPlayers().then(draw); });
+  inp.addEventListener('input', () => { LK[role] = null; inp.classList.remove('picked'); $('lk-go').disabled = true; hl = -1; lkLoadPlayers().then(draw); });
+  inp.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown'){ hl = Math.min(items.length - 1, hl + 1); draw(); e.preventDefault(); }
+    else if(e.key === 'ArrowUp'){ hl = Math.max(0, hl - 1); draw(); e.preventDefault(); }
+    else if(e.key === 'Enter'){ if(items.length && box.classList.contains('on')){ pick(items[Math.max(0, hl)]); e.preventDefault(); } else if(LK.b && LK.p) lkScore(); }
+    else if(e.key === 'Escape'){ box.classList.remove('on'); }
+  });
+  box.addEventListener('mousedown', e => { const it = e.target.closest('.ac-item'); if(it){ e.preventDefault(); pick(items[+it.dataset.i]); } });
+  document.addEventListener('click', e => { if(!e.target.closest('.ac')) box.classList.remove('on'); });
+  return pick;
+}
+const lkPickB = lkSetupAC('b'), lkPickP = lkSetupAC('p');
+async function lkScore(){
+  if(!LK.b || !LK.p || LK.busy) return;
+  LK.busy = true; $('lk-go').disabled = true;
+  lkMsg('<span class="spin"></span>Scoring ' + esc(LK.b.name) + ' vs ' + esc(LK.p.name) + '…');
+  const slow = setTimeout(() => lkMsg('<span class="spin"></span>Waking up the server, up to a minute… (it naps when nobody is using it)'), 3000);
+  try{
+    const r = await lkFetch('/matchup?batter=' + LK.b.id + '&pitcher=' + LK.p.id, 95000);
+    let body = null; try{ body = await r.json(); }catch(e){}
+    if(r.status === 429){ lkMsg("You've hit the lookup limit (20 an hour). Try again a little later — matchups already in your compare list stay saved.", 'warn'); return; }
+    if(!r.ok){ lkMsg(esc((body && body.detail) || 'That lookup failed. Try a different matchup.'), 'err'); return; }
+    LK.cur = Object.assign({}, body, {lineup_status: 'lookup'});
+    lkMsg(LK.cur.thin_sample ? 'Heads up: small sample for this matchup — read it with a grain of salt.' : '', LK.cur.thin_sample ? 'warn' : '');
+    resolveMissing([LK.cur.batter, LK.cur.pitcher]);
+    renderLookup();
+    const el = $('lk-result'); if(el && el.scrollIntoView) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }catch(e){
+    lkMsg(e && e.name === 'AbortError' ? 'The server took too long to wake up. Tap Score it again — it should be awake now.' : "Couldn't reach the lookup server. Check your connection and try again in a minute.", 'err');
+  }finally{ clearTimeout(slow); LK.busy = false; $('lk-go').disabled = !(LK.b && LK.p); }
+}
+$('lk-go').onclick = lkScore;
+function lkInCmp(d){ return !!d && LK.cmp.some(x => x.key === lkKey(d.batter_id, d.pitcher_id)); }
+function lkToggleCmp(){
+  const d = LK.cur; if(!d) return;
+  const k = lkKey(d.batter_id, d.pitcher_id);
+  if(lkInCmp(d)) LK.cmp = LK.cmp.filter(x => x.key !== k);
+  else { LK.cmp.unshift({key: k, added: Date.now(), d: d}); if(LK.cmp.length > 40) LK.cmp.length = 40; }
+  lkSaveCmp(); renderLookup();
+}
+function lkSorted(){
+  const a = LK.cmp.slice(), v = (x, k) => { const n = num(x.d[k]); return n === null ? -1 : n; };
+  if(LK.sort === 'zf_asc') a.sort((x, y) => v(x, 'zone_fit') - v(y, 'zone_fit'));
+  else if(LK.sort === 'laser') a.sort((x, y) => v(y, 'laser') - v(x, 'laser'));
+  else if(LK.sort === 'moonshot') a.sort((x, y) => v(y, 'moonshot') - v(x, 'moonshot'));
+  else if(LK.sort === 'recent') a.sort((x, y) => y.added - x.added);
+  else a.sort((x, y) => v(y, 'zone_fit') - v(x, 'zone_fit'));
+  return a;
+}
+const LK_TC = {'Megalodon':'mega','Great White':'gw','Hammerhead':'hh','Secondary':'sec'};
+function lkCmpHTML(){
+  if(!LK.cmp.length) return '<div class="empty"><div class="big">🦈</div><b>Nothing to compare yet</b>Score a matchup and tap “Add to compare”. Your list stays saved on this device.</div>';
+  const curK = LK.cur ? lkKey(LK.cur.batter_id, LK.cur.pitcher_id) : '';
+  return '<div class="cmp-grid">' + lkSorted().map(x => {
+    const d = x.d, t = tierOf(d);
+    const bars = [['Laser', d.laser], ['Moon', d.moonshot], ['Contact', d.contact], ['Freq', d.freq]].map(pr => { const n = num(pr[1]); return '<div><div class="l"><span>' + pr[0] + '</span><b>' + (n === null ? '—' : n.toFixed(0)) + '</b></div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, n || 0)) + '%"></i></div></div>'; }).join('');
+    return '<div class="cmp' + (x.key === curK ? ' on' : '') + '" data-k="' + esc(x.key) + '" style="--tc:var(--' + LK_TC[t] + ')">' +
+      '<button class="cmp-x" data-x="' + esc(x.key) + '" aria-label="Remove from compare">✕</button>' +
+      '<div class="cmp-top"><div class="cmp-pics">' + avatarHTML(d.batter, pidOf(d.batter)) + avatarHTML(d.pitcher, pidOf(d.pitcher)) + '</div>' +
+      '<div class="cmp-names"><b>' + esc(d.batter) + '</b><span>vs ' + esc(d.pitcher) + ' · ' + esc(d.pitcher_hand || '') + 'HP</span></div>' +
+      '<div class="cmp-zf"><div class="n">' + fmt(d.zone_fit) + '</div><span class="badge b-' + slug(t) + '">' + esc(t) + '</span></div></div>' +
+      '<div class="cmp-bars">' + bars + '</div></div>';
+  }).join('') + '</div>';
+}
+function renderLookup(){
+  const res = $('lk-result'); if(!res) return;
+  const d = LK.cur;
+  res.innerHTML = d ? '<div class="lk-res"><div class="lk-actions"><button class="lk-add' + (lkInCmp(d) ? ' in' : '') + '" id="lk-add">' + (lkInCmp(d) ? '✓ In compare' : '+ Add to compare') + '</button><span class="lk-asof">Statcast through ' + esc(fmtDate(d.as_of)) + ' · last two seasons</span></div>' + matchupHTML(d, LK.st, true) + '</div>' : '';
+  $('lk-cmp-n').textContent = LK.cmp.length ? '(' + LK.cmp.length + ')' : '';
+  $('lk-sort').value = LK.sort;
+  $('lk-cmp-list').innerHTML = lkCmpHTML();
+  resolveMissing(LK.cmp.flatMap(x => [x.d.batter, x.d.pitcher]));
+}
+$('lk-result').addEventListener('click', e => {
+  if(e.target.closest('#lk-add')){ lkToggleCmp(); return; }
+  const b = e.target.closest('.seg button'); if(!b) return;
+  const seg = b.parentElement.dataset.seg;
+  if(seg === 'sub') LK.st.sub = b.dataset.v; else if(seg === 'pit') LK.st.pitMode = b.dataset.v;
+  renderLookup();
+});
+$('lk-result').addEventListener('change', e => { if(e.target.matches('[data-stat]')){ LK.st.stat = e.target.value; renderLookup(); } });
+$('lk-cmp-list').addEventListener('click', e => {
+  const x = e.target.closest('[data-x]');
+  if(x){ e.stopPropagation(); LK.cmp = LK.cmp.filter(c => c.key !== x.dataset.x); lkSaveCmp(); renderLookup(); return; }
+  const c = e.target.closest('.cmp'); if(!c) return;
+  const it = LK.cmp.find(q => q.key === c.dataset.k); if(!it) return;
+  LK.cur = it.d; lkMsg('');
+  if(LK.players){ const hb = LK.players.hitters.find(h => h.id === it.d.batter_id), pp = LK.players.pitchers.find(h => h.id === it.d.pitcher_id); if(hb) lkPickB(hb); if(pp) lkPickP(pp); }
+  renderLookup();
+  const el = $('lk-result'); if(el && el.scrollIntoView) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+});
+$('lk-sort').onchange = e => { LK.sort = e.target.value; try{ localStorage.setItem(LK_CMP_KEY + '_sort', LK.sort); }catch(er){} renderLookup(); };
+$('lk-clear').onclick = () => { if(!LK.cmp.length || !confirm('Clear your compare list?')) return; LK.cmp = []; lkSaveCmp(); renderLookup(); };
+renderLookup();
+
 /* ---------- tabs ---------- */
 function switchTab(tab){
-  if(!['leaderboard','sonar','track'].includes(tab)) tab = 'leaderboard';
+  if(!['leaderboard','sonar','track','lookup'].includes(tab)) tab = 'leaderboard';
+  if(tab === 'lookup'){ lkLoadPlayers(); lkWarm(); }
   S.tab = tab;
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
