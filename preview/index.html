@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Zone Sharks — Redesign Preview</title>
+<meta name="theme-color" content="#070d14">
+<link rel="icon" href="../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#070d14; --bg2:#0b1420; --card:#101b29; --card2:#142233; --line:#1f3245; --line2:#2a4258;
+  --text:#e9f0f5; --dim:#8ea4b5; --faint:#5d7385;
+  --teal:#2bc4ae; --teal-dim:rgba(43,196,174,.14);
+  --mega:#f2b632; --mega-bg:rgba(242,182,50,.14);
+  --gw:#dfe9ef; --gw-bg:rgba(223,233,239,.12);
+  --hh:#4aa3e0; --hh-bg:rgba(74,163,224,.14);
+  --sec:#7f8f9c; --sec-bg:rgba(127,143,156,.14);
+  --pos:#4fc47a; --neg:#e0684a;
+  --zs:#c0392b; --za:#243443; --zw:#2f6fd6;
+  --top:60px; --bottom:0px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Mono',ui-monospace,monospace;}
+body{min-height:100vh;padding-bottom:calc(var(--bottom) + env(safe-area-inset-bottom));}
+button,input,select{font:inherit;color:inherit;}
+img{display:block;}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px;}
+
+/* header */
+.top{position:sticky;top:0;z-index:40;background:rgba(7,13,20,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);}
+.top-in{display:flex;align-items:center;gap:14px;height:var(--top);}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);}
+.brand img{width:38px;height:38px;border-radius:50%;border:1.5px solid #2f6fd6;object-fit:cover;}
+.brand-name{font-family:'Oswald',sans-serif;font-weight:700;font-size:20px;letter-spacing:.6px;text-transform:uppercase;line-height:1;}
+.brand-name span{color:var(--teal);}
+.brand-tag{font-size:9px;color:var(--faint);letter-spacing:1px;text-transform:uppercase;margin-top:3px;}
+.pv-badge{font-family:'Oswald',sans-serif;font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:#0b1420;background:var(--teal);padding:3px 7px;border-radius:4px;font-weight:600;}
+.topnav{display:flex;gap:4px;margin-left:auto;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;}
+.topnav button{background:none;border:0;padding:8px 14px;border-radius:8px;cursor:pointer;font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);}
+.topnav button.on{background:var(--teal-dim);color:var(--teal);}
+.updated{font-size:10px;color:var(--faint);text-align:right;line-height:1.5;white-space:nowrap;}
+.updated b{color:var(--dim);font-weight:500;}
+.live-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);margin-right:5px;vertical-align:middle;box-shadow:0 0 6px var(--teal);}
+
+/* slate banner */
+.slate{padding:14px 0 4px;}
+.slate-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+.h1{font-family:'Oswald',sans-serif;font-size:26px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin:0;line-height:1.1;}
+.h1 span{color:var(--teal);}
+.sub{font-size:11px;color:var(--dim);margin-top:4px;}
+.games{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:none;}
+.games::-webkit-scrollbar{display:none;}
+.game{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:11px;color:var(--dim);white-space:nowrap;cursor:pointer;}
+.game.on{border-color:var(--teal);color:var(--text);}
+.game img{width:20px;height:20px;object-fit:contain;}
+.game b{color:var(--text);font-weight:600;}
+.game .lab{color:var(--teal);font-size:10px;}
+.lu-c{color:var(--pos);} .lu-p{color:#d9b23c;}
+.notice{margin:10px 0 0;padding:10px 12px;border-radius:10px;font-size:12px;line-height:1.5;background:var(--card);border:1px solid var(--line);color:var(--dim);}
+.notice b{color:var(--text);}
+.notice.archive{border-color:rgba(217,178,60,.45);background:rgba(217,178,60,.07);}
+.notice.archive b{color:#e6c35a;}
+.notice a{color:var(--teal);}
+
+/* filters */
+.filters{position:sticky;top:var(--top);z-index:30;background:rgba(7,13,20,.94);backdrop-filter:blur(10px);padding:10px 0;border-bottom:1px solid var(--line);margin-top:8px;}
+.f-search{position:relative;}
+.f-search input{width:100%;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:11px 12px 11px 36px;font-size:14px;outline:none;}
+.f-search input:focus{border-color:var(--teal);}
+.f-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;stroke:var(--faint);}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-top:8px;scrollbar-width:none;align-items:center;}
+.chips::-webkit-scrollbar{display:none;}
+.sel{flex:0 0 auto;appearance:none;-webkit-appearance:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238ea4b5' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--line2);border-radius:999px;padding:7px 26px 7px 12px;font-size:12px;cursor:pointer;max-width:220px;}
+.sel.active{border-color:var(--teal);color:var(--teal);background-color:var(--teal-dim);}
+.tierchips{display:flex;gap:6px;flex:0 0 auto;}
+.tchip{flex:0 0 auto;border:1px solid var(--line2);background:var(--card);border-radius:999px;padding:6px 11px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;}
+.tchip i{width:8px;height:8px;border-radius:50%;display:inline-block;}
+.tchip.on{border-color:currentColor;}
+.reset{flex:0 0 auto;background:none;border:0;color:var(--dim);font-size:12px;cursor:pointer;text-decoration:underline;padding:6px;}
+.f-meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--dim);padding:10px 0 4px;}
+
+/* cards */
+.grid{display:grid;grid-template-columns:1fr;gap:10px;padding:6px 0 30px;}
+.card{position:relative;display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;overflow:hidden;transition:border-color .15s,transform .15s;text-align:left;width:100%;}
+.card:hover{border-color:var(--line2);transform:translateY(-1px);}
+.card:before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--tc);}
+.card.t-Megalodon{--tc:var(--mega);} .card.t-Great-White{--tc:var(--gw);} .card.t-Hammerhead{--tc:var(--hh);} .card.t-Secondary{--tc:var(--sec);}
+.rank{position:absolute;top:7px;left:10px;font-size:9px;color:var(--faint);}
+.photo{position:relative;width:64px;height:64px;}
+.avatar{width:64px;height:64px;border-radius:50%;background:#0a1522;border:2px solid var(--tc);overflow:hidden;display:flex;align-items:center;justify-content:center;font-family:'Oswald',sans-serif;font-size:20px;color:var(--dim);}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:top;}
+.tlogo{position:absolute;right:-4px;bottom:-3px;width:24px;height:24px;border-radius:50%;background:#0b1420;border:1px solid var(--line2);padding:2px;object-fit:contain;}
+.tlogo.txt{display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--dim);padding:0;}
+.who{min-width:0;}
+.name{font-family:'Oswald',sans-serif;font-size:18px;font-weight:600;letter-spacing:.3px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.meta{font-size:11px;color:var(--dim);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vs{font-size:12px;margin-top:5px;color:var(--text);display:flex;align-items:center;gap:5px;min-width:0;}
+.vs span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.vs .lbl{color:var(--faint);font-size:10px;}
+.htags{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;}
+.tag{font-size:9.5px;letter-spacing:.4px;padding:2px 6px;border-radius:4px;background:#0b1522;border:1px solid var(--line);color:var(--dim);text-transform:uppercase;}
+.tag.c{color:var(--pos);border-color:rgba(79,196,122,.35);} .tag.p{color:#d9b23c;border-color:rgba(217,178,60,.35);}
+.score{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:5px;}
+.zf{font-family:'Oswald',sans-serif;font-weight:700;font-size:34px;line-height:1;color:var(--tc);}
+.zf small{display:block;font-family:'IBM Plex Mono',monospace;font-weight:400;font-size:8.5px;letter-spacing:1px;color:var(--faint);text-align:right;margin-bottom:2px;}
+.badge{font-family:'Oswald',sans-serif;font-size:10.5px;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:5px;font-weight:600;white-space:nowrap;}
+.b-Megalodon{color:var(--mega);background:var(--mega-bg);} .b-Great-White{color:var(--gw);background:var(--gw-bg);} .b-Hammerhead{color:var(--hh);background:var(--hh-bg);} .b-Secondary{color:var(--sec);background:var(--sec-bg);}
+.minibars{grid-column:1 / -1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:2px;padding-top:9px;border-top:1px solid var(--line);}
+.mb .l{display:flex;justify-content:space-between;font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;}
+.mb .l b{color:var(--dim);font-weight:500;}
+.bar{height:4px;border-radius:3px;background:#0a1522;overflow:hidden;}
+.bar i{display:block;height:100%;background:var(--tc);opacity:.85;}
+
+.empty{border:1px dashed var(--line2);border-radius:14px;padding:34px 18px;text-align:center;color:var(--dim);font-size:13px;line-height:1.6;margin:10px 0;}
+.empty .big{font-size:34px;margin-bottom:6px;}
+.empty b{color:var(--text);display:block;font-family:'Oswald',sans-serif;font-size:18px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
+.empty button{margin-top:12px;background:var(--teal-dim);border:1px solid var(--teal);color:var(--teal);border-radius:8px;padding:8px 14px;cursor:pointer;}
+
+/* panels */
+.panel{display:none;}
+.panel.on{display:block;}
+
+/* sonar tab */
+.son-pick{display:flex;gap:8px;align-items:center;padding:12px 0 4px;}
+.son-pick input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:13px;outline:none;}
+.son-nav{display:flex;gap:6px;align-items:center;padding:8px 0;}
+.son-nav select{flex:1;min-width:0;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:9px 10px;font-size:12px;}
+.arrow{background:var(--card);border:1px solid var(--line2);border-radius:10px;width:38px;height:38px;cursor:pointer;font-size:16px;}
+.son-pos{font-size:10px;color:var(--faint);white-space:nowrap;}
+
+/* track */
+.tr-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px;}
+.trc{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-top:3px solid var(--tc);border-radius:14px;padding:12px;}
+.trc .rate{font-family:'Oswald',sans-serif;font-size:32px;font-weight:700;color:var(--tc);line-height:1;margin:8px 0 2px;}
+.trc .rl{font-size:9.5px;color:var(--faint);text-transform:uppercase;letter-spacing:1px;}
+.trc .kv{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:6px;}
+.trc .kv b{color:var(--text);font-weight:500;}
+.tr-tablewrap{overflow-x:auto;margin-top:14px;border:1px solid var(--line);border-radius:12px;}
+table.tr{width:100%;border-collapse:collapse;font-size:12px;}
+table.tr th,table.tr td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;}
+table.tr th{font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--dim);background:var(--bg2);}
+table.tr td:first-child,table.tr th:first-child{text-align:left;}
+.tr-note{font-size:11px;color:var(--faint);margin-top:12px;line-height:1.6;}
+
+/* detail sheet */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;opacity:0;pointer-events:none;transition:opacity .2s;}
+.overlay.on{opacity:1;pointer-events:auto;}
+.sheet{position:fixed;z-index:61;background:var(--bg2);overflow-y:auto;-webkit-overflow-scrolling:touch;transition:transform .25s ease;
+  left:0;right:0;bottom:0;top:0;transform:translateY(100%);}
+.sheet.on{transform:none;}
+.sheet-in{max-width:980px;margin:0 auto;padding:0 14px 40px;}
+.sheet-bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;background:rgba(11,20,32,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);}
+.sheet-bar .ttl{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:1px;font-size:13px;color:var(--dim);}
+.iconbtn{background:var(--card);border:1px solid var(--line2);border-radius:10px;min-width:38px;height:38px;cursor:pointer;font-size:15px;padding:0 10px;}
+.dhero{position:relative;margin-top:12px;border-radius:16px;border:1px solid var(--line);overflow:hidden;background:linear-gradient(135deg,var(--card2),var(--card));padding:16px;}
+.dhero:before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--tc);}
+.dhero.t-Megalodon{--tc:var(--mega);} .dhero.t-Great-White{--tc:var(--gw);} .dhero.t-Hammerhead{--tc:var(--hh);} .dhero.t-Secondary{--tc:var(--sec);}
+.dvs{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;}
+.dside{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;}
+.dside .photo{width:84px;height:84px;}
+.dside .avatar{width:84px;height:84px;font-size:26px;}
+.dside .tlogo{width:28px;height:28px;}
+.drole{font-size:9px;letter-spacing:1.2px;text-transform:uppercase;margin-top:8px;}
+.drole.h{color:var(--teal);} .drole.p{color:#e0684a;}
+.dname{font-family:'Oswald',sans-serif;font-size:18px;font-weight:600;margin-top:2px;line-height:1.1;}
+.dsub{font-size:10.5px;color:var(--dim);margin-top:3px;}
+.dvsx{font-family:'Oswald',sans-serif;color:var(--faint);font-size:16px;}
+.dscore{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap;}
+.dscore .zf{font-size:52px;}
+.dscore .lbl{font-size:9.5px;letter-spacing:1.2px;color:var(--faint);text-transform:uppercase;}
+.sec{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;}
+.sec h3{margin:0 0 2px;font-family:'Oswald',sans-serif;font-size:15px;letter-spacing:.8px;text-transform:uppercase;font-weight:600;}
+.sec .sd{font-size:10.5px;color:var(--faint);margin-bottom:10px;}
+.brk{display:grid;gap:10px;}
+.brk-row .top2{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;}
+.brk-row .top2 .w{color:var(--faint);font-size:10px;margin-left:6px;}
+.brk-row .bar{height:8px;}
+.brk-row .bar i{background:var(--teal);opacity:1;}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;}
+.stat .k{font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.8px;}
+.stat .v{font-family:'Oswald',sans-serif;font-size:19px;margin-top:2px;}
+.stat .s{font-size:10px;color:var(--dim);margin-top:1px;}
+.insight{font-size:12px;line-height:1.6;color:var(--dim);}
+.insight b{color:var(--teal);}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px;}
+.seg button{background:none;border:0;padding:5px 10px;border-radius:6px;font-size:11px;color:var(--dim);cursor:pointer;}
+.seg button.on{background:var(--teal-dim);color:var(--teal);}
+.sonctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.sonctl select{background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:6px 8px;font-size:11px;}
+.zones{display:grid;grid-template-columns:1fr;gap:12px;}
+.zpanel{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;}
+.zpanel .zt{font-family:'Oswald',sans-serif;font-size:14px;text-transform:uppercase;letter-spacing:.5px;}
+.zpanel .zd{font-size:10px;color:var(--faint);margin:2px 0 8px;}
+.z3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:300px;margin:0 auto;aspect-ratio:1/1.05;padding:8px;border:2px solid var(--line2);border-radius:6px;}
+.zc{border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+.zc .z{font-size:9px;opacity:.75;}
+.zc .v{font-family:'Oswald',sans-serif;font-size:17px;}
+.legend{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px;font-size:10px;color:var(--dim);}
+.legend span{display:flex;align-items:center;gap:5px;}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block;}
+.zsrc{font-size:9px;color:var(--faint);text-align:center;margin-top:6px;}
+.zsrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg2);border:1px solid var(--line);margin-bottom:6px;font-size:12px;}
+.zsrow .m{font-size:10px;font-weight:600;letter-spacing:.6px;}
+.zsrow.pass .m{color:var(--pos);} .zsrow.fail .m{color:var(--neg);} .zsrow.na .m{color:var(--faint);}
+.pill{font-size:11px;padding:3px 8px;border-radius:6px;background:#0b1522;border:1px solid var(--line);color:var(--dim);}
+.pill.gold{color:var(--mega);border-color:rgba(242,182,50,.4);}
+
+/* bottom nav */
+.bottom{display:none;}
+
+@media (min-width:700px){
+  .chips{flex-wrap:wrap;overflow-x:visible;}
+  .grid{grid-template-columns:repeat(2,1fr);gap:12px;}
+  .tr-cards{grid-template-columns:repeat(4,1fr);}
+  .stats{grid-template-columns:repeat(4,1fr);}
+  .zones{grid-template-columns:1fr 1fr;}
+}
+@media (min-width:1040px){
+  .grid{grid-template-columns:repeat(3,1fr);}
+  .sheet{left:50%;right:auto;top:24px;bottom:24px;width:min(1000px,94vw);transform:translate(-50%,110vh);border:1px solid var(--line2);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);}
+  .sheet.on{transform:translate(-50%,0);}
+  .sheet-in{padding:0 22px 40px;}
+}
+@media (max-width:760px){
+  table.tr{font-size:10.5px;} table.tr th,table.tr td{padding:8px 4px;} table.tr .badge{font-size:9px;padding:2px 5px;letter-spacing:.5px;}
+  :root{--bottom:64px;--top:56px;}
+  .topnav{display:none;}
+  .wrap{padding:0 12px;}
+  .updated{font-size:9px;}
+  .brand-tag{display:none;}
+  .h1{font-size:22px;}
+  .bottom{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;left:0;right:0;bottom:0;z-index:50;background:rgba(9,16,25,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);height:calc(64px + env(safe-area-inset-bottom));}
+  .bottom button{background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--faint);font-family:'Oswald',sans-serif;font-size:11px;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;}
+  .bottom button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;}
+  .bottom button.on{color:var(--teal);}
+  .chips{margin:0 -12px;padding-left:12px;padding-right:12px;}
+  .games{margin:0 -12px;padding-left:12px;padding-right:12px;}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="./" aria-label="Zone Sharks preview">
+      <img src="../icons/icon-192.png" alt="Zone Sharks">
+      <div>
+        <div class="brand-name">Zone <span>Sharks</span></div>
+        <div class="brand-tag">If the zone don't fit, it won't hit</div>
+      </div>
+    </a>
+    <span class="pv-badge">Preview</span>
+    <nav class="topnav" id="topnav">
+      <button data-tab="leaderboard" class="on">Leaderboard</button>
+      <button data-tab="sonar">Shark Sonar</button>
+      <button data-tab="track">Track Record</button>
+    </nav>
+    <div class="updated" id="updated">Loading…</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- LEADERBOARD -->
+  <section class="panel on" id="panel-leaderboard">
+    <div class="slate">
+      <div class="slate-head">
+        <div>
+          <h1 class="h1">HR <span>Leaderboard</span></h1>
+          <div class="sub" id="slate-sub">Zone Fit = 35% Laser + 35% Moonshot + 15% Contact + 15% Freq</div>
+        </div>
+      </div>
+      <div class="games" id="games"></div>
+      <div id="notice"></div>
+    </div>
+    <div class="filters" id="filters">
+      <div class="f-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="f-q" placeholder="Search hitter or pitcher…" autocomplete="off">
+      </div>
+      <div class="chips">
+        <div class="tierchips" id="f-tiers">
+          <button class="tchip" data-tier="Megalodon" style="color:var(--mega)"><i style="background:var(--mega)"></i>Megalodon</button>
+          <button class="tchip" data-tier="Great White" style="color:var(--gw)"><i style="background:var(--gw)"></i>Great White</button>
+          <button class="tchip" data-tier="Hammerhead" style="color:var(--hh)"><i style="background:var(--hh)"></i>Hammerhead</button>
+          <button class="tchip" data-tier="Secondary" style="color:var(--sec)"><i style="background:var(--sec)"></i>Secondary</button>
+        </div>
+        <select class="sel" id="f-team" aria-label="Team"><option value="">All teams</option></select>
+        <select class="sel" id="f-bhand" aria-label="Batter hand"><option value="">Batter hand</option><option value="R">Bats R</option><option value="L">Bats L</option><option value="S">Switch</option></select>
+        <select class="sel" id="f-phand" aria-label="Pitcher hand"><option value="">Pitcher hand</option><option value="R">vs RHP</option><option value="L">vs LHP</option></select>
+        <select class="sel" id="f-park" aria-label="Park"><option value="">All parks</option></select>
+        <select class="sel" id="f-lineup" aria-label="Lineup"><option value="">Any lineup</option><option value="confirmed">Confirmed</option><option value="projected">Projected</option></select>
+        <select class="sel" id="f-sort" aria-label="Sort">
+          <option value="zone_fit">Sort: Zone Fit</option>
+          <option value="laser">Sort: Laser</option>
+          <option value="moonshot">Sort: Moonshot</option>
+          <option value="contact">Sort: Contact</option>
+          <option value="freq">Sort: Freq</option>
+          <option value="hr_in_both_bands">Sort: HR both bands</option>
+          <option value="hr_both_bands_rate_pct">Sort: HR band rate</option>
+          <option value="recent_form_score">Sort: Recent form</option>
+          <option value="environment_score_pct">Sort: Environment</option>
+          <option value="zs_met_count">Sort: ZS Form</option>
+          <option value="pitcher_hr_rate_allowed_pct">Sort: Pitcher HR% allowed</option>
+          <option value="batter">Sort: Name (A–Z)</option>
+        </select>
+        <button class="reset" id="f-reset">Reset</button>
+      </div>
+    </div>
+    <div class="f-meta"><span id="count"></span><span id="sortlabel"></span></div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- SONAR -->
+  <section class="panel" id="panel-sonar">
+    <div class="slate">
+      <h1 class="h1">Shark <span>Sonar</span></h1>
+      <div class="sub">Hitter zone strength vs pitcher zone attack — Z1–Z9</div>
+    </div>
+    <div class="son-pick"><input type="search" id="son-q" placeholder="Search hitter or pitcher…" autocomplete="off"></div>
+    <div class="son-nav">
+      <button class="arrow" id="son-prev" aria-label="Previous">&#8592;</button>
+      <select id="son-sel" aria-label="Matchup"></select>
+      <button class="arrow" id="son-next" aria-label="Next">&#8594;</button>
+      <span class="son-pos" id="son-pos"></span>
+    </div>
+    <div id="son-body"></div>
+  </section>
+
+  <!-- TRACK -->
+  <section class="panel" id="panel-track">
+    <div class="slate">
+      <div class="slate-head">
+        <div>
+          <h1 class="h1">Track <span>Record</span></h1>
+          <div class="sub">Graded results by tier — every pick logged</div>
+        </div>
+        <div class="sub" id="tr-range"></div>
+      </div>
+    </div>
+    <div id="tr-body"><div class="empty">Loading track record…</div></div>
+    <div class="tr-note">HR Rate = picks with a home run ÷ matchups that actually happened. Band Hit = batter's contact landed in the predicted exit-velo or distance band. Ungraded picks (games not yet checked) count toward Picks only.</div>
+  </section>
+</main>
+
+<nav class="bottom" id="bottom">
+  <button data-tab="leaderboard" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Leaderboard</button>
+  <button data-tab="sonar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/><path d="M12 12l6-6"/></svg>Sonar</button>
+  <button data-tab="track"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Track Record</button>
+</nav>
+
+<div class="overlay" id="overlay"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Matchup detail">
+  <div class="sheet-in">
+    <div class="sheet-bar">
+      <button class="iconbtn" id="d-prev" aria-label="Previous matchup">&#8592;</button>
+      <div class="ttl">Matchup Detail</div>
+      <div style="display:flex;gap:6px;">
+        <button class="iconbtn" id="d-next" aria-label="Next matchup">&#8594;</button>
+        <button class="iconbtn" id="d-close" aria-label="Close">&#10005;</button>
+      </div>
+    </div>
+    <div id="d-body"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const DATA = '../data/';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => (v === '' || v === null || v === undefined || isNaN(parseFloat(v))) ? null : parseFloat(v);
+const fmt = (v, d=1, suf='') => { const n = num(v); return n === null ? '—' : n.toFixed(d) + suf; };
+const initials = n => (n||'').split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0,2);
+const norm = s => String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function fmtDate(d){ try{ const [y,m,dd]=String(d).split('-').map(Number); return new Date(y,m-1,dd).toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}); }catch(e){ return d; } }
+function fmtDT(iso){ try{ return new Date(iso).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }catch(e){ return ''; } }
+function fmtET(iso,o){ try{ return new Date(iso).toLocaleString('en-US', Object.assign({timeZone:'America/New_York'},o)); }catch(e){ return ''; } }
+
+const TEAMS = {"Arizona Diamondbacks":[109,"ARI"],"Athletics":[133,"ATH"],"Oakland Athletics":[133,"ATH"],"Atlanta Braves":[144,"ATL"],"Baltimore Orioles":[110,"BAL"],"Boston Red Sox":[111,"BOS"],"Chicago Cubs":[112,"CHC"],"Chicago White Sox":[145,"CWS"],"Cincinnati Reds":[113,"CIN"],"Cleveland Guardians":[114,"CLE"],"Colorado Rockies":[115,"COL"],"Detroit Tigers":[116,"DET"],"Houston Astros":[117,"HOU"],"Kansas City Royals":[118,"KC"],"Los Angeles Angels":[108,"LAA"],"Los Angeles Dodgers":[119,"LAD"],"Miami Marlins":[146,"MIA"],"Milwaukee Brewers":[158,"MIL"],"Minnesota Twins":[142,"MIN"],"New York Mets":[121,"NYM"],"New York Yankees":[147,"NYY"],"Philadelphia Phillies":[143,"PHI"],"Pittsburgh Pirates":[134,"PIT"],"San Diego Padres":[135,"SD"],"San Francisco Giants":[137,"SF"],"Seattle Mariners":[136,"SEA"],"St. Louis Cardinals":[138,"STL"],"Tampa Bay Rays":[139,"TB"],"Texas Rangers":[140,"TEX"],"Toronto Blue Jays":[141,"TOR"],"Washington Nationals":[120,"WSH"]};
+const teamId = t => (TEAMS[t]||[])[0];
+const teamAbbr = t => (TEAMS[t]||[])[1] || String(t||'').split(' ').slice(-1)[0];
+const logoUrl = t => teamId(t) ? `https://www.mlbstatic.com/team-logos/${teamId(t)}.svg` : '';
+// MLB's own headshot CDN has been serving a blank placeholder image since Dec 2026, so photos come from ESPN's headshot CDN (ESPN player ids in players.json).
+const headshotUrl = id => `https://a.espncdn.com/i/headshots/mlb/players/full/${id}.png`;
+const slug = t => String(t||'Secondary').replace(/\s+/g,'-');
+const tierClass = t => 't-' + slug(t);
+const TIERS = ['Megalodon','Great White','Hammerhead','Secondary'];
+function tierOf(r){ if(r.tier && TIERS.includes(r.tier)) return r.tier; const z = num(r.zone_fit); if(z===null) return 'Secondary'; return z>=64?'Megalodon':z>=60?'Great White':z>=54?'Hammerhead':'Secondary'; }
+
+/* ---------- CSV parser (no external library) ---------- */
+function parseCSV(text){
+  const rows=[]; let row=[], f='', q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){ row.push(f); f=''; }
+    else if(c==='\n' || c==='\r'){ if(c==='\r' && text[i+1]==='\n') i++; row.push(f); rows.push(row); row=[]; f=''; }
+    else f+=c;
+  }
+  if(f!=='' || row.length){ row.push(f); rows.push(row); }
+  if(!rows.length) return [];
+  const head=rows[0].map(h=>h.trim().replace(/^\ufeff/,''));
+  return rows.slice(1).filter(r=>r.length>1 || (r[0]||'')!=='').map(r=>{ const o={}; head.forEach((h,i)=>o[h]=r[i]===undefined?'':r[i]); return o; });
+}
+const bust = u => u + (u.includes('?')?'&':'?') + 't=' + Date.now();
+const getJSON = u => fetch(bust(u), {cache:'no-store'}).then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+const getText = u => fetch(bust(u), {cache:'no-store'}).then(r => { if(!r.ok) throw new Error(r.status); return r.text(); });
+
+/* ---------- state ---------- */
+const S = {
+  rows: [], zone: [], meta: null, track: null, ids: {}, archive: false, archiveDate: '',
+  tab: 'leaderboard',
+  f: {q:'', tiers:new Set(), team:'', bhand:'', phand:'', park:'', lineup:'', game:'', sort:'zone_fit'},
+  son: {list: [], idx: 0, stat: 'iso', pitMode: 'allowed', sub: 'zones'},
+  detail: null, detailList: []
+};
+
+/* ---------- player ids / headshots ---------- */
+const idKey = 'zs_preview_espn_v1';
+let lookupCache = {};
+try{ lookupCache = JSON.parse(localStorage.getItem(idKey) || '{}'); }catch(e){}
+function pidOf(name, row){ return S.ids[name] || lookupCache[name] || null; }
+const pending = new Set();
+async function espnLookup(n){
+  // 1) ESPN search, 2) ESPN site search fallback. Only accept an exact (accent-insensitive) name match.
+  try{
+    const d = await fetch('https://site.web.api.espn.com/apis/common/v3/search?limit=8&type=player&query=' + encodeURIComponent(n)).then(r => r.json());
+    const ex = (d.items || []).filter(i => i.sport === 'baseball' && norm(i.displayName) === norm(n));
+    if(ex.length) return parseInt(ex[0].id);
+  }catch(e){}
+  try{
+    const d = await fetch('https://site.api.espn.com/apis/search/v2?limit=8&query=' + encodeURIComponent(n)).then(r => r.json());
+    const c = (d.results || []).filter(rt => rt.type === 'player').flatMap(rt => rt.contents || []).filter(x => x.description === 'MLB' && norm(x.displayName) === norm(n));
+    if(c.length === 1 && /~a:\d+/.test(c[0].uid)) return parseInt(c[0].uid.split('~a:')[1]);
+  }catch(e){}
+  return null;
+}
+function resolveMissing(names){
+  const todo = [...new Set(names)].filter(n => n && !S.ids[n] && lookupCache[n] === undefined && !pending.has(n));
+  if(!todo.length) return;
+  todo.forEach(n => pending.add(n));
+  Promise.all(todo.map(n => espnLookup(n).then(id => { lookupCache[n] = id; }))).then(() => {
+    todo.forEach(n => pending.delete(n));
+    try{ localStorage.setItem(idKey, JSON.stringify(lookupCache)); }catch(e){}
+    rerenderAll();
+  });
+}
+function avatarHTML(name, id, tier){
+  const img = id ? `<img src="${headshotUrl(id)}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  return `<div class="avatar">${esc(initials(name))}${img}</div>`;
+}
+function logoHTML(team){
+  const u = logoUrl(team);
+  return u ? `<img class="tlogo" src="${u}" alt="${esc(teamAbbr(team))}" loading="lazy" onerror="this.outerHTML='<span class=&quot;tlogo txt&quot;>${esc(teamAbbr(team))}</span>'">` : `<span class="tlogo txt">${esc(teamAbbr(team))}</span>`;
+}
+
+/* ---------- data loading ---------- */
+function zoneFor(batter, pitcher){ return S.zone.find(d => d.batter === batter && d.pitcher === pitcher); }
+function mergeRows(lb, zone){
+  // Leaderboard is the base list; zone data fills extras. If leaderboard is empty but zone data exists, use zone data.
+  let base = lb;
+  if(!base.length && zone.length) base = zone;
+  return base.map((r, i) => {
+    const z = zone.find(d => d.batter === r.batter && d.pitcher === r.pitcher) || {};
+    const o = Object.assign({}, z, r);
+    ['zones','usage','pitcher_zones','zs_metrics','zs_criteria_results','recent_days','recent_pa'].forEach(k => { if(z[k] !== undefined) o[k] = z[k]; });
+    o.tier = tierOf(o); o._i = i;
+    return o;
+  });
+}
+async function loadAll(initial){
+  const [meta, lbText, zone, ids] = await Promise.all([
+    getJSON(DATA + 'meta.json').catch(()=>null),
+    getText(DATA + 'zone_sharks_leaderboard.csv').catch(()=>''),
+    getJSON(DATA + 'zone_sharks_zonedata.json').catch(()=>[]),
+    initial ? getJSON('players.json').catch(()=>({})) : Promise.resolve(S.ids)
+  ]);
+  if(initial) S.ids = ids || {};
+  S.meta = meta;
+  let lb = parseCSV(lbText).filter(r => r.batter);
+  let zd = Array.isArray(zone) ? zone : [];
+  S.archive = false;
+  if(!lb.length && !zd.length){
+    // Offseason / no slate: fall back to the last scored slate saved with this preview (read-only copy of published data).
+    try{
+      const [alb, az] = await Promise.all([getText('archive/zone_sharks_leaderboard.csv'), getJSON('archive/zone_sharks_zonedata.json')]);
+      lb = parseCSV(alb).filter(r => r.batter); zd = Array.isArray(az) ? az : [];
+      S.archive = lb.length > 0 || zd.length > 0;
+    }catch(e){}
+  }
+  // keep open detail / sonar selection across refreshes
+  const curSon = S.son.list[S.son.idx];
+  const curDet = S.detail;
+  S.zone = zd;
+  S.rows = mergeRows(lb, zd);
+  S.rows.sort((a,b) => (num(b.zone_fit) ?? -1) - (num(a.zone_fit) ?? -1));
+  S.son.list = [...zd].sort((a,b) => (num(b.zone_fit) ?? -1) - (num(a.zone_fit) ?? -1));
+  if(curSon){ const i = S.son.list.findIndex(d => d.batter === curSon.batter && d.pitcher === curSon.pitcher); S.son.idx = i >= 0 ? i : 0; }
+  if(curDet){ const r = S.rows.find(x => x.batter === curDet.batter && x.pitcher === curDet.pitcher); if(r) S.detail = r; }
+  populateFilters();
+  renderHeader();
+  renderGames();
+  renderNotice();
+  renderCards();
+  renderSonar();
+  if(S.detail && $('sheet').classList.contains('on')) renderDetail();
+  resolveMissing(S.rows.flatMap(r => [r.batter, r.pitcher]).concat(S.son.list.flatMap(d => [d.batter, d.pitcher])));
+  loadTrack();
+}
+function rerenderAll(){ renderCards(); renderSonar(); if(S.detail && $('sheet').classList.contains('on')) renderDetail(); }
+
+/* ---------- header / games / notice ---------- */
+function slateDate(){ return (S.meta && S.meta.slate_date) || (S.rows[0] && S.rows[0].date) || ''; }
+function renderHeader(){
+  const m = S.meta || {};
+  let t = '';
+  if(m.slate_date) t = (m.preview ? 'Next slate: <b>' : 'Slate: <b>') + esc(fmtDate(m.slate_date)) + '</b>';
+  else t = 'No slate data yet';
+  if(m.updated_at) t += '<br><span class="live-dot"></span>Updated ' + esc(fmtDT(m.updated_at));
+  $('updated').innerHTML = t;
+}
+function gamesList(){
+  const m = S.meta || {};
+  if(!S.archive && m.games && m.games.length) return m.games;
+  const g = {};
+  S.rows.forEach(r => { if(!r.game) return; const x = g[r.game] = g[r.game] || {game:r.game};
+    const [aw] = r.game.split(' @ '); const side = r.batter_team === aw ? 'away_status' : 'home_status';
+    if(x[side] !== 'confirmed') x[side] = r.lineup_status; });
+  return Object.values(g);
+}
+function luTag(st){ return st === 'confirmed' ? '<span class="lu-c">✓ Confirmed</span>' : (st ? '<span class="lu-p">Projected</span>' : ''); }
+function renderGames(){
+  const gs = gamesList();
+  $('games').innerHTML = gs.map(g => {
+    const parts = String(g.game||'').split(' @ ').map(s => s.replace(/([a-z])([A-Z])/g,'$1 $2'));
+    const [aw, hm] = parts;
+    const when = g.start ? fmtET(g.start,{weekday:'short',month:'short',day:'numeric'}) + ' · ' + fmtET(g.start,{hour:'numeric',minute:'2-digit'}) + ' ET' : '';
+    const pit = (g.away_pitcher || g.home_pitcher) ? ` · SP ${esc(g.away_pitcher || 'TBD')} vs ${esc(g.home_pitcher || 'TBD')}` : '';
+    const on = S.f.game && (S.f.game === g.game || S.f.game.replace(/\s/g,'') === String(g.game).replace(/\s/g,''));
+    return `<div class="game ${on?'on':''}" data-game="${esc(g.game)}">${logoUrl(aw)?`<img src="${logoUrl(aw)}" alt="">`:''}<b>${esc(teamAbbr(aw))} @ ${esc(teamAbbr(hm))}</b>${logoUrl(hm)?`<img src="${logoUrl(hm)}" alt="">`:''}<span>${esc(when)}${pit}</span>${g.label?`<span class="lab">${esc(g.label)}</span>`:''}<span>${g.away_status?esc(teamAbbr(aw))+' '+luTag(g.away_status):''} ${g.home_status?'· '+esc(teamAbbr(hm))+' '+luTag(g.home_status):''}</span></div>`;
+  }).join('');
+}
+$('games').addEventListener('click', e => {
+  const g = e.target.closest('.game'); if(!g) return;
+  const key = g.dataset.game;
+  const match = [...new Set(S.rows.map(r => r.game))].find(x => x === key || String(x).replace(/\s/g,'') === key.replace(/\s/g,''));
+  S.f.game = (S.f.game && S.f.game === match) ? '' : (match || '');
+  renderGames(); renderCards();
+});
+function renderNotice(){
+  const m = S.meta || {}; const el = $('notice'); let h = '';
+  if(S.archive){
+    const d = S.rows[0] && S.rows[0].date;
+    h = `<div class="notice archive"><b>Offseason — no games on today's slate.</b> Showing the last scored slate${d ? ' (' + esc(fmtDate(d)) + ')' : ''} so you can see the new design with real results. When the season starts, this page switches to the live slate automatically.</div>`;
+  } else if(m.games && m.games.length && !m.rows_scored){
+    h = `<div class="notice"><b>Next slate: ${esc(fmtDate(m.slate_date||''))}</b> — picks post once probables and lineups are in.</div>`;
+  } else if(m.preview){
+    h = `<div class="notice"><b>Preview · ${esc(fmtDate(m.slate_date||''))}</b> — scored on projected lineups; rescored on game day.</div>`;
+  }
+  el.innerHTML = h;
+}
+
+/* ---------- filters ---------- */
+function homeTeam(game){ const p = String(game||'').split(' @ '); return p.length === 2 ? p[1] : ''; }
+function fillSelect(id, values, allLabel, labelFn){
+  const sel = $(id); const cur = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + values.map(v => `<option value="${esc(v)}">${esc(labelFn ? labelFn(v) : v)}</option>`).join('');
+  sel.value = values.includes(cur) ? cur : '';
+  S.f[id.slice(2)] = sel.value;
+}
+function populateFilters(){
+  fillSelect('f-team', [...new Set(S.rows.map(r => r.batter_team).filter(Boolean))].sort(), 'All teams', t => teamAbbr(t) + ' · ' + t);
+  fillSelect('f-park', [...new Set(S.rows.map(r => homeTeam(r.game)).filter(Boolean))].sort(), 'All parks', t => 'Park: ' + teamAbbr(t));
+}
+function filtered(){
+  const f = S.f; const q = norm(f.q);
+  let rows = S.rows.filter(r => {
+    if(q && !(norm(r.batter).includes(q) || norm(r.pitcher).includes(q))) return false;
+    if(f.tiers.size && !f.tiers.has(r.tier)) return false;
+    if(f.team && r.batter_team !== f.team) return false;
+    if(f.bhand && r.batter_hand !== f.bhand) return false;
+    if(f.phand && r.pitcher_hand !== f.phand) return false;
+    if(f.park && homeTeam(r.game) !== f.park) return false;
+    if(f.lineup && r.lineup_status !== f.lineup) return false;
+    if(f.game && r.game !== f.game) return false;
+    return true;
+  });
+  const k = f.sort;
+  rows.sort((a,b) => k === 'batter' ? String(a.batter).localeCompare(String(b.batter)) : (num(b[k]) ?? -Infinity) - (num(a[k]) ?? -Infinity));
+  return rows;
+}
+function syncFilterUI(){
+  document.querySelectorAll('#f-tiers .tchip').forEach(b => b.classList.toggle('on', S.f.tiers.has(b.dataset.tier)));
+  ['team','bhand','phand','park','lineup'].forEach(k => $('f-'+k).classList.toggle('active', !!S.f[k]));
+  $('f-sort').classList.toggle('active', S.f.sort !== 'zone_fit');
+}
+$('f-q').addEventListener('input', e => { S.f.q = e.target.value; renderCards(); });
+$('f-tiers').addEventListener('click', e => { const b = e.target.closest('.tchip'); if(!b) return; const t = b.dataset.tier; S.f.tiers.has(t) ? S.f.tiers.delete(t) : S.f.tiers.add(t); syncFilterUI(); renderCards(); });
+[['f-team','team'],['f-bhand','bhand'],['f-phand','phand'],['f-park','park'],['f-lineup','lineup'],['f-sort','sort']].forEach(([id,k]) => $(id).addEventListener('change', e => { S.f[k] = e.target.value; syncFilterUI(); renderCards(); }));
+$('f-reset').addEventListener('click', () => {
+  S.f = {q:'', tiers:new Set(), team:'', bhand:'', phand:'', park:'', lineup:'', game:'', sort:'zone_fit'};
+  $('f-q').value=''; ['team','bhand','phand','park','lineup'].forEach(k => $('f-'+k).value=''); $('f-sort').value='zone_fit';
+  syncFilterUI(); renderGames(); renderCards();
+});
+
+/* ---------- cards ---------- */
+function cardHTML(r, rank){
+  const t = r.tier; const id = pidOf(r.batter, r);
+  const mb = [['Laser', r.laser],['Moonshot', r.moonshot],['Contact', r.contact],['Freq', r.freq]].map(([l,v]) => {
+    const n = num(v); return `<div class="mb"><div class="l"><span>${l}</span><b>${n===null?'—':Math.round(n)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`;
+  }).join('');
+  return `<button class="card ${tierClass(t)}" data-b="${esc(r.batter)}" data-p="${esc(r.pitcher)}">
+    <span class="rank">#${rank}</span>
+    <div class="photo">${avatarHTML(r.batter, id)}${logoHTML(r.batter_team)}</div>
+    <div class="who">
+      <div class="name">${esc(r.batter)}</div>
+      <div class="meta">${esc(teamAbbr(r.batter_team))}${r.batter_hand ? ' · Bats ' + esc(r.batter_hand) : ''}${homeTeam(r.game) ? ' · @ ' + esc(teamAbbr(homeTeam(r.game))) : ''}</div>
+      <div class="vs"><span class="lbl">VS</span><span>${esc(r.pitcher)}</span><span class="lbl">${esc(r.pitcher_hand||'')}HP</span></div>
+      <div class="htags"><span class="tag ${r.lineup_status==='confirmed'?'c':'p'}">${r.lineup_status==='confirmed'?'✓ Confirmed':'Projected'}</span>${r.pitch_types?`<span class="tag">${esc(r.pitch_types)}</span>`:''}</div>
+    </div>
+    <div class="score"><div class="zf"><small>ZONE FIT</small>${fmt(r.zone_fit)}</div><span class="badge b-${slug(t)}">${esc(t)}</span></div>
+    <div class="minibars">${mb}</div>
+  </button>`;
+}
+function renderCards(){
+  const rows = filtered();
+  S.detailList = rows;
+  $('count').textContent = S.rows.length ? `Showing ${rows.length} of ${S.rows.length} matchups` : '';
+  const so = $('f-sort'); $('sortlabel').textContent = S.rows.length ? so.options[so.selectedIndex].text.replace('Sort: ','Sorted by ') : '';
+  const g = $('grid');
+  if(!S.rows.length){
+    g.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">🦈</div><b>No matchups scored yet</b>Picks show up here once probables and lineups are in. The page refreshes itself automatically.</div>`;
+    return;
+  }
+  if(!rows.length){
+    g.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>No matchups match these filters</b>Try clearing a filter or searching a different name.<br><button id="empty-reset">Reset filters</button></div>`;
+    $('empty-reset').onclick = () => $('f-reset').click();
+    return;
+  }
+  g.innerHTML = rows.map((r,i) => cardHTML(r, i+1)).join('');
+}
+$('grid').addEventListener('click', e => { const c = e.target.closest('.card'); if(!c) return; openDetail(c.dataset.b, c.dataset.p, S.detailList); });
+
+/* ---------- sonar rendering (shared by Sonar tab + detail) ---------- */
+const ZONES = [1,2,3,4,5,6,7,8,9];
+const STAT_META = { ev:{label:'Avg EV',unit:' mph',decimals:1}, barrel_pct:{label:'Barrel %',unit:'%',decimals:1}, iso:{label:'ISO',unit:'',decimals:3} };
+function tertiles(entries){
+  const sorted=[...entries].sort((a,b)=>b[1]-a[1]); const n=sorted.length; const c1=Math.ceil(n/3), c2=Math.ceil(n*2/3); const m=new Map();
+  sorted.forEach(([z],i)=>m.set(z, i<c1?'s':(i<c2?'a':'w'))); return m;
+}
+const ZC = {s:'var(--zs)', a:'var(--za)', w:'var(--zw)'};
+function grid3(cells){ return `<div class="z3">${cells.join('')}</div>`; }
+function cell(z, bg, txt){ return `<div class="zc" style="background:${bg}"><span class="z">Z${z}</span><span class="v">${txt}</span></div>`; }
+function batterZonesHTML(d, stat){
+  const zones = d.zones || {}; const meta = STAT_META[stat];
+  const entries = ZONES.map(z => [z, zones[z] ? num(zones[z][stat]) : null]).filter(([z,v]) => v !== null);
+  const b = tertiles(entries);
+  return grid3(ZONES.map(z => { const v = zones[z] ? num(zones[z][stat]) : null; return v===null ? cell(z,'#0c1724','—') : cell(z, ZC[b.get(z)], v.toFixed(meta.decimals)+meta.unit); }));
+}
+function pitcherZonesHTML(d, stat, mode){
+  const usage = d.usage || {}; const pz = d.pitcher_zones || {}; const meta = STAT_META[stat];
+  if(mode === 'usage-only'){
+    const entries = ZONES.map(z => [z, num(usage[z])]).filter(([z,v]) => v !== null);
+    const top = new Set([...entries].sort((a,b)=>b[1]-a[1]).slice(0, Math.ceil(entries.length/3)).map(([z]) => z));
+    return grid3(ZONES.map(z => { const u = num(usage[z]); return u===null ? cell(z,'#0c1724','—') : cell(z, top.has(z)?'var(--zs)':'var(--za)', u.toFixed(1)+'%'); }));
+  }
+  const entries = ZONES.map(z => [z, pz[z] ? num(pz[z][stat]) : null]).filter(([z,v]) => v !== null);
+  const b = tertiles(entries);
+  return grid3(ZONES.map(z => { const v = pz[z] ? num(pz[z][stat]) : null; return v===null ? cell(z,'#0c1724','—') : cell(z, ZC[b.get(z)], v.toFixed(meta.decimals)+meta.unit); }));
+}
+const legend = items => `<div class="legend">${items.map(([c,l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div>`;
+function insightText(d){
+  const iso = Object.entries(d.zones || {}).filter(([z,v]) => num(v.iso) !== null).map(([z,v]) => [z, num(v.iso)]);
+  if(!iso.length) return 'Not enough zone data to summarize this matchup.';
+  const strongest = iso.reduce((a,b) => b[1] > a[1] ? b : a), weakest = iso.reduce((a,b) => b[1] < a[1] ? b : a);
+  const usage = Object.entries(d.usage || {}).filter(([z,v]) => num(v) !== null).map(([z,v]) => [z, num(v)]);
+  const hottest = usage.length ? usage.reduce((a,b) => b[1] > a[1] ? b : a) : null;
+  let t = `${esc(d.batter)}'s power zone is Z${strongest[0]} (ISO ${strongest[1].toFixed(3)}), weakest is Z${weakest[0]}. `;
+  if(hottest) t += `${esc(d.pitcher)} attacks Z${hottest[0]} most (${hottest[1].toFixed(1)}% usage), which ${hottest[0] === strongest[0] ? 'directly overlaps' : 'does not overlap'} the power zone.`;
+  return t;
+}
+const ZS_META = { fb_pct:{label:'FB%',unit:'%',decimals:1}, slg:{label:'SLG',unit:'',decimals:3}, barrel_pct:{label:'Barrel%',unit:'%',decimals:1}, hh_pct:{label:'HH%',unit:'%',decimals:1}, ev:{label:'EV',unit:' mph',decimals:1}, gb_pct:{label:'GB%',unit:'%',decimals:1}, iso:{label:'ISO',unit:'',decimals:3} };
+function zsFormHTML(d){
+  const metrics = d.zs_metrics || {}, results = d.zs_criteria_results || {};
+  const met = num(d.zs_met_count) || 0, tot = num(d.zs_total_evaluable) || 0;
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;"><div class="sd" style="margin:0">Last ${esc(d.zs_games_found || '?')} games, filtered to ${esc(d.pitcher)}'s pitch mix</div><span class="pill ${d.zs_meets_all === true || d.zs_meets_all === 'True' ? 'gold' : ''}">${tot ? met + '/' + tot + ' met' : 'No data'}</span></div>`;
+  if(!tot) return head + `<div class="empty" style="padding:14px">Not enough balls in play in this window to evaluate ZS Form.</div>`;
+  return head + Object.keys(ZS_META).map(k => {
+    const m = ZS_META[k]; const v = num(metrics[k]); const p = results[k];
+    const cls = p === true ? 'pass' : (p === false ? 'fail' : 'na'); const mark = p === true ? 'PASS' : (p === false ? 'FAIL' : 'N/A');
+    return `<div class="zsrow ${cls}"><div>${m.label}</div><div>${v === null ? '—' : v.toFixed(m.decimals) + m.unit}</div><div class="m">${mark}</div></div>`;
+  }).join('');
+}
+function sonarBlockHTML(d, st, prefix){
+  if(!d || !d.zones) return `<div class="empty">No Shark Sonar zone data for this matchup.</div>`;
+  const meta = STAT_META[st.stat];
+  const pitUsage = st.pitMode === 'usage-only';
+  return `<div class="sonctl">
+      <div class="seg" data-seg="sub"><button data-v="zones" class="${st.sub==='zones'?'on':''}">Zones</button><button data-v="form" class="${st.sub==='form'?'on':''}">ZS Form</button></div>
+      ${st.sub==='zones' ? `<label style="font-size:11px;color:var(--dim)">Stat <select data-stat><option value="iso" ${st.stat==='iso'?'selected':''}>ISO</option><option value="ev" ${st.stat==='ev'?'selected':''}>Avg EV</option><option value="barrel_pct" ${st.stat==='barrel_pct'?'selected':''}>Barrel %</option></select></label>` : ''}
+    </div>
+    ${st.sub === 'form' ? zsFormHTML(d) : `<div class="zones">
+      <div class="zpanel"><div class="zt">${esc(d.batter)}</div><div class="zd">Where the batter's ${meta.label} is highest or lowest, Z1–Z9</div>${batterZonesHTML(d, st.stat)}${legend([['var(--zs)','Strength'],['var(--za)','Average'],['var(--zw)','Weakness']])}<div class="zsrc">Statcast per-zone ${meta.label}, 2-year window</div></div>
+      <div class="zpanel"><div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start;flex-wrap:wrap;"><div><div class="zt">${esc(d.pitcher)} — ${esc(d.pitcher_hand||'')}HP</div><div class="zd">${pitUsage ? 'Where the pitcher throws most, Z1–Z9' : `Where the pitcher's ${meta.label} allowed is highest or lowest, Z1–Z9`}</div></div>
+        <div class="seg" data-seg="pit"><button data-v="allowed" class="${!pitUsage?'on':''}">Allowed</button><button data-v="usage-only" class="${pitUsage?'on':''}">Usage %</button></div></div>
+        ${pitcherZonesHTML(d, st.stat, st.pitMode)}${pitUsage ? legend([['var(--zs)','Top zones'],['var(--za)','Other']]) : legend([['var(--zs)','High (vulnerable)'],['var(--za)','Average'],['var(--zw)','Low (tough zone)']])}<div class="zsrc">Statcast per-zone ${pitUsage ? 'usage %' : meta.label + ' allowed'}, 2-year window</div></div>
+    </div>`}`;
+}
+function heroHTML(d){
+  const t = tierOf(d);
+  const bid = pidOf(d.batter, d), pid = pidOf(d.pitcher);
+  const side = (name, team, id, role, sub2) => `<div class="dside"><div class="photo">${avatarHTML(name, id)}${logoHTML(team)}</div><div class="drole ${role === 'Hitter' ? 'h' : 'p'}">${role}</div><div class="dname">${esc(name)}</div><div class="dsub">${esc(teamAbbr(team))}</div><div class="dsub">${sub2}</div></div>`;
+  const env = num(d.environment_score_pct);
+  return `<div class="dhero ${tierClass(t)}">
+    <div class="dvs">
+      ${side(d.batter, d.batter_team, bid, 'Hitter', `Bats ${esc(d.batter_hand||'?')} · PA ${esc(d.pa_count ?? '—')} · HR ${esc(d.total_hr ?? '—')}`)}
+      <div class="dvsx">VS</div>
+      ${side(d.pitcher, d.pitcher_team, pid, 'Pitcher', `${esc(d.pitcher_hand||'')}HP${d.pitch_types ? ' · ' + esc(d.pitch_types) : ''}`)}
+    </div>
+    <div class="dscore">
+      <div><div class="lbl">Zone Fit</div><div class="zf">${fmt(d.zone_fit)}</div></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
+        <span class="badge b-${slug(t)}">${esc(t)}</span>
+        <span class="tag ${d.lineup_status==='confirmed'?'c':'p'}">${d.lineup_status==='confirmed'?'✓ Confirmed lineup':'Projected lineup'}</span>
+        ${d.game ? `<span class="dsub">${esc(d.game)}${d.date ? ' · ' + esc(fmtDate(d.date)) : ''}</span>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+function breakdownHTML(d){
+  const parts = [['Laser', d.laser, '35%'], ['Moonshot', d.moonshot, '35%'], ['Contact', d.contact, '15%'], ['Freq', d.freq, '15%']];
+  return `<div class="sec"><h3>Zone Fit Breakdown</h3><div class="sd">Zone Fit = 35% Laser + 35% Moonshot + 15% Contact + 15% Freq</div><div class="brk">` +
+    parts.map(([l,v,w]) => { const n = num(v); return `<div class="brk-row"><div class="top2"><span>${l}<span class="w">weight ${w}</span></span><b>${n===null?'—':n.toFixed(1)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`; }).join('') +
+    `</div></div>`;
+}
+function statsHTML(d){
+  const env = num(d.environment_score_pct);
+  const envTxt = env === null ? '—' : (env > 0 ? '+' : '') + env + '%';
+  const envCol = env === null ? '' : (env > 0 ? 'color:var(--pos)' : (env < 0 ? 'color:var(--neg)' : ''));
+  const st = (k,v,s,style) => `<div class="stat"><div class="k">${k}</div><div class="v" ${style?`style="${style}"`:''}>${v}</div>${s?`<div class="s">${s}</div>`:''}</div>`;
+  const rfDays = d.recent_days || 30;
+  return `<div class="sec"><h3>HR Profile &amp; Form</h3><div class="sd">Season HR bands, recent form, pitcher and park</div><div class="stats">
+    ${st('Total HR', esc(d.total_hr ?? '—'), `PA ${esc(d.pa_count ?? '—')}`)}
+    ${st('HR Both-Bands Rate', fmt(d.hr_both_bands_rate_pct, 2, '%'), `Both ${esc(d.hr_in_both_bands ?? 0)} · All 3 ${esc(d.hr_in_all_bands ?? 0)}`)}
+    ${st('HR In Bands', `${esc(d.hr_in_ev_band ?? 0)} / ${esc(d.hr_in_dist_band ?? 0)} / ${esc(d.hr_in_la_band ?? 0)}`, 'EV / Distance / Launch angle')}
+    ${st('Avg HR', fmt(d.avg_hr_ev, 1), `${fmt(d.avg_hr_dist, 0)} ft · EV mph`)}
+    ${st('Recent Form', fmt(d.recent_form_score, 1), `EV ${fmt(d.recent_avg_ev,1)} · Dist ${fmt(d.recent_avg_distance,0)} (L${esc(rfDays)}D)`)}
+    ${st('Pitcher Allowed', fmt(d.pitcher_barrel_pct_allowed, 1, '%') + ' Brl', `${fmt(d.pitcher_hr_rate_allowed_pct, 2, '%')} HR rate allowed`)}
+    ${st('Environment', envTxt, 'Park + weather', envCol)}
+    ${st('ZS Form', `${esc(d.zs_met_count ?? '—')}/${esc(d.zs_total_evaluable ?? '—')}`, 'criteria met')}
+  </div></div>`;
+}
+function matchupHTML(d, st, withHero){
+  const z = (d.zones ? d : zoneFor(d.batter, d.pitcher)) || d;
+  const merged = Object.assign({}, z, d);
+  ['zones','usage','pitcher_zones','zs_metrics','zs_criteria_results'].forEach(k => { if(z[k] !== undefined) merged[k] = z[k]; });
+  return (withHero ? heroHTML(merged) : '') +
+    breakdownHTML(merged) +
+    `<div class="sec"><h3>Shark Sonar</h3><div class="sd">Hitter zone strength vs pitcher zone attack</div><div class="insight" style="margin-bottom:10px"><b>Read:</b> ${insightText(merged)}</div>${sonarBlockHTML(merged, st)}</div>` +
+    statsHTML(merged);
+}
+
+/* ---------- detail sheet ---------- */
+const D = {stat:'iso', pitMode:'allowed', sub:'zones'};
+function openDetail(b, p, list){
+  const r = S.rows.find(x => x.batter === b && x.pitcher === p) || S.son.list.find(x => x.batter === b && x.pitcher === p);
+  if(!r) return;
+  S.detail = r; S.detailNav = list && list.length ? list : S.rows;
+  D.sub = 'zones';
+  renderDetail();
+  $('sheet').classList.add('on'); $('overlay').classList.add('on');
+  document.body.style.overflow = 'hidden';
+  $('sheet').scrollTop = 0;
+  history.replaceState(null, '', '#matchup=' + encodeURIComponent(b + '|' + p));
+}
+function closeDetail(){
+  $('sheet').classList.remove('on'); $('overlay').classList.remove('on'); document.body.style.overflow = '';
+  S.detail = null;
+  history.replaceState(null, '', '#' + S.tab);
+}
+function renderDetail(){ $('d-body').innerHTML = matchupHTML(S.detail, D, true); }
+function stepDetail(dir){
+  const list = S.detailNav || S.rows; if(!list.length || !S.detail) return;
+  let i = list.findIndex(x => x.batter === S.detail.batter && x.pitcher === S.detail.pitcher);
+  i = (i + dir + list.length) % list.length;
+  S.detail = list[i]; renderDetail(); $('sheet').scrollTop = 0;
+  history.replaceState(null, '', '#matchup=' + encodeURIComponent(S.detail.batter + '|' + S.detail.pitcher));
+}
+$('d-close').onclick = closeDetail; $('overlay').onclick = closeDetail;
+$('d-prev').onclick = () => stepDetail(-1); $('d-next').onclick = () => stepDetail(1);
+document.addEventListener('keydown', e => { if(!$('sheet').classList.contains('on')) return; if(e.key === 'Escape') closeDetail(); if(e.key === 'ArrowLeft') stepDetail(-1); if(e.key === 'ArrowRight') stepDetail(1); });
+$('d-body').addEventListener('click', e => {
+  const b = e.target.closest('.seg button'); if(!b) return;
+  const seg = b.parentElement.dataset.seg;
+  if(seg === 'sub') D.sub = b.dataset.v; else if(seg === 'pit') D.pitMode = b.dataset.v;
+  renderDetail();
+});
+$('d-body').addEventListener('change', e => { if(e.target.matches('[data-stat]')){ D.stat = e.target.value; renderDetail(); } });
+
+/* ---------- sonar tab ---------- */
+function sonFiltered(){
+  const q = norm($('son-q').value);
+  const idx = S.son.list.map((d,i) => i).filter(i => { const d = S.son.list[i]; return !q || norm(d.batter).includes(q) || norm(d.pitcher).includes(q); });
+  return idx.length ? idx : S.son.list.map((d,i) => i);
+}
+function renderSonar(){
+  const body = $('son-body');
+  if(!S.son.list.length){
+    $('son-sel').innerHTML = ''; $('son-pos').textContent = '';
+    body.innerHTML = `<div class="empty"><div class="big">🦈</div><b>No Shark Sonar data yet</b>Zone breakdowns appear once the slate is scored.</div>`;
+    return;
+  }
+  const f = sonFiltered();
+  if(!f.includes(S.son.idx)) S.son.idx = f[0];
+  $('son-sel').innerHTML = f.map(i => { const d = S.son.list[i]; return `<option value="${i}">${esc(d.batter)} vs ${esc(d.pitcher)} (${esc(d.zone_fit)})</option>`; }).join('');
+  $('son-sel').value = S.son.idx;
+  const pos = f.indexOf(S.son.idx) + 1;
+  $('son-pos').textContent = f.length === S.son.list.length ? `${pos} of ${S.son.list.length}` : `${pos} of ${f.length}`;
+  body.innerHTML = matchupHTML(S.son.list[S.son.idx], S.son, true);
+}
+function sonStep(dir){ const f = sonFiltered(); if(!f.length) return; const p = f.indexOf(S.son.idx); S.son.idx = f[(p + dir + f.length) % f.length]; renderSonar(); }
+$('son-prev').onclick = () => sonStep(-1); $('son-next').onclick = () => sonStep(1);
+$('son-sel').onchange = e => { S.son.idx = parseInt(e.target.value); renderSonar(); };
+$('son-q').addEventListener('input', renderSonar);
+$('son-body').addEventListener('click', e => {
+  const b = e.target.closest('.seg button'); if(!b) return;
+  const seg = b.parentElement.dataset.seg;
+  if(seg === 'sub') S.son.sub = b.dataset.v; else if(seg === 'pit') S.son.pitMode = b.dataset.v;
+  renderSonar();
+});
+$('son-body').addEventListener('change', e => { if(e.target.matches('[data-stat]')){ S.son.stat = e.target.value; renderSonar(); } });
+
+/* ---------- track record ---------- */
+function renderTrack(tr){
+  const body = $('tr-body'); const rows = (tr && tr.tiers) || [];
+  if(!rows.length || !rows.some(r => (r.matchups_occurred||0) > 0)){ body.innerHTML = '<div class="empty">No graded results yet — check back after the first slate has been scored.</div>'; return; }
+  if(tr.start_date) $('tr-range').textContent = fmtDate(tr.start_date) + ' – ' + fmtDate(tr.end_date || tr.start_date);
+  const pct = (a,b) => b ? (100*a/b).toFixed(1)+'%' : '—';
+  const tc = {'Megalodon':'var(--mega)','Great White':'var(--gw)','Hammerhead':'var(--hh)','Secondary':'var(--sec)'};
+  let h = '<div class="tr-cards">' + rows.map(r => `<div class="trc" style="--tc:${tc[r.tier]||'var(--sec)'}"><span class="badge b-${slug(r.tier)}">${esc(r.tier)}</span><div class="rate">${pct(r.had_hr||0, r.matchups_occurred||0)}</div><div class="rl">HR rate</div><div class="kv"><span>HRs</span><b>${r.had_hr||0}</b></div><div class="kv"><span>Graded</span><b>${r.matchups_occurred||0}</b></div><div class="kv"><span>Picks</span><b>${r.total_picks||0}</b></div></div>`).join('') + '</div>';
+  h += '<div class="tr-tablewrap"><table class="tr"><thead><tr><th>Tier</th><th>Picks</th><th>Graded</th><th>HR</th><th>HR Rate</th><th>Band Hit</th><th>Band Rate</th></tr></thead><tbody>';
+  rows.forEach(r => { h += `<tr><td><span class="badge b-${slug(r.tier)}">${esc(r.tier)}</span></td><td>${r.total_picks||0}</td><td>${r.matchups_occurred||0}</td><td>${r.had_hr||0}</td><td>${pct(r.had_hr||0, r.matchups_occurred||0)}</td><td>${r.hit_predicted_band||0}</td><td>${pct(r.hit_predicted_band||0, r.matchups_occurred||0)}</td></tr>`; });
+  h += '</tbody></table></div>';
+  if(tr.generated_at) h += `<div class="tr-note">Last graded ${esc(new Date(tr.generated_at).toLocaleString())}${tr.graded_through ? ' · results through ' + esc(fmtDate(tr.graded_through)) : ''}</div>`;
+  body.innerHTML = h;
+}
+function loadTrack(){ getJSON(DATA + 'track_record.json').then(tr => { S.track = tr; renderTrack(tr); }).catch(() => renderTrack(null)); }
+
+/* ---------- tabs ---------- */
+function switchTab(tab){
+  if(!['leaderboard','sonar','track'].includes(tab)) tab = 'leaderboard';
+  S.tab = tab;
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { switchTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); }));
+
+/* ---------- refresh (same behavior as live site: meta poll every 3 min, reload when stamp changes) ---------- */
+let metaStamp = null;
+function pollMeta(initial){
+  return getJSON(DATA + 'meta.json').then(m => {
+    const stamp = (m.updated_at||'') + '|' + (m.lineups_checked_at||'');
+    const changed = metaStamp !== null && stamp !== metaStamp;
+    metaStamp = stamp;
+    if(initial) return loadAll(true);
+    if(changed) return loadAll(false);
+    S.meta = m; renderHeader(); if(!S.archive) renderGames(); renderNotice();
+  }).catch(() => { if(initial) return loadAll(true); });
+}
+pollMeta(true).then(() => {
+  const h = decodeURIComponent(location.hash || '');
+  if(h.startsWith('#matchup=')){
+    const [b,p] = h.slice(9).split('|');
+    openDetail(b, p, S.rows);
+  } else if(h) switchTab(h.slice(1));
+});
+setInterval(() => { if(document.visibilityState === 'visible') pollMeta(false); }, 180000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pollMeta(false); });
+})();
+</script>
+</body>
+</html>
