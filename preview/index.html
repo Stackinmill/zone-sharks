@@ -302,6 +302,24 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
   .lk-go{width:100%;padding:14px;}
   .cmp-grid{grid-template-columns:1fr;}
 }
+
+/* ---------- copy image ---------- */
+.lk-btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.lk-copy{background:var(--teal);border:1px solid var(--teal);color:#04231e;border-radius:10px;padding:9px 14px;font-family:'Oswald',sans-serif;letter-spacing:.8px;text-transform:uppercase;font-size:13px;cursor:pointer;font-weight:600;}
+.copybtn{display:inline-flex;align-items:center;gap:6px;background:var(--teal);border:1px solid var(--teal);color:#04231e;border-radius:10px;height:38px;padding:0 12px;font-family:'Oswald',sans-serif;letter-spacing:.8px;text-transform:uppercase;font-size:12px;cursor:pointer;font-weight:600;white-space:nowrap;}
+.copybtn.ok,.lk-copy.ok{background:var(--pos);border-color:var(--pos);color:#04230f;}
+.copybtn:disabled,.lk-copy:disabled{opacity:.7;cursor:default;}
+.son-tools{display:flex;justify-content:flex-end;margin:10px 0 0;}
+.card-copy{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(7,13,20,.75);border:1px solid var(--line2);color:var(--dim);font-size:13px;cursor:pointer;z-index:2;}
+.card-copy:hover{color:var(--teal);border-color:var(--teal);}
+.card-copy.ok{color:var(--pos);border-color:var(--pos);}
+.card .score{margin-top:22px;}
+.zs-export{background:#070d14;padding:16px;box-sizing:border-box;}
+.zs-export .lk-res{margin-top:0;}
+.zs-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #1f3245;font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:1.2px;font-size:12px;color:#5d7385;}
+.zs-foot b{color:#2bc4ae;font-weight:600;}
+.zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
+.zs-toast.on{opacity:1;}
 </style>
 </head>
 <body>
@@ -389,6 +407,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <button class="arrow" id="son-next" aria-label="Next">&#8594;</button>
       <span class="son-pos" id="son-pos"></span>
     </div>
+    <div class="son-tools no-capture"><button class="copybtn" data-copy="sonar" id="son-copy" title="Copy this matchup as an image">Copy image</button></div>
     <div id="son-body"></div>
   </section>
 
@@ -455,6 +474,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <div class="ttl">Matchup Detail</div>
       <div style="display:flex;gap:6px;">
         <button class="iconbtn" id="d-next" aria-label="Next matchup">&#8594;</button>
+        <button class="copybtn no-capture" data-copy="detail" id="d-copy" title="Copy this matchup as an image">Copy image</button>
         <button class="iconbtn" id="d-close" aria-label="Close">&#10005;</button>
       </div>
     </div>
@@ -462,6 +482,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
   </div>
 </div>
 
+<script src="vendor/html-to-image.js"></script>
 <script>
 (function(){
 'use strict';
@@ -548,7 +569,7 @@ function resolveMissing(names){
 }
 function markLoadedAvatars(root){ (root||document).querySelectorAll('.avatar img').forEach(im => { if(im.complete && im.naturalWidth > 0) im.parentElement.classList.add('has-img'); }); }
 function avatarHTML(name, id, tier){
-  const img = id ? `<img src="${headshotUrl(id)}" alt="" loading="lazy" onload="this.parentElement.classList.add('has-img')" onerror="this.remove()">` : '';
+  const img = id ? `<img src="${headshotUrl(id)}" alt="" loading="lazy" onload="this.parentElement && this.parentElement.classList.add('has-img')" onerror="this.remove()">` : '';
   return `<div class="avatar"><span class="ini">${esc(initials(name))}</span>${img}</div>`;
 }
 function logoHTML(team){
@@ -712,7 +733,7 @@ function cardHTML(r, rank){
     const n = num(v); return `<div class="mb"><div class="l"><span>${l}</span><b>${n===null?'—':Math.round(n)}</b></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,n||0))}%"></i></div></div>`;
   }).join('');
   return `<button class="card ${tierClass(t)}" data-b="${esc(r.batter)}" data-p="${esc(r.pitcher)}">
-    <span class="rank">#${rank}</span>
+    <span class="rank">#${rank}</span>${zsCardButtonHTML()}
     <div class="photo">${avatarHTML(r.batter, id)}${logoHTML(r.batter_team)}</div>
     <div class="who">
       <div class="name">${esc(r.batter)}</div>
@@ -1093,7 +1114,7 @@ function lkCmpHTML(){
 function renderLookup(){
   const res = $('lk-result'); if(!res) return;
   const d = LK.cur;
-  res.innerHTML = d ? '<div class="lk-res"><div class="lk-actions"><button class="lk-add' + (lkInCmp(d) ? ' in' : '') + '" id="lk-add">' + (lkInCmp(d) ? '✓ In compare' : '+ Add to compare') + '</button><span class="lk-asof">Statcast through ' + esc(fmtDate(d.as_of)) + ' · last two seasons</span></div>' + matchupHTML(d, LK.st, true) + '</div>' : '';
+  res.innerHTML = d ? '<div class="lk-res"><div class="lk-actions"><div class="lk-btns"><button class="lk-add' + (lkInCmp(d) ? ' in' : '') + '" id="lk-add">' + (lkInCmp(d) ? '✓ In compare' : '+ Add to compare') + '</button><button class="lk-copy" data-copy="lookup" id="lk-copy" title="Copy this matchup as an image">Copy image</button></div><span class="lk-asof">Statcast through ' + esc(fmtDate(d.as_of)) + ' · last two seasons</span></div>' + matchupHTML(d, LK.st, true) + '</div>' : '';
   $('lk-cmp-n').textContent = LK.cmp.length ? '(' + LK.cmp.length + ')' : '';
   $('lk-sort').value = LK.sort;
   $('lk-cmp-list').innerHTML = lkCmpHTML();
@@ -1120,6 +1141,124 @@ $('lk-cmp-list').addEventListener('click', e => {
 $('lk-sort').onchange = e => { LK.sort = e.target.value; try{ localStorage.setItem(LK_CMP_KEY + '_sort', LK.sort); }catch(er){} renderLookup(); };
 $('lk-clear').onclick = () => { if(!LK.cmp.length || !confirm('Clear your compare list?')) return; LK.cmp = []; lkSaveCmp(); renderLookup(); };
 renderLookup();
+
+
+/* ---------- copy image (whole matchup card as PNG to the clipboard) ---------- */
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
+function zsToast(msg){
+  let t = document.getElementById('zs-toast');
+  if(!t){ t = document.createElement('div'); t.id = 'zs-toast'; t.className = 'zs-toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(zsToast._t); zsToast._t = setTimeout(() => t.classList.remove('on'), 3200);
+}
+function zsBlobToDataURL(blob){ return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); }); }
+async function zsInlineImages(root){
+  // Inline ESPN headshots / MLB logos as data URLs so the PNG never gets blank or tainted images.
+  const imgs = [...root.querySelectorAll('img')];
+  await Promise.all(imgs.map(async img => {
+    const src = img.getAttribute('src'); if(!src || src.startsWith('data:')) return;
+    if(img.closest('.avatar') && !img.parentElement.classList.contains('has-img') && !(img.complete && img.naturalWidth > 0)){ img.remove(); return; }
+    try{
+      const r = await fetch(src, {mode: 'cors', cache: 'force-cache'});
+      if(!r.ok) throw new Error(r.status);
+      img.setAttribute('src', await zsBlobToDataURL(await r.blob()));
+    }catch(e){
+      try{
+        const u = src + (src.includes('?') ? '&' : '?') + 'zsc=' + Date.now();
+        const r2 = await fetch(u, {mode: 'cors', cache: 'reload'});
+        if(!r2.ok) throw new Error(r2.status);
+        img.setAttribute('src', await zsBlobToDataURL(await r2.blob()));
+      }catch(e2){ if(img.closest('.avatar')) img.remove(); else img.style.visibility = 'hidden'; }
+    }
+  }));
+  await Promise.all([...root.querySelectorAll('img')].map(im => im.decode ? Promise.race([im.decode().catch(() => {}), new Promise(r => setTimeout(r, 3000))]) : null));
+}
+async function zsRenderCardPNG(node, width){
+  if(!window.htmlToImage) throw new Error('image library missing');
+  const w = width || Math.max(360, Math.round(node.getBoundingClientRect().width) || 720);
+  const wrap = document.createElement('div');
+  wrap.className = 'zs-export';
+  wrap.style.cssText = 'position:fixed;left:0;top:0;width:' + (w + 32) + 'px;z-index:-1;pointer-events:none;';
+  const clone = node.cloneNode(true);
+  clone.querySelectorAll('.no-capture, .lk-actions, .son-tools, .card-copy').forEach(el => el.remove());
+  clone.style.margin = '0';
+  clone.style.position = 'static'; clone.style.left = 'auto'; clone.style.top = 'auto'; clone.style.zIndex = 'auto';
+  wrap.appendChild(clone);
+  const foot = document.createElement('div');
+  foot.className = 'zs-foot';
+  foot.innerHTML = '<span><b>Zone Sharks</b> · @ZoneSharks</span><span>stackinmill.github.io/zone-sharks</span>';
+  wrap.appendChild(foot);
+  document.body.appendChild(wrap);
+  try{
+    if(document.fonts && document.fonts.ready) { try{ await document.fonts.ready; }catch(e){} }
+    await zsInlineImages(wrap);
+    markLoadedAvatars(wrap);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const blob = await htmlToImage.toBlob(wrap, {pixelRatio: 2, backgroundColor: '#070d14', cacheBust: false, skipAutoScale: true});
+    if(!blob) throw new Error('empty image');
+    return blob;
+  }finally{ wrap.remove(); }
+}
+function zsDownload(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name || 'zone-sharks-matchup.png';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function zsFileName(node){
+  const n = [...node.querySelectorAll('.dname')].map(x => x.textContent.trim());
+  const b = n[0] || (node.dataset && node.dataset.b) || 'hitter', p = n[1] || (node.dataset && node.dataset.p) || 'pitcher';
+  return ('zone-sharks_' + b + '_vs_' + p).replace(/[^A-Za-z0-9_-]+/g, '_') + '.png';
+}
+function zsCopyImage(node, btn, width, onDone){
+  if(!node) return;
+  const label = btn ? btn.innerHTML : '';
+  if(btn) btn.disabled = true;
+  const feedback = (msg, ok) => {
+    if(btn){ btn.textContent = msg; btn.classList.toggle('ok', !!ok); setTimeout(() => { btn.innerHTML = label; btn.classList.remove('ok'); btn.disabled = false; }, 2000); }
+    zsToast(msg === 'Copied!' ? 'Copied! Paste it into X or Discord.' : msg);
+  };
+  const blobPromise = zsRenderCardPNG(node, width);
+  const fname = zsFileName(node);
+  const fallback = () => blobPromise.then(b => { zsDownload(b, fname); feedback('Saved PNG (copy not supported here)', false); })
+    .catch(() => feedback('Could not make the image', false));
+  if(navigator.clipboard && window.ClipboardItem && navigator.clipboard.write){
+    let item;
+    try{ item = new ClipboardItem({'image/png': blobPromise}); }catch(e){ item = null; }
+    blobPromise.then(() => onDone && setTimeout(onDone, 500), () => onDone && onDone());
+    if(!item){ fallback(); return; }
+    // Called inside the click so Safari/iOS keeps the user gesture; the image itself arrives as a promise.
+    navigator.clipboard.write([item]).then(() => feedback('Copied!', true)).catch(fallback);
+  } else fallback();
+}
+function zsCardButtonHTML(){ return '<span class="card-copy no-capture" role="button" tabindex="0" title="Copy image" aria-label="Copy matchup image">' + COPY_ICON + '</span>'; }
+function zsCopyFromListCard(cardEl){
+  const b = cardEl.dataset.b, p = cardEl.dataset.p;
+  const r = S.rows.find(x => x.batter === b && x.pitcher === p) || S.son.list.find(x => x.batter === b && x.pitcher === p);
+  if(!r) return;
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:0;top:0;width:760px;z-index:-2;';
+  holder.innerHTML = matchupHTML(r, {stat:'iso', pitMode:'allowed', sub:'zones'}, true);
+  document.body.appendChild(holder);
+  markLoadedAvatars(holder);
+  const icon = cardEl.querySelector('.card-copy');
+  zsCopyImage(holder, null, 760, () => holder.remove());
+  // holder is removed after rendering finishes (render clones synchronously into its own wrapper, images load async)
+  
+  if(icon){ icon.classList.add('ok'); setTimeout(() => icon.classList.remove('ok'), 2000); }
+}
+document.addEventListener('click', e => {
+  const cc = e.target.closest('.card-copy');
+  if(cc){ e.preventDefault(); e.stopPropagation(); zsCopyFromListCard(cc.closest('.card')); return; }
+  const cb = e.target.closest('[data-copy]');
+  if(!cb) return;
+  const kind = cb.dataset.copy;
+  if(kind === 'lookup'){ const n = document.querySelector('#lk-result .lk-res'); if(n) zsCopyImage(n, cb); }
+  else if(kind === 'detail'){ zsCopyImage($('d-body'), cb); }
+  else if(kind === 'sonar'){ zsCopyImage($('son-body'), cb); }
+}, true);
+document.addEventListener('keydown', e => {
+  const cc = e.target.closest && e.target.closest('.card-copy');
+  if(cc && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); zsCopyFromListCard(cc.closest('.card')); }
+}, true);
 
 /* ---------- tabs ---------- */
 function switchTab(tab){
