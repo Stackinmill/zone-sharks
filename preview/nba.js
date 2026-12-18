@@ -644,7 +644,7 @@
     const maxVal = Math.max(line * 1.25, ...vals, 4);
 
     const n = games.length;
-    const minBarSlot = n > 24 ? 26 : n > 14 ? 38 : 56;
+    const minBarSlot = n > 24 ? 30 : n > 14 ? 38 : 56;
     const padL = 36, padR = 46, padT = state.showDvp ? 36 : 22, padB = 42;
     const plotW = Math.max(580, n * minBarSlot);
     const W = padL + plotW + padR;
@@ -653,7 +653,7 @@
 
     const yOf = v => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
 
-    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="min-width:' + Math.min(W, 560) + 'px" aria-label="Game log chart">';
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
 
     // Horizontal grid lines
     const ticks = 4;
@@ -692,7 +692,7 @@
         svg += '<text x="' + cx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" fill="' + dvpCol + '" font-size="9.5" font-weight="600">#' + dvp.rank + '</text>';
       }
       // Opponent + Date
-      if (n <= 24 || i % 2 === 0) {
+      if (true) {
         const prefix = g[f.home] ? 'vs ' : '@ ';
         svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 22) + '" text-anchor="middle" fill="#9fb4c4" font-size="9.5" font-weight="600">' + (n <= 15 ? prefix : '') + esc(opp) + '</text>';
         svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#5d7385" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
