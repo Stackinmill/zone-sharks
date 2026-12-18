@@ -321,6 +321,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
 .zs-toast.on{opacity:1;}
 </style>
+<link rel="stylesheet" href="nba.css">
 </head>
 <body>
 <header class="top">
@@ -338,6 +339,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <button data-tab="sonar">Shark Sonar</button>
       <button data-tab="track">Track Record</button>
       <button data-tab="lookup">Lookup</button>
+      <button data-tab="nba">NBA</button>
     </nav>
     <div class="updated" id="updated">Loading…</div>
   </div>
@@ -457,6 +459,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <div id="lk-cmp-list"></div>
     </div>
   </section>
+
+  <!-- NBA -->
+  <section class="panel" id="panel-nba"></section>
 </main>
 
 <nav class="bottom" id="bottom">
@@ -464,6 +469,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
   <button data-tab="sonar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/><path d="M12 12l6-6"/></svg>Sonar</button>
   <button data-tab="track"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Track Record</button>
   <button data-tab="lookup"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21M7.5 10h5M10 7.5v5"/></svg>Lookup</button>
+  <button data-tab="nba"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3.5v17M6.5 6.5c3 3 3 8 0 11M17.5 6.5c-3 3-3 8 0 11"/></svg>NBA</button>
 </nav>
 
 <div class="overlay" id="overlay"></div>
@@ -483,6 +489,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </div>
 
 <script src="vendor/html-to-image.js"></script>
+<script src="nba.js"></script>
 <script>
 (function(){
 'use strict';
@@ -1204,6 +1211,7 @@ function zsDownload(blob, name){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
 function zsFileName(node){
+  if(node && node.dataset && node.dataset.playerName) return ('zone-sharks_nba_' + node.dataset.playerName + '_' + (node.dataset.propLabel || 'prop')).replace(/[^A-Za-z0-9_-]+/g, '_') + '.png';
   const n = [...node.querySelectorAll('.dname')].map(x => x.textContent.trim());
   const b = n[0] || (node.dataset && node.dataset.b) || 'hitter', p = n[1] || (node.dataset && node.dataset.p) || 'pitcher';
   return ('zone-sharks_' + b + '_vs_' + p).replace(/[^A-Za-z0-9_-]+/g, '_') + '.png';
@@ -1260,16 +1268,37 @@ document.addEventListener('keydown', e => {
   if(cc && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); e.stopPropagation(); zsCopyFromListCard(cc.closest('.card')); }
 }, true);
 
+window.ZS_COPY = { toast: zsToast, copyImage: zsCopyImage };
+
 /* ---------- tabs ---------- */
-function switchTab(tab){
-  if(!['leaderboard','sonar','track','lookup'].includes(tab)) tab = 'leaderboard';
+function switchTab(tab, subHash){
+  if(!['leaderboard','sonar','track','lookup','nba'].includes(tab)) tab = 'leaderboard';
   if(tab === 'lookup'){ lkLoadPlayers(); lkWarm(); }
   S.tab = tab;
+  const mainEl = document.querySelector('main.wrap');
+  if(mainEl) mainEl.classList.toggle('nba-wide', tab === 'nba');
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  if(tab === 'nba' && window.ZS_NBA) window.ZS_NBA.onShow(subHash);
   window.scrollTo(0,0);
 }
-document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { switchTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); }));
+function applyHash(){
+  const h = decodeURIComponent(location.hash || '');
+  if(h.startsWith('#matchup=')){
+    const [b,p] = h.slice(9).split('|');
+    openDetail(b, p, S.rows);
+  } else if(h === '#nba' || h.startsWith('#nba/')){
+    switchTab('nba', h.startsWith('#nba/') ? h.slice(5) : '');
+  } else if(h){
+    switchTab(h.slice(1));
+  }
+}
+window.addEventListener('hashchange', applyHash);
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  const t = b.dataset.tab;
+  if(t === 'nba'){ switchTab('nba', ''); history.replaceState(null, '', '#nba'); }
+  else { switchTab(t); history.replaceState(null, '', '#' + t); }
+}));
 
 /* ---------- refresh (same behavior as live site: meta poll every 3 min, reload when stamp changes) ---------- */
 let metaStamp = null;
@@ -1284,12 +1313,14 @@ function pollMeta(initial){
   }).catch(() => { if(initial) return loadAll(true); });
 }
 new MutationObserver(() => markLoadedAvatars()).observe(document.body, {childList:true, subtree:true});
+const initHash = decodeURIComponent(location.hash || '');
+if(initHash === '#nba' || initHash.startsWith('#nba/')){
+  switchTab('nba', initHash.startsWith('#nba/') ? initHash.slice(5) : '');
+}
 pollMeta(true).then(() => {
   const h = decodeURIComponent(location.hash || '');
-  if(h.startsWith('#matchup=')){
-    const [b,p] = h.slice(9).split('|');
-    openDetail(b, p, S.rows);
-  } else if(h) switchTab(h.slice(1));
+  if(h === '#nba' || h.startsWith('#nba/')) return;
+  applyHash();
 });
 setInterval(() => { if(document.visibilityState === 'visible') pollMeta(false); }, 180000);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pollMeta(false); });

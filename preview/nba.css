@@ -1,0 +1,629 @@
+/* Zone Sharks — NBA Research Module */
+.wrap.nba-wide { max-width: 1460px; }
+
+/* Mobile 5-tab bottom bar support */
+@media (max-width: 760px) {
+  .bottom { grid-template-columns: repeat(5, 1fr) !important; }
+  .bottom button { font-size: 10px; letter-spacing: .4px; }
+}
+
+.nba-shell { padding: 14px 0 36px; }
+.nba-topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.nba-subnav {
+  display: inline-flex; gap: 4px; background: var(--bg2);
+  border: 1px solid var(--line); border-radius: 10px; padding: 3px;
+}
+.nba-subnav button {
+  background: none; border: 0; padding: 8px 16px; border-radius: 8px;
+  cursor: pointer; font-family: 'Oswald', sans-serif; font-size: 13px;
+  letter-spacing: 1px; text-transform: uppercase; color: var(--dim);
+  transition: background .15s, color .15s;
+}
+.nba-subnav button:hover { color: var(--text); }
+.nba-subnav button.on { background: var(--teal-dim); color: var(--teal); }
+
+.nba-slate-meta {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 11px; color: var(--dim);
+}
+.nba-pill-meta {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; padding: 5px 11px; font-size: 11px; color: var(--dim);
+}
+.nba-pill-meta b { color: var(--text); font-weight: 600; }
+
+/* Legend */
+.nba-legend {
+  display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  font-size: 11px; color: var(--dim);
+}
+.nba-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.nba-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.nba-dot.g { background: #34d399; }
+.nba-dot.a { background: #f2b632; }
+.nba-dot.r { background: #ef5350; }
+
+/* Filter Bar */
+.nba-controls {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;
+}
+.nba-seg {
+  display: inline-flex; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 2px; flex-shrink: 0;
+}
+.nba-seg button {
+  background: none; border: 0; padding: 6px 12px; border-radius: 6px;
+  cursor: pointer; font-family: 'Oswald', sans-serif; font-size: 12px;
+  letter-spacing: 1px; text-transform: uppercase; color: var(--dim);
+  transition: background .15s, color .15s;
+}
+.nba-seg button.on-over { background: rgba(52, 211, 153, .18); color: #4ade80; }
+.nba-seg button.on-under { background: rgba(239, 83, 80, .18); color: #f87171; }
+.nba-seg button.on { background: var(--teal-dim); color: var(--teal); }
+
+.nba-search {
+  position: relative; flex: 1 1 190px; min-width: 160px; max-width: 280px;
+}
+.nba-search input {
+  width: 100%; background: var(--bg2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px 7px 30px; font-size: 12px;
+  color: var(--text); outline: none;
+}
+.nba-search input:focus { border-color: var(--teal); }
+.nba-search svg {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; stroke: var(--faint); fill: none; pointer-events: none;
+}
+
+.nba-sel {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 10px; font-size: 12px; color: var(--text); cursor: pointer; outline: none;
+}
+.nba-sel:focus { border-color: var(--teal); }
+
+.nba-toggle {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 10px; font-size: 11px; color: var(--dim); user-select: none;
+}
+.nba-toggle input { accent-color: var(--teal); margin: 0; cursor: pointer; }
+.nba-toggle.on { border-color: rgba(43, 196, 174, .45); color: var(--text); }
+
+.nba-count {
+  margin-left: auto; font-size: 11px; color: var(--teal);
+  background: var(--teal-dim); border: 1px solid rgba(43, 196, 174, .3);
+  border-radius: 999px; padding: 4px 10px; font-weight: 600; white-space: nowrap;
+}
+
+/* Dense Props & Defensive Tables */
+.nba-table-wrap {
+  overflow-x: auto; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; max-height: 76vh; overflow-y: auto;
+}
+table.nba-tbl {
+  width: 100%; border-collapse: separate; border-spacing: 0;
+  font-size: 12px; min-width: 1140px;
+}
+table.nba-tbl thead th {
+  position: sticky; top: 0; z-index: 5;
+  background: #0c1623; color: var(--dim);
+  font-family: 'Oswald', sans-serif; font-size: 11px; font-weight: 500;
+  letter-spacing: .9px; text-transform: uppercase;
+  padding: 9px 5px; border-bottom: 1px solid var(--line2);
+  white-space: nowrap; text-align: center; cursor: pointer; user-select: none;
+}
+table.nba-tbl thead th:hover { color: var(--text); }
+table.nba-tbl thead th.sorted { color: var(--teal); }
+table.nba-tbl thead th.l { text-align: left; }
+table.nba-tbl tbody tr {
+  cursor: pointer; transition: background .1s;
+}
+table.nba-tbl tbody tr:hover td { background: rgba(43, 196, 174, .06); }
+table.nba-tbl tbody td {
+  padding: 6px 5px; border-bottom: 1px solid rgba(31, 50, 69, .65);
+  white-space: nowrap; text-align: center; vertical-align: middle;
+}
+table.nba-tbl tbody td.l { text-align: left; }
+
+.nba-th-dvp {
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.nba-th-dvp select {
+  background: var(--card2); border: 1px solid var(--line2); color: var(--teal);
+  font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+  border-radius: 5px; padding: 2px 4px; cursor: pointer;
+}
+
+/* Gauge Ring */
+.nba-ring {
+  position: relative; width: 42px; height: 42px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: center;
+}
+.nba-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.nba-ring-val { font-size: 10.5px; font-weight: 600; line-height: 1; text-align: center; }
+.nba-ring-lbl { font-size: 7.5px; color: var(--faint); letter-spacing: .4px; text-transform: uppercase; margin-top: 1px; }
+
+/* Player & Team cells */
+.nba-team-cell { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.nba-team-cell img { width: 20px; height: 20px; object-fit: contain; }
+.nba-pos-badge {
+  display: inline-block; padding: 2px 6px; border-radius: 5px;
+  background: var(--bg2); border: 1px solid var(--line);
+  font-size: 10px; font-weight: 600; color: var(--dim);
+}
+.nba-player-cell { display: flex; align-items: center; gap: 9px; }
+.nba-av {
+  width: 34px; height: 34px; border-radius: 50%; overflow: hidden;
+  background: var(--bg2); border: 1.5px solid var(--line2); flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Oswald', sans-serif; font-size: 12px; color: var(--dim);
+}
+.nba-av img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.nba-pname { font-weight: 600; color: var(--text); font-size: 12.5px; line-height: 1.2; }
+.nba-psub { font-size: 10px; color: var(--faint); margin-top: 1px; }
+
+.nba-prop-cell { font-weight: 600; color: var(--text); }
+.nba-prop-side {
+  display: inline-block; font-weight: 700; margin-right: 2px;
+}
+.nba-prop-side.o { color: #4ade80; }
+.nba-prop-side.u { color: #f87171; }
+
+.nba-num-good { color: #4ade80; font-weight: 600; }
+.nba-num-bad { color: #f87171; font-weight: 500; }
+.nba-num-dim { color: var(--faint); }
+
+.nba-odds-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--bg2); border: 1px solid var(--line2);
+  border-radius: 7px; padding: 4px 8px; font-size: 11px; font-weight: 600;
+}
+.nba-book-tag {
+  font-size: 9px; padding: 1px 5px; border-radius: 4px;
+  background: rgba(43, 196, 174, .14); color: var(--teal);
+  text-transform: uppercase; letter-spacing: .4px; font-weight: 600;
+}
+
+.nba-streak {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 22px; border-radius: 6px; font-weight: 600; font-size: 11px;
+}
+.nba-streak.hot { background: rgba(52, 211, 153, .16); color: #4ade80; }
+.nba-streak.cold { color: var(--faint); }
+
+/* Rank & Matchup Badges */
+.nba-rk {
+  display: inline-block; padding: 2px 6px; border-radius: 5px;
+  font-size: 10.5px; font-weight: 600; line-height: 1.2;
+}
+.nba-rk.g { background: rgba(52, 211, 153, .18); color: #4ade80; border: 1px solid rgba(52, 211, 153, .32); }
+.nba-rk.a { background: rgba(242, 182, 50, .16); color: #f2b632; border: 1px solid rgba(242, 182, 50, .3); }
+.nba-rk.r { background: rgba(239, 83, 80, .18); color: #f87171; border: 1px solid rgba(239, 83, 80, .32); }
+.nba-rk.n { background: var(--bg2); color: var(--faint); border: 1px solid var(--line); }
+
+.nba-mcell {
+  display: inline-flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 3px 6px; border-radius: 7px; min-width: 72px;
+}
+.nba-mcell-lbl { font-size: 10px; color: var(--dim); font-weight: 500; }
+
+/* Hit Rate Cells */
+.nba-hr-cell {
+  padding: 6px 6px !important;
+}
+.nba-hr-inner {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 62px;
+}
+.nba-hr-frac { font-size: 11px; color: var(--text); }
+.nba-hr-pct {
+  font-size: 10px; font-weight: 600; padding: 2px 5px; border-radius: 4px;
+}
+
+/* ================= PLAYER RESEARCH VIEW ================= */
+.nba-research-layout {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .nba-research-layout { grid-template-columns: 1fr; }
+}
+
+/* Left Slim Player Rail */
+.nba-rail {
+  position: sticky; top: calc(var(--top) + 12px);
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  max-height: calc(100vh - var(--top) - 28px); overflow-y: auto; scrollbar-width: none;
+}
+.nba-rail::-webkit-scrollbar { display: none; }
+.nba-rail-search {
+  width: 44px; height: 32px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg2); color: var(--dim); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.nba-rail-search:hover { border-color: var(--teal); color: var(--teal); }
+.nba-rail-item {
+  position: relative; width: 44px; height: 44px; border-radius: 50%;
+  border: 2px solid var(--line2); background: var(--bg2); padding: 0;
+  cursor: pointer; flex-shrink: 0; transition: border-color .15s, transform .15s;
+}
+.nba-rail-item:hover { border-color: var(--dim); transform: scale(1.05); }
+.nba-rail-item.on { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(43, 196, 174, .25); }
+.nba-rail-item img.head { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; object-position: top center; }
+.nba-rail-item img.tm {
+  position: absolute; right: -3px; bottom: -2px; width: 18px; height: 18px;
+  background: var(--bg); border-radius: 50%; padding: 1px; border: 1px solid var(--line2);
+  object-fit: contain;
+}
+@media (max-width: 960px) {
+  .nba-rail {
+    position: static; flex-direction: row; max-height: none; overflow-x: auto;
+    padding: 8px 10px;
+  }
+}
+
+.nba-rail-popover {
+  position: fixed; inset: 0; z-index: 120; background: rgba(4, 9, 15, .72);
+  display: flex; align-items: flex-start; justify-content: center; padding-top: 80px;
+}
+.nba-rail-modal {
+  width: min(440px, 92vw); background: var(--card); border: 1px solid var(--line2);
+  border-radius: 14px; padding: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+}
+.nba-rail-modal input {
+  width: 100%; background: var(--bg2); border: 1px solid var(--teal);
+  border-radius: 8px; padding: 9px 12px; font-size: 13px; color: var(--text); outline: none;
+}
+.nba-rail-list {
+  margin-top: 10px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+}
+.nba-rail-opt {
+  display: flex; align-items: center; gap: 10px; padding: 7px 9px;
+  border-radius: 8px; cursor: pointer; background: none; border: 0; text-align: left; width: 100%;
+}
+.nba-rail-opt:hover { background: var(--card2); }
+
+/* Research Header Card */
+.nba-phead {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px 16px; margin-bottom: 12px;
+}
+.nba-phead-top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.nba-phead-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.nba-back-btn {
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: 8px;
+  padding: 7px 12px; font-family: 'Oswald', sans-serif; font-size: 12px;
+  letter-spacing: .8px; text-transform: uppercase; color: var(--dim); cursor: pointer;
+}
+.nba-back-btn:hover { border-color: var(--teal); color: var(--teal); }
+
+.nba-big-av {
+  width: 54px; height: 54px; border-radius: 50%; overflow: hidden;
+  border: 2px solid var(--teal); background: var(--bg2); flex-shrink: 0;
+}
+.nba-big-av img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.nba-phead-name {
+  font-family: 'Oswald', sans-serif; font-size: 24px; font-weight: 600;
+  letter-spacing: .4px; line-height: 1.05; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.nba-phead-meta {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px; color: var(--dim); margin-top: 4px;
+}
+.nba-phead-meta img { width: 18px; height: 18px; object-fit: contain; }
+.nba-phead-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nba-act-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: 8px;
+  padding: 8px 12px; font-family: 'Oswald', sans-serif; font-size: 12px;
+  letter-spacing: .9px; text-transform: uppercase; color: var(--text); cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.nba-act-btn:hover { border-color: var(--teal); color: var(--teal); }
+.nba-act-btn.primary { background: var(--teal-dim); border-color: rgba(43, 196, 174, .45); color: var(--teal); }
+.nba-act-btn.ok { background: rgba(79, 196, 122, .2); border-color: var(--pos); color: var(--pos); }
+
+/* 4 KPI Tiles */
+.nba-kpis {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+}
+@media (max-width: 760px) {
+  .nba-kpis { grid-template-columns: repeat(2, 1fr); }
+}
+.nba-kpi {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px;
+}
+.nba-kpi-lbl {
+  font-family: 'Oswald', sans-serif; font-size: 10.5px; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--faint); margin-bottom: 4px;
+}
+.nba-kpi-val {
+  font-family: 'Oswald', sans-serif; font-size: 22px; font-weight: 600;
+  line-height: 1.1; color: var(--text);
+}
+.nba-kpi-sub { font-size: 11px; color: var(--dim); margin-top: 3px; }
+
+/* Quick Filter Chips */
+.nba-qfilters {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.nba-qchip {
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 11px; font-size: 11px; color: var(--dim); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; transition: all .15s;
+}
+.nba-qchip:hover { border-color: var(--line2); color: var(--text); }
+.nba-qchip.on { background: var(--teal-dim); border-color: var(--teal); color: var(--teal); }
+.nba-qchip span { font-size: 10px; color: var(--faint); }
+.nba-qchip.on span { color: var(--teal); }
+.nba-qchip.reset { border-style: dashed; color: var(--faint); }
+
+/* Stat Pills Row */
+.nba-stat-pills {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px;
+  scrollbar-width: thin;
+}
+.nba-spill {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 9px;
+  padding: 7px 11px; cursor: pointer; font-size: 12px; color: var(--dim);
+  transition: border-color .15s, background .15s;
+}
+.nba-spill:hover { border-color: var(--line2); color: var(--text); }
+.nba-spill.on { background: var(--card2); border-color: var(--teal); color: var(--text); }
+.nba-spill-pct {
+  font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 5px;
+}
+
+/* Main Two-Column Workspace */
+.nba-work {
+  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(310px, 1fr); gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .nba-work { grid-template-columns: 1fr; }
+}
+
+.nba-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px 16px;
+}
+
+/* Chart Header Controls */
+.nba-chart-top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.nba-chart-title {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.nba-chart-prop {
+  font-family: 'Oswald', sans-serif; font-size: 20px; font-weight: 600;
+  letter-spacing: .4px; color: var(--text);
+}
+.nba-line-adj {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: var(--bg2); border: 1px solid var(--line2); border-radius: 8px; padding: 2px;
+}
+.nba-line-adj button {
+  width: 28px; height: 28px; border: 0; border-radius: 6px;
+  background: var(--card2); color: var(--text); font-size: 15px; font-weight: 600;
+  cursor: pointer; line-height: 1;
+}
+.nba-line-adj button:hover { background: var(--teal-dim); color: var(--teal); }
+.nba-line-adj span {
+  min-width: 48px; text-align: center; font-weight: 600; font-size: 13px; color: var(--teal);
+}
+
+.nba-chart-sub {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.nba-win-tabs {
+  display: inline-flex; gap: 3px; background: var(--bg2);
+  border: 1px solid var(--line); border-radius: 8px; padding: 2px;
+}
+.nba-win-tabs button {
+  background: none; border: 0; padding: 5px 10px; border-radius: 6px;
+  font-family: 'Oswald', sans-serif; font-size: 11.5px; letter-spacing: .8px;
+  text-transform: uppercase; color: var(--dim); cursor: pointer;
+}
+.nba-win-tabs button.on { background: var(--teal-dim); color: var(--teal); }
+
+.nba-chart-toggles { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nba-ctog {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 7px;
+  padding: 4px 9px; font-size: 11px; color: var(--dim); cursor: pointer;
+}
+.nba-ctog.on { border-color: rgba(43, 196, 174, .45); color: var(--teal); background: var(--teal-dim); }
+
+/* SVG Bar Chart */
+.nba-svg-wrap {
+  position: relative; width: 100%; overflow-x: auto;
+  background: rgba(7, 13, 20, .45); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 6px 6px;
+}
+.nba-svg-wrap svg { display: block; width: 100%; height: auto; }
+.nba-bar-g { cursor: pointer; }
+.nba-bar-g:hover rect.nba-bar { filter: brightness(1.18); }
+
+.nba-tooltip {
+  position: fixed; z-index: 150; pointer-events: none;
+  background: #0b1420; border: 1px solid var(--teal); border-radius: 10px;
+  padding: 9px 12px; font-size: 11px; color: var(--text);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .65); min-width: 190px;
+  display: none;
+}
+.nba-tooltip.on { display: block; }
+.nba-tt-head { font-weight: 600; color: var(--teal); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 10px; }
+.nba-tt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; margin-top: 6px; }
+.nba-tt-grid div { font-size: 10.5px; color: var(--dim); }
+.nba-tt-grid b { color: var(--text); }
+
+/* Alternate Lines Ladder */
+.nba-alt-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 14px 0 7px; font-size: 11px; color: var(--dim);
+}
+.nba-alt-head b {
+  font-family: 'Oswald', sans-serif; font-size: 12px; letter-spacing: .9px;
+  text-transform: uppercase; color: var(--text);
+}
+.nba-alt-ladder {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+}
+@media (max-width: 640px) {
+  .nba-alt-ladder { grid-template-columns: repeat(4, 1fr); }
+}
+.nba-alt-tile {
+  border-radius: 9px; padding: 8px 6px; text-align: center; cursor: pointer;
+  border: 1.5px solid transparent; transition: transform .12s, border-color .15s;
+}
+.nba-alt-tile:hover { transform: translateY(-2px); }
+.nba-alt-tile.on { border-color: #ffffff; box-shadow: 0 0 0 1px rgba(255, 255, 255, .35); }
+.nba-alt-line { font-size: 11.5px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
+.nba-alt-pct { font-family: 'Oswald', sans-serif; font-size: 15px; font-weight: 600; line-height: 1.1; }
+.nba-alt-odds { font-size: 10px; color: var(--dim); margin-top: 2px; }
+
+/* Hit-Rate Summary Tiles */
+.nba-hr-tiles {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .nba-hr-tiles { grid-template-columns: repeat(3, 1fr); }
+}
+.nba-hr-tile {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 8px 6px; text-align: center; cursor: pointer; transition: border-color .15s;
+}
+.nba-hr-tile:hover { border-color: var(--line2); }
+.nba-hr-tile.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px rgba(43, 196, 174, .3); }
+.nba-hr-tlbl { font-family: 'Oswald', sans-serif; font-size: 10.5px; letter-spacing: .8px; color: var(--dim); }
+.nba-hr-tfrac { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 3px; }
+.nba-hr-tpct { font-size: 11px; font-weight: 600; margin-top: 2px; }
+
+/* Right Sidebar (3-tab) */
+.nba-side-tabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 3px; margin-bottom: 12px;
+}
+.nba-side-tabs button {
+  background: none; border: 0; padding: 7px 6px; border-radius: 7px;
+  font-family: 'Oswald', sans-serif; font-size: 12px; letter-spacing: .8px;
+  text-transform: uppercase; color: var(--dim); cursor: pointer;
+}
+.nba-side-tabs button.on { background: var(--teal-dim); color: var(--teal); }
+
+.nba-dvp-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.nba-dvp-title {
+  display: flex; align-items: center; gap: 7px; font-family: 'Oswald', sans-serif;
+  font-size: 15px; letter-spacing: .4px; color: var(--text);
+}
+.nba-dvp-title img { width: 22px; height: 22px; object-fit: contain; }
+.nba-dvp-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.nba-dvp-group-lbl {
+  font-family: 'Oswald', sans-serif; font-size: 10.5px; letter-spacing: 1px;
+  text-transform: uppercase; color: var(--faint); margin: 10px 0 6px;
+}
+.nba-dvp-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+}
+.nba-dvp-grid.two { grid-template-columns: repeat(2, 1fr); }
+.nba-dvp-box {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 9px 8px; text-align: center;
+}
+.nba-dvp-stat { font-size: 10px; color: var(--dim); letter-spacing: .6px; text-transform: uppercase; }
+.nba-dvp-val { font-family: 'Oswald', sans-serif; font-size: 20px; font-weight: 600; color: var(--text); margin: 3px 0 4px; }
+
+/* Splits & Books Tables */
+table.nba-mini {
+  width: 100%; border-collapse: collapse; font-size: 11.5px;
+}
+table.nba-mini th, table.nba-mini td {
+  padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right;
+}
+table.nba-mini th {
+  font-family: 'Oswald', sans-serif; font-size: 10px; letter-spacing: .8px;
+  text-transform: uppercase; color: var(--faint);
+}
+table.nba-mini th:first-child, table.nba-mini td:first-child { text-align: left; }
+table.nba-mini tr.clickrow { cursor: pointer; }
+table.nba-mini tr.clickrow:hover td { background: rgba(43, 196, 174, .06); }
+
+.nba-books-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+}
+.nba-book-card {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px;
+}
+.nba-book-card-lbl { font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: .7px; }
+.nba-book-card-val { font-family: 'Oswald', sans-serif; font-size: 22px; font-weight: 600; margin-top: 2px; }
+.nba-book-card-sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+
+/* Defensive Matchups Tab */
+.nba-def-pos {
+  display: inline-flex; gap: 3px; background: var(--bg2);
+  border: 1px solid var(--line); border-radius: 8px; padding: 2px;
+}
+.nba-def-pos button {
+  background: none; border: 0; padding: 6px 11px; border-radius: 6px;
+  font-family: 'Oswald', sans-serif; font-size: 12px; letter-spacing: .8px;
+  color: var(--dim); cursor: pointer;
+}
+.nba-def-pos button.on { background: var(--teal-dim); color: var(--teal); }
+.nba-def-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.nba-def-val { font-size: 12px; font-weight: 600; }
+.nba-def-val.g { color: #4ade80; }
+.nba-def-val.a { color: #f2b632; }
+.nba-def-val.r { color: #f87171; }
+.nba-beat {
+  background: rgba(52, 211, 153, .16) !important; color: #4ade80 !important; font-weight: 600;
+}
+
+/* Footer Attribution */
+.nba-foot {
+  margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--faint);
+}
+.nba-foot a {
+  color: var(--teal); text-decoration: none; font-weight: 500;
+}
+.nba-foot a:hover { text-decoration: underline; }
+
+.nba-empty {
+  padding: 40px 16px; text-align: center; color: var(--dim); font-size: 13px;
+}
+
+/* Mobile containment polish */
+.nba-research-layout > *, #nba-export-root, .nba-work > *, .nba-card, .nba-phead { min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  .nba-phead { padding: 12px; }
+  .nba-phead-name { font-size: 20px; }
+  .nba-card { padding: 12px; }
+  .nba-kpi { padding: 8px 10px; }
+  .nba-kpi-val { font-size: 18px; }
+  .nba-qfilters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .nba-qfilters::-webkit-scrollbar { display: none; }
+  .nba-qchip { flex: 0 0 auto; }
+}
