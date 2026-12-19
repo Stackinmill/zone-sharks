@@ -322,6 +322,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast.on{opacity:1;}
 </style>
 <link rel="stylesheet" href="nba.css">
+<link rel="stylesheet" href="nfl.css">
 </head>
 <body>
 <header class="top">
@@ -340,6 +341,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <button data-tab="track">Track Record</button>
       <button data-tab="lookup">Lookup</button>
       <button data-tab="nba">NBA</button>
+      <button data-tab="nfl">NFL</button>
     </nav>
     <div class="updated" id="updated">Loading…</div>
   </div>
@@ -462,6 +464,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 
   <!-- NBA -->
   <section class="panel" id="panel-nba"></section>
+
+  <!-- NFL -->
+  <section class="panel" id="panel-nfl"></section>
 </main>
 
 <nav class="bottom" id="bottom">
@@ -470,6 +475,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
   <button data-tab="track"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Track Record</button>
   <button data-tab="lookup"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21M7.5 10h5M10 7.5v5"/></svg>Lookup</button>
   <button data-tab="nba"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3.5v17M6.5 6.5c3 3 3 8 0 11M17.5 6.5c-3 3-3 8 0 11"/></svg>NBA</button>
+  <button data-tab="nfl"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="5.5" transform="rotate(-35 12 12)"/><path d="M9.5 14.5l5-5M10 11l3 3M11.5 9.5l3 3"/></svg>NFL</button>
 </nav>
 
 <div class="overlay" id="overlay"></div>
@@ -490,6 +496,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 
 <script src="vendor/html-to-image.js"></script>
 <script src="nba.js"></script>
+<script src="nfl.js"></script>
 <script>
 (function(){
 'use strict';
@@ -1272,14 +1279,15 @@ window.ZS_COPY = { toast: zsToast, copyImage: zsCopyImage };
 
 /* ---------- tabs ---------- */
 function switchTab(tab, subHash){
-  if(!['leaderboard','sonar','track','lookup','nba'].includes(tab)) tab = 'leaderboard';
+  if(!['leaderboard','sonar','track','lookup','nba','nfl'].includes(tab)) tab = 'leaderboard';
   if(tab === 'lookup'){ lkLoadPlayers(); lkWarm(); }
   S.tab = tab;
   const mainEl = document.querySelector('main.wrap');
-  if(mainEl) mainEl.classList.toggle('nba-wide', tab === 'nba');
+  if(mainEl) mainEl.classList.toggle('nba-wide', tab === 'nba' || tab === 'nfl');
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if(tab === 'nba' && window.ZS_NBA) window.ZS_NBA.onShow(subHash);
+  if(tab === 'nfl' && window.ZS_NFL) window.ZS_NFL.onShow(subHash);
   window.scrollTo(0,0);
 }
 function applyHash(){
@@ -1289,6 +1297,8 @@ function applyHash(){
     openDetail(b, p, S.rows);
   } else if(h === '#nba' || h.startsWith('#nba/')){
     switchTab('nba', h.startsWith('#nba/') ? h.slice(5) : '');
+  } else if(h === '#nfl' || h.startsWith('#nfl/')){
+    switchTab('nfl', h.startsWith('#nfl/') ? h.slice(5) : '');
   } else if(h){
     switchTab(h.slice(1));
   }
@@ -1297,6 +1307,7 @@ window.addEventListener('hashchange', applyHash);
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.tab;
   if(t === 'nba'){ switchTab('nba', ''); history.replaceState(null, '', '#nba'); }
+  else if(t === 'nfl'){ switchTab('nfl', ''); history.replaceState(null, '', '#nfl'); }
   else { switchTab(t); history.replaceState(null, '', '#' + t); }
 }));
 
@@ -1316,10 +1327,12 @@ new MutationObserver(() => markLoadedAvatars()).observe(document.body, {childLis
 const initHash = decodeURIComponent(location.hash || '');
 if(initHash === '#nba' || initHash.startsWith('#nba/')){
   switchTab('nba', initHash.startsWith('#nba/') ? initHash.slice(5) : '');
+} else if(initHash === '#nfl' || initHash.startsWith('#nfl/')){
+  switchTab('nfl', initHash.startsWith('#nfl/') ? initHash.slice(5) : '');
 }
 pollMeta(true).then(() => {
   const h = decodeURIComponent(location.hash || '');
-  if(h === '#nba' || h.startsWith('#nba/')) return;
+  if(h === '#nba' || h.startsWith('#nba/') || h === '#nfl' || h.startsWith('#nfl/')) return;
   applyHash();
 });
 setInterval(() => { if(document.visibilityState === 'visible') pollMeta(false); }, 180000);
