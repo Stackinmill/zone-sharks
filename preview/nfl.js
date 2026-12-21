@@ -15,7 +15,7 @@ const ST = {
   sort: 'shark',        // 'shark' | 'edge' | 'l10' | 'l5' | 's26' | 'h2h' | 'proj' | 'player'
   sortDir: 'desc',
   // Player research state
-  slug: 'drake-london',
+  slug: null,
   market: 'player_reception_yds',
   line: null,
   pSide: 'o',
@@ -61,6 +61,31 @@ const SHORT_LABELS = {
   player_defensive_interceptions: 'Def INT',
 };
 const shortLabel = pt => SHORT_LABELS[pt] || pt;
+function gameAway(){ return (DATA && DATA.game && DATA.game.away) || 'AWAY'; }
+function gameHome(){ return (DATA && DATA.game && DATA.game.home) || 'HOME'; }
+function teamFull(abbr){
+  if(!DATA || !DATA.game) return abbr;
+  if(abbr === DATA.game.away) return DATA.game.away_name || abbr;
+  if(abbr === DATA.game.home) return DATA.game.home_name || abbr;
+  return (DATA.teamLogos && DATA.teamLogos[abbr] && DATA.teamLogos[abbr].name) || abbr;
+}
+function teamNick(abbr){
+  const full = teamFull(abbr);
+  return full.split(' ').slice(-1)[0];
+}
+function teamSpreadStr(abbr){
+  const sp = DATA && DATA.game && DATA.game.spread;
+  if(sp && Array.isArray(sp.entries)){
+    const e = sp.entries.find(x => x.team === abbr);
+    if(e) return abbr + ' ' + (e.point > 0 ? '+' + e.point : e.point);
+  }
+  return abbr;
+}
+function favSpreadStr(){
+  const sp = DATA && DATA.game && DATA.game.spread;
+  if(sp && sp.favorite) return sp.favorite + ' -' + sp.points;
+  return (DATA && DATA.game && DATA.game.line_display) || '';
+}
 
 // In StatRankings FPA boards, rank 32 = gives up MOST (softest/green), rank 1 = toughest/red.
 function fpaRkClass(rk){
@@ -196,10 +221,11 @@ function openPlayer(slug, market, line, side){
 /* ==================== TOP BAR & GAME BANNER ==================== */
 function renderHeaderBar(){
   const g = DATA.game;
-  const wasLogo = DATA.teamLogos.WAS ? DATA.teamLogos.WAS.logo : '';
-  const atlLogo = DATA.teamLogos.ATL ? DATA.teamLogos.ATL.logo : '';
-  const injCount = (g.injuries.WAS || []).filter(x => x.designation === 'Out' || x.designation === 'Questionable').length +
-                   (g.injuries.ATL || []).filter(x => x.designation === 'Out' || x.designation === 'Questionable').length;
+  const away = g.away, home = g.home;
+  const homeLogo = DATA.teamLogos[home] ? DATA.teamLogos[home].logo : '';
+  const awayLogo = DATA.teamLogos[away] ? DATA.teamLogos[away].logo : '';
+  const injCount = (g.injuries[home] || []).filter(x => x.designation === 'Out' || x.designation === 'Questionable').length +
+                   (g.injuries[away] || []).filter(x => x.designation === 'Out' || x.designation === 'Questionable').length;
 
   return '' +
   '<div class="nfl-topbar">' +
@@ -216,13 +242,13 @@ function renderHeaderBar(){
   '</div>' +
   '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
-      '<div class="nfl-gb-team"><img src="' + atlLogo + '" alt="ATL"><div><div class="tn">Atlanta Falcons</div><div class="ti">Implied <b>' + g.implied.ATL.points + '</b> (' + esc(g.implied.ATL.rank) + ') · ATL +5.5</div></div></div>' +
+      '<div class="nfl-gb-team"><img src="' + awayLogo + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
-      '<div class="nfl-gb-team"><img src="' + wasLogo + '" alt="WAS"><div><div class="tn">Washington Commanders</div><div class="ti">Implied <b>' + g.implied.WAS.points + '</b> (' + esc(g.implied.WAS.rank) + ') · WAS -5.5</div></div></div>' +
+      '<div class="nfl-gb-team"><img src="' + homeLogo + '" alt="' + esc(home) + '"><div><div class="tn">' + esc(g.home_name) + '</div><div class="ti">Implied <b>' + g.implied[home].points + '</b> (' + esc(g.implied[home].rank) + ') · ' + esc(teamSpreadStr(home)) + '</div></div></div>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill">O/U <b>' + g.total.value + '</b> (' + esc(g.total.rank) + ')</span>' +
-      '<span class="nfl-pill">Spread <b>WAS -5.5</b></span>' +
+      '<span class="nfl-pill">Spread <b>' + esc(favSpreadStr()) + '</b></span>' +
       '<span class="nfl-pill warn"><b>' + injCount + '</b> Key Injuries</span>' +
     '</div>' +
   '</div>';
@@ -294,8 +320,8 @@ function renderPropsGrid(){
     '</div>' +
     '<div class="nfl-seg">' +
       '<button data-team="ALL" class="' + (ST.team === 'ALL' ? 'on' : '') + '">Both</button>' +
-      '<button data-team="ATL" class="' + (ST.team === 'ATL' ? 'on' : '') + '">ATL</button>' +
-      '<button data-team="WAS" class="' + (ST.team === 'WAS' ? 'on' : '') + '">WAS</button>' +
+      '<button data-team="' + esc(gameAway()) + '" class="' + (ST.team === gameAway() ? 'on' : '') + '">' + esc(gameAway()) + '</button>' +
+      '<button data-team="' + esc(gameHome()) + '" class="' + (ST.team === gameHome() ? 'on' : '') + '">' + esc(gameHome()) + '</button>' +
     '</div>' +
     '<select id="nfl-cat" class="nfl-select">' +
       ['ALL','Passing','Rushing','Receiving','Touchdowns','Other'].map(c =>
@@ -486,7 +512,7 @@ function renderRouteTreeSvg(routeTree){
 function renderSidePanel(p){
   const opp = p.opponent;
   const def = DATA.defense[opp];
-  const oppName = opp === 'WAS' ? 'Commanders' : 'Falcons';
+  const oppName = teamNick(opp);
 
   let body = '';
   if(ST.sideTab === 'alignment'){
@@ -756,15 +782,16 @@ function renderPlayerView(){
       const cb = DATA.props.filter(x => x.slug === b.slug).length;
       return cb - ca;
     });
-  const atlRail = railPlayers.filter(x => x.team === 'ATL');
-  const wasRail = railPlayers.filter(x => x.team === 'WAS');
+  const awayT = gameAway(), homeT = gameHome();
+  const awayRail = railPlayers.filter(x => x.team === awayT);
+  const homeRail = railPlayers.filter(x => x.team === homeT);
 
   const railHtml = '<div class="nfl-rail">' +
-    '<div class="nfl-rail-sep">ATL</div>' +
-    atlRail.map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
+    '<div class="nfl-rail-sep">' + esc(awayT) + '</div>' +
+    awayRail.map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
       '<img src="' + (rp.headshot || '') + '" alt="' + esc(rp.name) + '" crossorigin="anonymous"><span>' + esc(rp.name.split(' ').slice(-1)[0]) + '</span></button>').join('') +
-    '<div class="nfl-rail-sep">WAS</div>' +
-    wasRail.map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
+    '<div class="nfl-rail-sep">' + esc(homeT) + '</div>' +
+    homeRail.map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
       '<img src="' + (rp.headshot || '') + '" alt="' + esc(rp.name) + '" crossorigin="anonymous"><span>' + esc(rp.name.split(' ').slice(-1)[0]) + '</span></button>').join('') +
   '</div>';
 
@@ -831,7 +858,7 @@ function renderPlayerView(){
           '</div>' +
           '<div>' +
             '<div class="nfl-phead-name">' + esc(p.name) + ' <span class="nfl-role-tag">' + esc(p.depthRole) + '</span> ' + injBadge + '</div>' +
-            '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · ' + esc(DATA.game.kickoff_display) + ' · Spread WAS -5.5 · O/U 42.5</div>' +
+            '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · ' + esc(DATA.game.kickoff_display) + ' · Spread ' + esc(favSpreadStr()) + ' · O/U ' + DATA.game.total.value + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="nfl-phead-actions no-capture">' +
@@ -895,7 +922,7 @@ function renderTouchdowns(){
     const sorted = rows.slice().sort((a,b) => b.rk - a.rk);
     return '<div class="nfl-card">' +
       '<div class="nfl-card-head">' +
-        '<div class="nfl-card-title"><img src="' + tLogo + '" style="width:20px;height:20px" alt="' + defTeam + '">' + (defTeam === 'WAS' ? 'Commanders' : 'Falcons') + ' Defense <small>faces ' + oppName + '</small></div>' +
+        '<div class="nfl-card-title"><img src="' + tLogo + '" style="width:20px;height:20px" alt="' + defTeam + '">' + esc(teamNick(defTeam)) + ' Defense <small>faces ' + esc(oppName) + '</small></div>' +
         '<span class="nfl-rk-badge ' + fpaRkClass(rz.rz_td_pct.rank) + '">RZ TD% ' + esc(rz.rz_td_pct.display) + ' (#' + rz.rz_td_pct.rank + ')</span>' +
       '</div>' +
       rows.map(r => {
@@ -924,9 +951,10 @@ function renderTouchdowns(){
 
   const maxRz = Math.max(...list.map(x => x.rz_opps || 0), 1);
 
+  const awayT = gameAway(), homeT = gameHome();
   let html = '<div class="nfl-td-def-grid">' +
-    renderDefCard('WAS', 'Falcons') +
-    renderDefCard('ATL', 'Commanders') +
+    renderDefCard(homeT, teamNick(awayT)) +
+    renderDefCard(awayT, teamNick(homeT)) +
   '</div>';
 
   html += '<div class="nfl-controls">' +
@@ -934,7 +962,7 @@ function renderTouchdowns(){
       ['ALL','WR','TE','RB','QB'].map(pos => '<button data-td-pos="' + pos + '" class="' + (ST.tdPos === pos ? 'on' : '') + '">' + (pos === 'ALL' ? 'All Pos' : pos) + '</button>').join('') +
     '</div>' +
     '<div class="nfl-seg">' +
-      [['ALL','Both Teams'],['ATL','Falcons'],['WAS','Commanders']].map(([k,l]) => '<button data-td-team="' + k + '" class="' + (ST.tdTeam === k ? 'on' : '') + '">' + l + '</button>').join('') +
+      [['ALL','Both Teams'],[awayT, teamNick(awayT)],[homeT, teamNick(homeT)]].map(([k,l]) => '<button data-td-team="' + k + '" class="' + (ST.tdTeam === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>' +
     '<div class="nfl-seg">' +
       [['player_anytime_td','Anytime TD'],['player_1st_td','1st TD'],['player_2plus_td','2+ TD'],['player_last_td','Last TD']].map(([k,l]) => '<button data-td-mkt="' + k + '" class="' + (ST.tdMarket === k ? 'on' : '') + '">' + l + '</button>').join('') +
@@ -1001,8 +1029,8 @@ function renderRoleMatchups(){
     const rm = DATA.roleMatchups[defTeam];
     const offLogo = DATA.teamLogos[offTeam] ? DATA.teamLogos[offTeam].logo : '';
     const defLogo = DATA.teamLogos[defTeam] ? DATA.teamLogos[defTeam].logo : '';
-    const defName = defTeam === 'WAS' ? 'Washington Commanders' : 'Atlanta Falcons';
-    const offName = offTeam === 'WAS' ? 'Washington Commanders' : 'Atlanta Falcons';
+    const defName = teamFull(defTeam);
+    const offName = teamFull(offTeam);
 
     let html = '<div class="nfl-role-panel">' +
       '<div class="nfl-role-hdr">' +
@@ -1161,8 +1189,8 @@ function renderRoleMatchups(){
     '<div style="font-size:11.5px;color:var(--dim)">Role Matchups derived from 2026 weekly game-logs-against + official 32-team FPPG Allowed ranks (<b style="color:#4ade80">#22–32</b> softest · <b style="color:#f87171">#1–11</b> toughest).</div>' +
   '</div>' +
   '<div class="nfl-roles-grid">' +
-    renderPanel('ATL', 'WAS') +
-    renderPanel('WAS', 'ATL') +
+    renderPanel(gameAway(), gameHome()) +
+    renderPanel(gameHome(), gameAway()) +
   '</div>';
 }
 
@@ -1171,7 +1199,7 @@ function render(){
   const root = document.getElementById('panel-nfl');
   if(!root) return;
   if(!DATA){
-    root.innerHTML = '<div class="nfl-shell"><div class="empty">Loading Week 15 ATL @ WAS NFL research data…</div></div>';
+    root.innerHTML = '<div class="nfl-shell"><div class="empty">Loading NFL research data…</div></div>';
     return;
   }
 
@@ -1186,7 +1214,7 @@ function render(){
     body +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--teal)">WP</b> for 20% off</span>' +
-      '<span>Week 15 · ATL @ WAS · Updated Dec 19, 2026</span>' +
+      '<span>Week ' + DATA.meta.week + ' · ' + esc(DATA.game.away) + ' @ ' + esc(DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
     '</div>' +
   '</div>';
 
