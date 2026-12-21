@@ -363,7 +363,7 @@ td.nba-hr-cell {
 
 /* ==================== PLAYER RESEARCH COMMAND CENTER ==================== */
 .nba-player-layout {
-  display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: start;
+  display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 12px; align-items: start;
 }
 @media (max-width: 1120px) {
   .nba-player-layout { grid-template-columns: minmax(0, 1fr); }
@@ -818,3 +818,63 @@ td.nba-def-hm.r { background: rgba(239, 68, 68, .08); }
 }
 .nba-promo-foot a { color: #34d399; font-weight: 600; text-decoration: none; }
 .nba-promo-foot a:hover { text-decoration: underline; }
+
+
+/* ===== ZS-16: bright names, obvious sorting, visible filter/sort controls ===== */
+.nba-pl-name, .nba-phead-name, .nba-rail-name { color: #ffffff !important; font-weight: 700 !important; }
+.nba-rail-item {
+  width: 58px; height: auto; border-radius: 8px; background: transparent; border-color: transparent;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 1px;
+}
+.nba-rail-item img.head { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; }
+.nba-rail-item:hover img.head { border-color: var(--zs-nba-border2); }
+.nba-rail-item.on { box-shadow: none; }
+.nba-rail-item.on img.head { border-color: #34d399; box-shadow: 0 0 0 2px rgba(16, 185, 129, .24); }
+.nba-rail-name { font-size: 9px; line-height: 1.1; max-width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+
+table.nba-tbl thead th[data-sort], table.nba-tbl thead th[data-def-stat] { cursor: pointer; }
+table.nba-tbl thead th:hover { color: #ffffff; background: #141b28; }
+table.nba-tbl thead th.sorted { color: #5eead4 !important; background: rgba(45, 212, 191, .10); box-shadow: inset 0 -2px 0 #2dd4bf; }
+table.nba-tbl thead th .nba-sort-arrow { display: inline-block; margin-left: 4px; font-size: 9px; line-height: 1; }
+table.nba-tbl thead th .nba-sort-arrow.idle { opacity: .38; font-size: 9px; }
+table.nba-tbl thead th:hover .nba-sort-arrow.idle { opacity: .8; }
+table.nba-tbl thead th .nba-sort-arrow.on {
+  opacity: 1; font-size: 10px; color: #042f2e; background: #5eead4; border-radius: 3px; padding: 1px 3px; font-weight: 700;
+}
+
+.nba-controls { border-color: rgba(94, 234, 212, .22) !important; }
+.nba-hr-quick { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.nba-chip-btn {
+  background: #111722; border: 1px solid #2a3548; color: #e2e8f0; border-radius: 999px;
+  padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.nba-chip-btn:hover { border-color: #5eead4; color: #ffffff; }
+.nba-chip-btn.on { background: rgba(45, 212, 191, .16); border-color: #2dd4bf; color: #5eead4; }
+.nba-sort-ctl {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 8px;
+  background: rgba(45, 212, 191, .08); border: 1px solid rgba(45, 212, 191, .45);
+}
+.nba-sort-ctl label { font-family: 'Oswald', sans-serif; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: #5eead4; font-weight: 600; }
+.nba-sort-ctl .nba-sel { color: #ffffff; font-weight: 700; border-color: rgba(45, 212, 191, .5); }
+.nba-sort-dir {
+  background: #5eead4; color: #042f2e; border: 0; border-radius: 6px; padding: 5px 9px;
+  font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.nba-sort-dir:hover { background: #99f6e4; }
+.nba-controls .nba-sel, .nba-controls input { color: #f8fafc; }
+@media (max-width: 760px) {
+  .nba-sort-ctl { width: 100%; justify-content: flex-start; }
+  .nba-sort-ctl .nba-sel { flex: 1; }
+  .nba-hr-quick { width: 100%; }
+}
+
+/* Mobile: keep Edge + Player visible while scrolling sideways to L5/L10/H2H */
+@media (max-width: 760px) {
+  table.nba-tbl thead th:nth-child(1), table.nba-tbl tbody td:nth-child(1) { position: sticky; left: 0; z-index: 4; background: #0d121b; }
+  table.nba-tbl thead th:nth-child(2), table.nba-tbl tbody td:nth-child(2) { position: sticky; left: 55px; z-index: 4; background: #0d121b; box-shadow: 2px 0 6px rgba(0,0,0,.45); }
+  table.nba-tbl thead th:nth-child(1), table.nba-tbl thead th:nth-child(2) { z-index: 7; background: #0e131d; }
+  table.nba-tbl tbody tr:hover td:nth-child(1), table.nba-tbl tbody tr:hover td:nth-child(2) { background: #121826; }
+  table.nba-tbl tbody td:nth-child(2) .nba-pl-cell { min-width: 150px; }
+}
+.nba-rail-name { font-size: 8.5px; max-width: 58px; }
+.nba-rail-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.05; }

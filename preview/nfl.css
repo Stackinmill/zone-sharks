@@ -650,7 +650,7 @@
    ========================================================================== */
 .nfl-player-wrap {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1.55fr) minmax(320px, 1fr);
+  grid-template-columns: 72px minmax(0, 1.55fr) minmax(320px, 1fr);
   gap: 12px;
   align-items: start;
 }
@@ -1468,3 +1468,46 @@
 }
 .nfl-footer a { color: var(--zs-accent); text-decoration: none; font-weight: 600; }
 .nfl-footer a:hover { text-decoration: underline; }
+
+
+/* ===== ZS-16: bright names, obvious sorting, visible filter/sort controls ===== */
+.nfl-pname, .nfl-phead-name, .nfl-rail-btn span { color: #ffffff !important; font-weight: 700 !important; }
+.nfl-rail-btn.on span { color: #5eead4 !important; }
+.nfl-rail-btn span { max-width: 62px; }
+.nfl-rail { width: 70px; }
+
+.nfl-table thead th.sortable { cursor: pointer; user-select: none; }
+.nfl-table thead th.sortable:hover { color: #ffffff; background: #141b28; }
+.nfl-table thead th.sorted { color: #5eead4 !important; background: rgba(45, 212, 191, .10); box-shadow: inset 0 -2px 0 #2dd4bf; }
+.nfl-sort-arrow.idle { opacity: .38; font-size: 9px; }
+.nfl-table thead th.sortable:hover .nfl-sort-arrow.idle { opacity: .8; }
+.nfl-sort-arrow.on {
+  display: inline-block; opacity: 1; font-size: 10px; color: #042f2e; background: #5eead4; border-radius: 3px; padding: 1px 3px; font-weight: 700;
+}
+.nfl-controls { border-color: rgba(94, 234, 212, .22) !important; }
+.nfl-chip-btn { color: #e2e8f0; font-weight: 700; }
+.nfl-sort-ctl {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 8px;
+  background: rgba(45, 212, 191, .08); border: 1px solid rgba(45, 212, 191, .45);
+}
+.nfl-sort-ctl label { font-family: 'Oswald', sans-serif; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: #5eead4; font-weight: 600; }
+.nfl-sel {
+  background: #111722; border: 1px solid rgba(45, 212, 191, .5); color: #ffffff; font-weight: 700;
+  border-radius: 6px; padding: 5px 8px; font-size: 11.5px; cursor: pointer; font-family: inherit;
+}
+.nfl-sort-dir {
+  background: #5eead4; color: #042f2e; border: 0; border-radius: 6px; padding: 5px 9px;
+  font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; font-family: inherit;
+}
+.nfl-sort-dir:hover { background: #99f6e4; }
+@media (max-width: 760px) {
+  .nfl-sort-ctl { width: 100%; }
+  .nfl-sort-ctl .nfl-sel { flex: 1; }
+}
+
+/* Mobile: keep Shark + Player visible while scrolling sideways to L5/L10/H2H */
+@media (max-width: 760px) {
+  .nfl-table thead th:nth-child(1), .nfl-table tbody td:nth-child(1) { position: sticky; left: 0; z-index: 4; background: #0d121b; }
+  .nfl-table thead th:nth-child(2), .nfl-table tbody td:nth-child(2) { position: sticky; left: 70px; z-index: 4; background: #0d121b; box-shadow: 2px 0 6px rgba(0,0,0,.45); }
+  .nfl-table thead th:nth-child(1), .nfl-table thead th:nth-child(2) { z-index: 7; }
+}

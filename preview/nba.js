@@ -66,8 +66,9 @@
     minOdds: 'any',  // 'any' | '-250' | '-200' | '-150' | '-125' | '100'
     book: 'all',
     dvpWindow: 'season', // 'season' | 'last_10' | 'last_5'
-    sortKey: 'l10_pct',
+    sortKey: 'edge',
     sortDir: -1,
+    hrQuick: 'all',  // 'all' | 'l10_70' | 'l10_80' | 'h2h_70'
     // player research
     playerSlug: null,
     propType: 'player_points',
@@ -498,6 +499,44 @@
       '<span class="nba-hr-chip" style="background:' + c.chipBg + ';color:' + c.fg + '">' + st.pct + '%</span></span></td>';
   }
 
+  // Compact Game Selector Strip (shared by Player Props and Defensive Matchups)
+  function railLast(name) {
+    const parts = String(name || '').trim().split(/\s+/);
+    const suf = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+    if (parts.length >= 3 && suf.test(parts[parts.length - 1])) return parts[parts.length - 2] + ' ' + parts[parts.length - 1];
+    if (parts.length >= 2 && suf.test(parts[parts.length - 1])) return parts.join(' ');
+    return parts[parts.length - 1] || name;
+  }
+
+  function gameStripHtml(sel, attr) {
+  let gamesHtml = '<div class="nba-games-strip">' +
+    '<button class="nba-game-chip nba-game-chip-all' + (sel === 'all' ? ' on' : '') + '" data-game-pill="all">' +
+    '<div class="nba-gc-top">All Games</div>' +
+    '<div class="nba-gc-sub"><b>' + (state.data.games || []).length + '</b> Slate</div>' +
+    '</button>';
+  (state.data.games || []).forEach(g => {
+    const awayTm = state.data.teams[g.away] || {};
+    const homeTm = state.data.teams[g.home] || {};
+    const ou = g.odds && g.odds.total != null ? 'O/U ' + g.odds.total : '';
+    const sp = g.odds && g.odds.spread_home != null ? (g.odds.spread_home > 0 ? g.home + ' +' + g.odds.spread_home : g.home + ' ' + g.odds.spread_home) : '';
+    gamesHtml += '<button class="nba-game-chip' + (sel === g.id ? ' on' : '') + '" data-game-pill="' + esc(g.id) + '">' +
+      '<div class="nba-gc-top">' +
+      (awayTm.logo ? '<img src="' + esc(awayTm.logo) + '" alt="' + esc(g.away) + '">' : '') +
+      '<span>' + esc(g.away) + '</span>' +
+      '<span class="nba-gc-at">@</span>' +
+      (homeTm.logo ? '<img src="' + esc(homeTm.logo) + '" alt="' + esc(g.home) + '">' : '') +
+      '<span>' + esc(g.home) + '</span>' +
+      '</div>' +
+      '<div class="nba-gc-sub"><span>' + esc(fmtTipShort(g.tip_et)) + '</span>' +
+      (ou ? '<b>' + esc(ou) + '</b>' : '') +
+      (sp ? '<span>' + esc(sp) + '</span>' : '') +
+      '</div></button>';
+  });
+  gamesHtml += '</div>';
+
+    return attr && attr !== 'data-game-pill' ? gamesHtml.split('data-game-pill=').join(attr + '=') : gamesHtml;
+  }
+
   function renderPropsGrid() {
     const d = state.data;
     const allRows = buildGridRows();
@@ -508,69 +547,55 @@
       if (state.category !== 'core' && r.mKey !== state.category) return false;
       if (state.gameId !== 'all' && r.gameId !== state.gameId) return false;
       if (state.minHit > 0 && (r.l10.pct == null || r.l10.pct < state.minHit)) return false;
+      if (state.hrQuick === 'l10_70' && (r.l10.pct == null || r.l10.pct < 70)) return false;
+      if (state.hrQuick === 'l10_80' && (r.l10.pct == null || r.l10.pct < 80)) return false;
+      if (state.hrQuick === 'h2h_70' && (r.h2h.pct == null || r.h2h.pct < 70)) return false;
       if (minOddsNum != null && (r.price == null || r.price < minOddsNum)) return false;
       if (state.book !== 'all' && r.book !== state.book) return false;
       if (q && !(r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q) || r.opp.toLowerCase().includes(q) || r.mLabel.toLowerCase().includes(q))) return false;
       return true;
     });
 
+    const nn = v => (v == null || (typeof v === 'number' && !isFinite(v))) ? null : v;
     const getVal = r => {
       switch (state.sortKey) {
-        case 'edge': return r.edge != null ? r.edge : -999;
+        case 'edge': return nn(r.edge);
         case 'player': return r.name;
-        case 'prop': return r.line;
-        case 'l10_avg': return r.l10.avg != null ? r.l10.avg : -999;
-        case 'odds': return r.price != null ? r.price : -9999;
-        case 'streak': return r.streak;
-        case 'dvp': return r.dvpRank;
-        case 'l5_pct': return r.l5.pct != null ? r.l5.pct : -1;
-        case 'l10_pct': return r.l10.pct != null ? r.l10.pct : -1;
-        case 'l20_pct': return r.l20.pct != null ? r.l20.pct : -1;
-        case 'h2h_pct': return r.h2h.pct != null ? r.h2h.pct : -1;
-        case 's26_pct': return r.s26.pct != null ? r.s26.pct : -1;
-        case 's25_pct': return r.s25.pct != null ? r.s25.pct : -1;
-        default: return r.l10.pct != null ? r.l10.pct : -1;
+        case 'prop': return nn(r.line);
+        case 'l10_avg': return nn(r.l10.avg);
+        case 'odds': return nn(r.price);
+        case 'streak': return nn(r.streak);
+        case 'dvp': return nn(r.dvpRank);
+        case 'l5_pct': return nn(r.l5.pct);
+        case 'l10_pct': return nn(r.l10.pct);
+        case 'l20_pct': return nn(r.l20.pct);
+        case 'h2h_pct': return nn(r.h2h.pct);
+        case 's26_pct': return nn(r.s26.pct);
+        case 's25_pct': return nn(r.s25.pct);
+        default: return nn(r.l10.pct);
       }
     };
 
     rows.sort((a, b) => {
       const av = getVal(a), bv = getVal(b);
-      if (typeof av === 'string') return av.localeCompare(bv) * state.sortDir;
-      if (av !== bv) return (av - bv) * state.sortDir;
+      const am = av == null, bm = bv == null;
+      if (am || bm) {
+        if (am && bm) return 0;
+        return am ? 1 : -1; // empty values always at the bottom
+      }
+      if (typeof av === 'string') { const c = av.localeCompare(bv) * state.sortDir; if (c) return c; }
+      else if (av !== bv) return (av - bv) * state.sortDir;
       const al = a.l20.pct != null ? a.l20.pct : -1;
       const bl = b.l20.pct != null ? b.l20.pct : -1;
       if (al !== bl) return bl - al;
       return (b.edge || -99) - (a.edge || -99);
     });
 
-    const arrow = k => state.sortKey === k ? '<span class="nba-sort-arrow">' + (state.sortDir === -1 ? '↓' : '↑') + '</span>' : '';
+    const arrow = k => state.sortKey === k ? '<span class="nba-sort-arrow on">' + (state.sortDir === -1 ? '▼' : '▲') + '</span>' : '<span class="nba-sort-arrow idle">↕</span>';
     const thCls = (k, extra) => (state.sortKey === k ? 'sorted ' : '') + (extra || '');
 
     // 1. Compact Game Selector Strip
-    let gamesHtml = '<div class="nba-games-strip">' +
-      '<button class="nba-game-chip nba-game-chip-all' + (state.gameId === 'all' ? ' on' : '') + '" data-game-pill="all">' +
-      '<div class="nba-gc-top">All Games</div>' +
-      '<div class="nba-gc-sub"><b>' + (d.games || []).length + '</b> Slate</div>' +
-      '</button>';
-    (d.games || []).forEach(g => {
-      const awayTm = d.teams[g.away] || {};
-      const homeTm = d.teams[g.home] || {};
-      const ou = g.odds && g.odds.total != null ? 'O/U ' + g.odds.total : '';
-      const sp = g.odds && g.odds.spread_home != null ? (g.odds.spread_home > 0 ? g.home + ' +' + g.odds.spread_home : g.home + ' ' + g.odds.spread_home) : '';
-      gamesHtml += '<button class="nba-game-chip' + (state.gameId === g.id ? ' on' : '') + '" data-game-pill="' + esc(g.id) + '">' +
-        '<div class="nba-gc-top">' +
-        (awayTm.logo ? '<img src="' + esc(awayTm.logo) + '" alt="' + esc(g.away) + '">' : '') +
-        '<span>' + esc(g.away) + '</span>' +
-        '<span class="nba-gc-at">@</span>' +
-        (homeTm.logo ? '<img src="' + esc(homeTm.logo) + '" alt="' + esc(g.home) + '">' : '') +
-        '<span>' + esc(g.home) + '</span>' +
-        '</div>' +
-        '<div class="nba-gc-sub"><span>' + esc(fmtTipShort(g.tip_et)) + '</span>' +
-        (ou ? '<b>' + esc(ou) + '</b>' : '') +
-        (sp ? '<span>' + esc(sp) + '</span>' : '') +
-        '</div></button>';
-    });
-    gamesHtml += '</div>';
+    const gamesHtml = gameStripHtml(state.gameId, 'data-game-pill');
 
     // 2. Stat Category Pill Bar
     let catHtml = '<div class="nba-cat-bar">' +
@@ -584,7 +609,7 @@
     const booksInRows = new Set();
     allRows.forEach(r => { if (r.book) booksInRows.add(r.book); });
     const bookList = Array.from(booksInRows).sort((a, b) => bookFull(a).localeCompare(bookFull(b)));
-    const anyActive = state.q || state.category !== 'core' || state.gameId !== 'all' || state.minHit > 0 || state.minOdds !== 'any' || state.book !== 'all';
+    const anyActive = state.q || state.category !== 'core' || state.gameId !== 'all' || state.minHit > 0 || state.hrQuick !== 'all' || state.minOdds !== 'any' || state.book !== 'all';
 
     let html = gamesHtml + catHtml + '<div class="nba-controls">' +
       '<div class="nba-seg">' +
@@ -615,6 +640,18 @@
       '<option value="all"' + (state.book === 'all' ? ' selected' : '') + '>All Books</option>' +
       bookList.map(bk => '<option value="' + esc(bk) + '"' + (state.book === bk ? ' selected' : '') + '>' + esc(bookFull(bk)) + '</option>').join('') +
       '</select>' +
+      '<div class="nba-hr-quick" role="group" aria-label="Hit-rate quick filter">' +
+      [['all', 'All'], ['l10_70', 'L10 ≥ 70%'], ['l10_80', 'L10 ≥ 80%'], ['h2h_70', 'H2H ≥ 70%']].map(([k, l]) =>
+        '<button type="button" class="nba-chip-btn' + (state.hrQuick === k ? ' on' : '') + '" data-hr-quick="' + k + '">' + l + '</button>').join('') +
+      '</div>' +
+      '<div class="nba-sort-ctl">' +
+      '<label for="nba-grid-sort">Sort:</label>' +
+      '<select id="nba-grid-sort" class="nba-sel" aria-label="Sort by">' +
+      [['l10_pct', 'L10'], ['l5_pct', 'L5'], ['l20_pct', 'L20'], ['h2h_pct', 'H2H'], ['s26_pct', 'Season'], ['s25_pct', "'25-'26"], ['l10_avg', 'Avg'], ['odds', 'Odds'], ['dvp', 'Matchup'], ['edge', 'Shark Edge'], ['streak', 'Streak'], ['player', 'Player']].map(([k, l]) =>
+        '<option value="' + k + '"' + (state.sortKey === k ? ' selected' : '') + '>' + l + '</option>').join('') +
+      '</select>' +
+      '<button type="button" class="nba-sort-dir" id="nba-grid-sortdir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (state.sortDir === -1 ? '▼ Desc' : '▲ Asc') + '</button>' +
+      '</div>' +
       (anyActive ? '<button class="nba-reset-btn" id="nba-grid-reset">Reset</button>' : '') +
       '<span class="nba-count">' + rows.length.toLocaleString() + ' props</span>' +
       '</div>';
@@ -908,6 +945,7 @@
       const rtm = d.teams[rp.team] || {};
       railHtml += '<button class="nba-rail-item' + (rp.slug === pl.slug ? ' on' : '') + '" data-rail-slug="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.team + ' ' + rp.position + ')') + '">' +
         '<img class="head" src="' + esc(rp.headshot) + '" alt="' + esc(rp.name) + '" loading="lazy">' +
+        '<span class="nba-rail-name">' + esc(railLast(rp.name)) + '</span>' +
         (rtm.logo ? '<img class="tm" src="' + esc(rtm.logo) + '" alt="' + esc(rp.team) + '" loading="lazy">' : '') +
         '</button>';
     });
@@ -1269,17 +1307,14 @@
       return (ar - br) * state.defDir;
     });
 
-    let html = '<div class="nba-controls">' +
+    let html = gameStripHtml(state.defGame, 'data-def-game-pill') + '<div class="nba-controls">' +
       '<div class="nba-seg">' +
       ['season', 'last_10', 'last_5'].map(w => '<button data-def-range="' + w + '" class="' + (state.defRange === w ? 'on' : '') + '">' + (w === 'season' ? 'Season' : w === 'last_10' ? 'L10' : 'L5') + '</button>').join('') +
       '</div>' +
       '<div class="nba-seg">' +
       ['ALL', 'PG', 'SG', 'SF', 'PF', 'C'].map(p => '<button data-def-pos="' + p + '" class="' + (state.defPos === p ? 'on' : '') + '">' + (p === 'ALL' ? 'All' : p) + '</button>').join('') +
       '</div>' +
-      '<select id="nba-def-game" class="nba-sel" aria-label="Filter game">' +
-      '<option value="all"' + (state.defGame === 'all' ? ' selected' : '') + '>All ' + (d.games || []).length + ' Games</option>' +
-      (d.games || []).map(g => '<option value="' + esc(g.id) + '"' + (state.defGame === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home) + '</option>').join('') +
-      '</select>' +
+
       '<label class="nba-toggle' + (state.defShowRanks ? ' on' : '') + '"><input type="checkbox" id="nba-def-ranks"' + (state.defShowRanks ? ' checked' : '') + '> Ranks</label>' +
       '<label class="nba-toggle' + (state.defOnlyLines ? ' on' : '') + '"><input type="checkbox" id="nba-def-lines"' + (state.defOnlyLines ? ' checked' : '') + '> Posted Lines Only</label>' +
       '<span class="nba-count">' + rows.length + ' matchups</span>' +
@@ -1397,6 +1432,13 @@
         if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
       });
     }
+    const gsort = rootEl.querySelector('#nba-grid-sort');
+    if (gsort) gsort.addEventListener('change', e => {
+      const k = e.target.value;
+      state.sortKey = k;
+      state.sortDir = (k === 'dvp' || k === 'player') ? 1 : -1;
+      render();
+    });
     const ghit = rootEl.querySelector('#nba-grid-minhit');
     if (ghit) ghit.addEventListener('change', e => { state.minHit = Number(e.target.value) || 0; render(); });
     const godds = rootEl.querySelector('#nba-grid-minodds');
@@ -1492,6 +1534,13 @@
     }
 
     // Game strip pill
+    const dgpill = t.closest('[data-def-game-pill]');
+    if (dgpill) {
+      state.defGame = dgpill.dataset.defGamePill;
+      render();
+      return;
+    }
+
     const gpill = t.closest('[data-game-pill]');
     if (gpill) {
       state.gameId = gpill.dataset.gamePill;
@@ -1513,6 +1562,7 @@
       state.category = 'core';
       state.gameId = 'all';
       state.minHit = 0;
+      state.hrQuick = 'all';
       state.minOdds = 'any';
       state.book = 'all';
       render();
@@ -1526,6 +1576,11 @@
       render();
       return;
     }
+
+    const sdir = t.closest('#nba-grid-sortdir');
+    if (sdir) { state.sortDir *= -1; render(); return; }
+    const hrq = t.closest('[data-hr-quick]');
+    if (hrq) { state.hrQuick = hrq.dataset.hrQuick; render(); return; }
 
     // Grid sort
     const sortTh = t.closest('[data-sort]');
@@ -1675,6 +1730,7 @@
   }
 
   window.ZS_NBA = {
+    slateDate() { return (state.data && state.data.date) || '2026-12-21'; },
     onShow(subHash) {
       if (!rootEl) init();
       if (!state.data) {

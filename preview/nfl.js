@@ -13,7 +13,8 @@ const ST = {
   q: '',
   team: 'ALL',
   cat: 'ALL',           // 'ALL' | 'Passing' | 'Rushing' | 'Receiving' | 'Touchdowns' | 'Kicking' | 'Defense'
-  hrFilter: 'ALL',      // 'ALL' | 'l10_60' | 'l10_70' | 'l5_80' | 'h2h_60'
+  hrFilter: 'ALL',
+  hr80: false,      // 'ALL' | 'l10_60' | 'l10_70' | 'l5_80' | 'h2h_60'
   sort: 'shark',        // 'shark' | 'edge' | 'l10' | 'l5' | 's26' | 's25' | 'h2h' | 'proj' | 'streak' | 'player'
   sortDir: 'desc',
   // Player research state
@@ -85,6 +86,13 @@ function teamFull(abbr){
   if(abbr === DATA.game.away) return DATA.game.away_name || abbr;
   if(abbr === DATA.game.home) return DATA.game.home_name || abbr;
   return (DATA.teamLogos && DATA.teamLogos[abbr] && DATA.teamLogos[abbr].name) || abbr;
+}
+function railLast(name){
+  const parts = String(name || '').trim().split(/\s+/);
+  const suf = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+  if(parts.length >= 3 && suf.test(parts[parts.length - 1])) return parts[parts.length - 2] + ' ' + parts[parts.length - 1];
+  if(parts.length >= 2 && suf.test(parts[parts.length - 1])) return parts.join(' ');
+  return parts[parts.length - 1] || name;
 }
 function teamNick(abbr){
   const full = teamFull(abbr);
@@ -337,30 +345,38 @@ function renderPropsGrid(){
   else if(ST.hrFilter === 'l5_80') rows = rows.filter(r => r.l5.pct !== null && r.l5.pct >= 80);
   else if(ST.hrFilter === 'h2h_60') rows = rows.filter(r => r.h2h.total > 0 && r.h2h.pct !== null && r.h2h.pct >= 60);
 
+  if(ST.hr80) rows = rows.filter(r => r.l10.pct !== null && r.l10.pct >= 80);
+
   const dir = ST.sortDir === 'asc' ? 1 : -1;
+  const nn = v => (v == null || (typeof v === 'number' && !isFinite(v))) ? null : v;
   rows.sort((a, b) => {
     const val = (r) => {
       switch(ST.sort){
         case 'player': return r.pr.player;
-        case 'edge':   return r.pr.edge ?? -999;
-        case 'proj':   return r.l10.avg ?? r.pr.proj ?? -999;
-        case 'streak': return r.streak;
-        case 's26':    return r.s26.pct ?? -1;
-        case 's25':    return r.s25.pct ?? -1;
-        case 'h2h':    return r.h2h.pct ?? -1;
-        case 'l5':     return r.l5.pct ?? -1;
-        case 'l10':    return r.l10.pct ?? -1;
-        default:       return r.shark;
+        case 'edge':   return nn(r.pr.edge);
+        case 'proj':   return nn(r.l10.avg ?? r.pr.proj);
+        case 'odds':   return nn(r.oddsObj ? r.oddsObj.price : null);
+        case 'streak': return nn(r.streak);
+        case 's26':    return nn(r.s26.pct);
+        case 's25':    return nn(r.s25.pct);
+        case 'h2h':    return (r.h2h.total > 0) ? nn(r.h2h.pct) : null;
+        case 'l5':     return nn(r.l5.pct);
+        case 'l10':    return nn(r.l10.pct);
+        default:       return nn(r.shark);
       }
     };
     const va = val(a), vb = val(b);
+    const am = va == null, bm = vb == null;
+    if(am || bm){ if(am && bm) return 0; return am ? 1 : -1; } // empty values always at the bottom
     if(typeof va === 'string') return va.localeCompare(vb) * dir;
-    return (va - vb) * dir;
+    const c = (va - vb) * dir;
+    if(c) return c;
+    return (b.shark || 0) - (a.shark || 0);
   });
 
   const th = (key, lbl, cls) => {
     const active = ST.sort === key;
-    const arrow = active ? (ST.sortDir === 'desc' ? ' ↓' : ' ↑') : '';
+    const arrow = active ? ' <span class="nfl-sort-arrow on">' + (ST.sortDir === 'desc' ? '▼' : '▲') + '</span>' : ' <span class="nfl-sort-arrow idle">↕</span>';
     return '<th class="sortable ' + (cls || '') + (active ? ' sorted' : '') + '" data-sort="' + key + '">' + lbl + arrow + '</th>';
   };
 
@@ -385,9 +401,17 @@ function renderPropsGrid(){
       '<button data-team="' + homeT + '" class="' + (ST.team === homeT ? 'on' : '') + '">' + homeT + '</button>' +
     '</div>' +
     '<div class="nfl-hr-filters">' +
-      [['ALL','All HR'],['l10_60','L10 ≥ 60%'],['l10_70','L10 ≥ 70%'],['l5_80','L5 ≥ 80%'],['h2h_60','H2H ≥ 60%']].map(([k, lbl]) =>
-        '<button class="nfl-chip-btn ' + (ST.hrFilter === k ? 'on' : '') + '" data-hr-filter="' + k + '">' + lbl + '</button>'
+      [['ALL','All HR'],['l10_60','L10 ≥ 60%'],['l10_70','L10 ≥ 70%'],['l10_80','L10 ≥ 80%'],['l5_80','L5 ≥ 80%'],['h2h_60','H2H ≥ 60%']].map(([k, lbl]) =>
+        '<button class="nfl-chip-btn ' + ((k === 'l10_80' ? ST.hr80 : (ST.hrFilter === k && !(k === 'ALL' && ST.hr80))) ? 'on' : '') + '" data-hr-filter="' + k + '">' + lbl + '</button>'
       ).join('') +
+    '</div>' +
+    '<div class="nfl-sort-ctl">' +
+      '<label for="nfl-sort-sel">Sort:</label>' +
+      '<select id="nfl-sort-sel" class="nfl-sel" aria-label="Sort by">' +
+      [['l10','L10'],['l5','L5'],['h2h','H2H'],['s26',"'26 Season"],['s25',"'25"],['proj','Avg'],['odds','Odds'],['shark','Shark Edge'],['streak','Streak'],['player','Player']].map(([k, l]) =>
+        '<option value="' + k + '"' + (ST.sort === k ? ' selected' : '') + '>' + l + '</option>').join('') +
+      '</select>' +
+      '<button type="button" class="nfl-sort-dir" id="nfl-sort-dir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (ST.sortDir === 'desc' ? '▼ Desc' : '▲ Asc') + '</button>' +
     '</div>' +
     '<div class="nfl-count">Showing <b>' + rows.length + '</b> of ' + DATA.props.length + '</div>' +
   '</div>';
@@ -397,7 +421,7 @@ function renderPropsGrid(){
     th('player', 'Player') +
     '<th>Prop</th>' +
     th('proj', 'L5 / L10 Avg', 'r') +
-    '<th class="c">Odds</th>' +
+    th('odds', 'Odds', 'c') +
     th('streak', 'Strk', 'c') +
     '<th class="c">Opp Rank</th>' +
     th('s25', "'25", 'c') +
@@ -876,10 +900,10 @@ function renderPlayerView(){
   const railHtml = '<div class="nfl-rail">' +
     '<div class="nfl-rail-sep">' + esc(awayT) + '</div>' +
     railPlayers.filter(x => x.team === awayT).map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
-      avatarHtml(rp.headshot, rp.name) + '<span>' + esc(rp.name.split(' ').slice(-1)[0]) + '</span></button>').join('') +
+      avatarHtml(rp.headshot, rp.name) + '<span>' + esc(railLast(rp.name)) + '</span></button>').join('') +
     '<div class="nfl-rail-sep">' + esc(homeT) + '</div>' +
     railPlayers.filter(x => x.team === homeT).map(rp => '<button class="nfl-rail-btn ' + (rp.slug === p.slug ? 'on' : '') + '" data-rail="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.depthRole + ')') + '">' +
-      avatarHtml(rp.headshot, rp.name) + '<span>' + esc(rp.name.split(' ').slice(-1)[0]) + '</span></button>').join('') +
+      avatarHtml(rp.headshot, rp.name) + '<span>' + esc(railLast(rp.name)) + '</span></button>').join('') +
   '</div>';
 
   // Market Switcher Pills
@@ -1028,7 +1052,7 @@ function renderTouchdowns(){
     if(ST.tdPos !== 'ALL' && td.position !== ST.tdPos) return false;
     if(ST.tdTeam !== 'ALL' && td.team !== ST.tdTeam) return false;
     if(!td.markets[ST.tdMarket]) return false;
-    if(ST.tdQ && !td.player.toLowerCase().includes(ST.tdQ.toLowerCase())) return false;
+    if(ST.tdQ && !td.name.toLowerCase().includes(ST.tdQ.toLowerCase())) return false;
     return true;
   });
 
@@ -1080,9 +1104,9 @@ function renderTouchdowns(){
 
     html += '<tr data-open-player="' + esc(td.slug) + '" data-open-market="player_anytime_td" data-open-line="0.5">' +
       '<td><div class="nfl-pcell">' +
-        avatarHtml(p && p.headshot, td.player) +
+        avatarHtml(p && p.headshot, td.name) +
         '<div>' +
-          '<div class="nfl-pname">' + esc(td.player) + '</div>' +
+          '<div class="nfl-pname">' + esc(td.name) + '</div>' +
           '<div class="nfl-pmeta"><span class="nfl-role-tag">' + esc(td.depthRole || td.position) + '</span><span>' + esc(td.alignment_note || td.team) + '</span></div>' +
         '</div>' +
       '</div></td>' +
@@ -1372,7 +1396,14 @@ function bindEvents(root){
   root.querySelectorAll('[data-cat-pill]').forEach(b => b.addEventListener('click', () => { ST.cat = b.dataset.catPill; render(); }));
   root.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => { ST.side = b.dataset.side; render(); }));
   root.querySelectorAll('[data-team]').forEach(b => b.addEventListener('click', () => { ST.team = b.dataset.team; render(); }));
-  root.querySelectorAll('[data-hr-filter]').forEach(b => b.addEventListener('click', () => { ST.hrFilter = b.dataset.hrFilter; render(); }));
+  root.querySelectorAll('[data-hr-filter]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.hrFilter;
+      if(k === 'l10_80'){ ST.hr80 = !ST.hr80; if(ST.hr80) ST.hrFilter = 'ALL'; }
+      else { ST.hrFilter = k; ST.hr80 = false; }
+      render(); }));
+  const ssel = root.querySelector('#nfl-sort-sel');
+  if(ssel) ssel.addEventListener('change', e => { const k = e.target.value; ST.sort = k; ST.sortDir = k === 'player' ? 'asc' : 'desc'; render(); });
+  const sdir = root.querySelector('#nfl-sort-dir');
+  if(sdir) sdir.addEventListener('click', () => { ST.sortDir = ST.sortDir === 'desc' ? 'asc' : 'desc'; render(); });
 
   const qEl = root.querySelector('#nfl-q');
   if(qEl){
@@ -1508,6 +1539,7 @@ function loadData(subHash){
 }
 
 window.ZS_NFL = {
+  slateDate(){ return (DATA && DATA.game && DATA.game.kickoff_iso ? DATA.game.kickoff_iso.slice(0, 10) : '2026-12-21'); },
   onShow(subHash){
     MOUNTED = true;
     loadData(subHash || '');

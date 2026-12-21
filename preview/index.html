@@ -321,9 +321,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
 .zs-toast.on{opacity:1;}
 </style>
-<link rel="stylesheet" href="pf-theme.css">
-<link rel="stylesheet" href="nba.css">
-<link rel="stylesheet" href="nfl.css">
+<link rel="stylesheet" href="pf-theme.css?v=20261221c">
+<link rel="stylesheet" href="nba.css?v=20261221c">
+<link rel="stylesheet" href="nfl.css?v=20261221c">
 </head>
 <body>
 <header class="top">
@@ -501,8 +501,8 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </div>
 
 <script src="vendor/html-to-image.js"></script>
-<script src="nba.js"></script>
-<script src="nfl.js"></script>
+<script src="nba.js?v=20261221c"></script>
+<script src="nfl.js?v=20261221c"></script>
 <script>
 (function(){
 'use strict';
@@ -654,7 +654,20 @@ function rerenderAll(){ renderCards(); renderSonar(); if(typeof renderLookup ===
 
 /* ---------- header / games / notice ---------- */
 function slateDate(){ return (S.meta && S.meta.slate_date) || (S.rows[0] && S.rows[0].date) || ''; }
+const SPORT_SLATE = {nba: '2026-12-21', nfl: '2026-12-21'};
+function sportSlateDate(tab){
+  try{
+    if(tab === 'nba' && window.ZS_NBA && window.ZS_NBA.slateDate) return window.ZS_NBA.slateDate();
+    if(tab === 'nfl' && window.ZS_NFL && window.ZS_NFL.slateDate) return window.ZS_NFL.slateDate();
+  }catch(e){}
+  return SPORT_SLATE[tab];
+}
 function renderHeader(){
+  if(S.tab === 'nba' || S.tab === 'nfl'){
+    const d = sportSlateDate(S.tab);
+    $('updated').innerHTML = 'Slate: <b>' + esc(fmtDate(d)) + '</b><br><span class="live-dot"></span>' + (S.tab === 'nba' ? 'NBA' : 'NFL') + ' props · StatRankings';
+    return;
+  }
   const m = S.meta || {};
   let t = '';
   if(m.slate_date) t = (m.preview ? 'Next slate: <b>' : 'Slate: <b>') + esc(fmtDate(m.slate_date)) + '</b>';
@@ -1294,6 +1307,7 @@ function switchTab(tab, subHash){
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if(tab === 'nba' && window.ZS_NBA) window.ZS_NBA.onShow(subHash);
   if(tab === 'nfl' && window.ZS_NFL) window.ZS_NFL.onShow(subHash);
+  renderHeader();
   window.scrollTo(0,0);
 }
 function applyHash(){
