@@ -1,0 +1,351 @@
+/* =====================================================================
+   Zone Sharks — shared trading-terminal design system (pf-theme.css)
+   Loaded AFTER the inline MLB styles and BEFORE nba.css / nfl.css.
+   - Defines --pf-* tokens + primitives for the NBA / NFL modules.
+   - Restyles only the shared shell (top bar, sport switcher, bottom bar,
+     Copy Image export frame). MLB panel content is intentionally untouched.
+   - No third-party brand names, logos or assets.
+   ===================================================================== */
+
+:root{
+  /* surfaces */
+  --pf-bg:#0b0e14;
+  --pf-bg-2:#0e121a;
+  --pf-surface:#121722;
+  --pf-surface-2:#181f2e;
+  --pf-surface-3:#1f2838;
+  --pf-surface-hover:#1b2333;
+  --pf-overlay:rgba(5,7,11,.72);
+
+  /* lines */
+  --pf-border:rgba(255,255,255,0.08);
+  --pf-border-strong:rgba(255,255,255,0.14);
+  --pf-border-accent:rgba(43,196,174,.45);
+  --pf-divider:rgba(255,255,255,0.05);
+
+  /* text */
+  --pf-text:#e6edf5;
+  --pf-text-2:#b7c2d0;
+  --pf-muted:#8a97a8;
+  --pf-faint:#5b6777;
+
+  /* hit-rate / status */
+  --pf-green:#3ecf8e;
+  --pf-green-strong:#2fbf7e;
+  --pf-green-bg:rgba(62,207,142,.16);
+  --pf-green-bg-strong:rgba(62,207,142,.30);
+  --pf-red:#ef5b5b;
+  --pf-red-strong:#d94848;
+  --pf-red-bg:rgba(239,91,91,.16);
+  --pf-red-bg-strong:rgba(239,91,91,.30);
+  --pf-amber:#f0b43c;
+  --pf-amber-bg:rgba(240,180,60,.16);
+  --pf-neutral-bg:rgba(255,255,255,.05);
+
+  /* Zone Sharks accents (emerald / cyan / teal) */
+  --pf-accent:#2bc4ae;
+  --pf-accent-2:#22d3ee;
+  --pf-accent-3:#34d399;
+  --pf-accent-hover:#3fd6bf;
+  --pf-accent-bg:rgba(43,196,174,.14);
+  --pf-accent-bg-strong:rgba(43,196,174,.24);
+  --pf-on-accent:#041f1b;
+  --pf-accent-grad:linear-gradient(135deg,#34d399 0%,#2bc4ae 50%,#22d3ee 100%);
+
+  /* type */
+  --pf-font:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --pf-font-mono:'JetBrains Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+  --pf-font-display:'Oswald','Inter',ui-sans-serif,system-ui,sans-serif;
+  --pf-fs-xs:10px;
+  --pf-fs-sm:11px;
+  --pf-fs-md:12px;
+  --pf-fs-base:13px;
+  --pf-fs-lg:15px;
+  --pf-fs-xl:18px;
+  --pf-fs-2xl:24px;
+
+  /* shape + depth */
+  --pf-radius-xs:4px;
+  --pf-radius-sm:6px;
+  --pf-radius:8px;
+  --pf-radius-lg:12px;
+  --pf-radius-pill:999px;
+  --pf-shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  --pf-shadow:0 8px 24px rgba(0,0,0,.40);
+  --pf-shadow-lg:0 20px 60px rgba(0,0,0,.55);
+  --pf-ring:0 0 0 2px rgba(43,196,174,.35);
+
+  /* density */
+  --pf-row-h:38px;
+  --pf-cell-x:10px;
+  --pf-cell-y:6px;
+  --pf-gap:8px;
+  --pf-topbar-h:54px;
+
+  --pf-ease:cubic-bezier(.2,.7,.2,1);
+  --pf-fast:.14s;
+}
+
+/* ---------- utilities ---------- */
+.pf-num,.pf-tabular{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1,"zero" 0;}
+.pf-mono{font-family:var(--pf-font-mono);font-variant-numeric:tabular-nums;}
+.pf-sans{font-family:var(--pf-font);}
+.pf-muted{color:var(--pf-muted);}
+.pf-faint{color:var(--pf-faint);}
+.pf-accent{color:var(--pf-accent);}
+.pf-pos,.pf-up{color:var(--pf-green);}
+.pf-neg,.pf-down{color:var(--pf-red);}
+.pf-warn{color:var(--pf-amber);}
+.pf-upper{text-transform:uppercase;letter-spacing:.6px;}
+.pf-truncate{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---------- cards ---------- */
+.pf-card{
+  background:var(--pf-surface);
+  border:1px solid var(--pf-border);
+  border-radius:var(--pf-radius-lg);
+  box-shadow:var(--pf-shadow-sm);
+}
+.pf-card-2{background:var(--pf-surface-2);border:1px solid var(--pf-border);border-radius:var(--pf-radius);}
+.pf-card-head{
+  display:flex;align-items:center;justify-content:space-between;gap:var(--pf-gap);
+  padding:10px 12px;border-bottom:1px solid var(--pf-border);
+  font-family:var(--pf-font);font-size:var(--pf-fs-sm);font-weight:600;
+  text-transform:uppercase;letter-spacing:.7px;color:var(--pf-text-2);
+}
+.pf-card-body{padding:12px;}
+
+/* ---------- pills / badges ---------- */
+.pf-pill{
+  display:inline-flex;align-items:center;gap:6px;
+  height:28px;padding:0 11px;
+  border-radius:var(--pf-radius-pill);
+  border:1px solid var(--pf-border);
+  background:var(--pf-surface);
+  color:var(--pf-muted);
+  font-family:var(--pf-font);font-size:var(--pf-fs-md);font-weight:600;
+  letter-spacing:.3px;white-space:nowrap;cursor:pointer;
+  transition:background var(--pf-fast) var(--pf-ease),border-color var(--pf-fast) var(--pf-ease),color var(--pf-fast) var(--pf-ease);
+}
+.pf-pill:hover{color:var(--pf-text);border-color:var(--pf-border-strong);background:var(--pf-surface-hover);}
+.pf-pill.on,.pf-pill[aria-pressed="true"],.pf-pill[aria-selected="true"]{
+  color:var(--pf-accent);border-color:var(--pf-border-accent);background:var(--pf-accent-bg);
+}
+.pf-badge{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  min-width:22px;height:20px;padding:0 6px;
+  border-radius:var(--pf-radius-xs);
+  background:var(--pf-neutral-bg);color:var(--pf-text-2);
+  font-family:var(--pf-font);font-size:var(--pf-fs-sm);font-weight:600;
+  font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;
+}
+.pf-badge.hit,.pf-badge.green{background:var(--pf-green-bg);color:var(--pf-green);}
+.pf-badge.miss,.pf-badge.red{background:var(--pf-red-bg);color:var(--pf-red);}
+.pf-badge.mid,.pf-badge.amber{background:var(--pf-amber-bg);color:var(--pf-amber);}
+.pf-badge.accent{background:var(--pf-accent-bg);color:var(--pf-accent);}
+.pf-badge.solid-hit{background:var(--pf-green-strong);color:#04160d;}
+.pf-badge.solid-miss{background:var(--pf-red-strong);color:#fff;}
+
+/* segmented control (e.g., stat tabs, windows) */
+.pf-seg{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;
+  background:var(--pf-bg-2);border:1px solid var(--pf-border);border-radius:var(--pf-radius);
+}
+.pf-seg > button,.pf-seg > a{
+  appearance:none;border:0;background:transparent;cursor:pointer;
+  height:26px;padding:0 10px;border-radius:var(--pf-radius-sm);
+  font-family:var(--pf-font);font-size:var(--pf-fs-md);font-weight:600;color:var(--pf-muted);
+  white-space:nowrap;text-decoration:none;
+  transition:background var(--pf-fast) var(--pf-ease),color var(--pf-fast) var(--pf-ease);
+}
+.pf-seg > button:hover,.pf-seg > a:hover{color:var(--pf-text);background:rgba(255,255,255,.04);}
+.pf-seg > .on,.pf-seg > [aria-selected="true"]{color:var(--pf-accent);background:var(--pf-accent-bg);}
+
+/* ---------- buttons ---------- */
+.pf-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:32px;padding:0 12px;border-radius:var(--pf-radius);
+  border:1px solid var(--pf-border-strong);background:var(--pf-surface-2);color:var(--pf-text);
+  font-family:var(--pf-font);font-size:var(--pf-fs-md);font-weight:600;letter-spacing:.2px;
+  cursor:pointer;white-space:nowrap;
+  transition:background var(--pf-fast) var(--pf-ease),border-color var(--pf-fast) var(--pf-ease),color var(--pf-fast) var(--pf-ease);
+}
+.pf-btn:hover{background:var(--pf-surface-3);border-color:rgba(255,255,255,.2);}
+.pf-btn:focus-visible{outline:none;box-shadow:var(--pf-ring);}
+.pf-btn:disabled{opacity:.45;cursor:default;}
+.pf-btn-primary{background:var(--pf-accent);border-color:var(--pf-accent);color:var(--pf-on-accent);}
+.pf-btn-primary:hover{background:var(--pf-accent-hover);border-color:var(--pf-accent-hover);}
+.pf-btn-ghost{background:transparent;border-color:var(--pf-border);color:var(--pf-muted);}
+.pf-btn-ghost:hover{color:var(--pf-text);}
+.pf-btn-sm{height:26px;padding:0 9px;font-size:var(--pf-fs-sm);border-radius:var(--pf-radius-sm);}
+.pf-iconbtn{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:30px;height:30px;border-radius:var(--pf-radius-sm);
+  border:1px solid var(--pf-border);background:var(--pf-surface);color:var(--pf-muted);cursor:pointer;
+}
+.pf-iconbtn:hover{color:var(--pf-text);border-color:var(--pf-border-strong);}
+
+/* ---------- inputs ---------- */
+.pf-input,.pf-select{
+  height:32px;padding:0 10px;border-radius:var(--pf-radius);
+  border:1px solid var(--pf-border);background:var(--pf-bg-2);color:var(--pf-text);
+  font-family:var(--pf-font);font-size:var(--pf-fs-base);outline:none;
+  transition:border-color var(--pf-fast) var(--pf-ease),box-shadow var(--pf-fast) var(--pf-ease);
+}
+.pf-input::placeholder{color:var(--pf-faint);}
+.pf-input:focus,.pf-select:focus{border-color:var(--pf-border-accent);box-shadow:var(--pf-ring);}
+
+/* ---------- tables (dense terminal grid) ---------- */
+.pf-table{
+  width:100%;border-collapse:separate;border-spacing:0;
+  font-family:var(--pf-font);font-size:var(--pf-fs-base);color:var(--pf-text);
+  font-variant-numeric:tabular-nums;
+}
+.pf-table th{
+  position:sticky;top:0;z-index:2;
+  background:var(--pf-bg-2);color:var(--pf-muted);
+  font-size:var(--pf-fs-xs);font-weight:600;text-transform:uppercase;letter-spacing:.7px;
+  text-align:left;padding:8px var(--pf-cell-x);
+  border-bottom:1px solid var(--pf-border);
+  white-space:nowrap;
+}
+.pf-table td{
+  height:var(--pf-row-h);padding:var(--pf-cell-y) var(--pf-cell-x);
+  border-bottom:1px solid var(--pf-divider);
+  vertical-align:middle;white-space:nowrap;
+}
+.pf-table tbody tr{transition:background var(--pf-fast) var(--pf-ease);}
+.pf-table tbody tr:hover{background:var(--pf-surface-hover);}
+.pf-table .num{text-align:right;font-variant-numeric:tabular-nums;}
+.pf-table th.sortable{cursor:pointer;}
+.pf-table th.sortable:hover{color:var(--pf-text);}
+
+/* hit-rate cells: tinted blocks like a trading heatmap */
+.pf-cell-hit{background:var(--pf-green-bg);color:var(--pf-green);}
+.pf-cell-hit-strong{background:var(--pf-green-bg-strong);color:#7df0bb;}
+.pf-cell-miss{background:var(--pf-red-bg);color:var(--pf-red);}
+.pf-cell-miss-strong{background:var(--pf-red-bg-strong);color:#ff8f8f;}
+.pf-cell-mid{background:var(--pf-amber-bg);color:var(--pf-amber);}
+
+/* ---------- scrollbars ---------- */
+.pf-scroll{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;}
+.pf-scroll::-webkit-scrollbar{width:8px;height:8px;}
+.pf-scroll::-webkit-scrollbar-track{background:transparent;}
+.pf-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:999px;border:2px solid transparent;background-clip:padding-box;}
+.pf-scroll::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24);background-clip:padding-box;}
+#panel-nba,#panel-nfl,#panel-nba *,#panel-nfl *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;}
+#panel-nba ::-webkit-scrollbar,#panel-nfl ::-webkit-scrollbar{width:8px;height:8px;}
+#panel-nba ::-webkit-scrollbar-thumb,#panel-nfl ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:999px;}
+#panel-nba ::-webkit-scrollbar-track,#panel-nfl ::-webkit-scrollbar-track{background:transparent;}
+
+/* =====================================================================
+   NBA / NFL panels: clean sans base + tabular numerals.
+   (Rules inside nba.css / nfl.css that set their own font still win.)
+   ===================================================================== */
+#panel-nba,#panel-nfl{
+  font-family:var(--pf-font);
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+  color:var(--pf-text);
+}
+body:has(main.nba-wide){background:var(--pf-bg);}
+
+/* =====================================================================
+   Shared top shell: sticky, compact, terminal-grade top bar
+   ===================================================================== */
+.top{
+  background:rgba(11,14,20,.88);
+  backdrop-filter:saturate(140%) blur(12px);
+  -webkit-backdrop-filter:saturate(140%) blur(12px);
+  border-bottom:1px solid var(--pf-border);
+  box-shadow:0 1px 0 rgba(0,0,0,.4);
+}
+.top:after{
+  content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(43,196,174,.35) 20%,rgba(34,211,238,.25) 50%,rgba(43,196,174,.35) 80%,transparent);
+  opacity:.7;
+}
+:root{--top:var(--pf-topbar-h);}
+.top-in{gap:12px;}
+.brand img{width:34px;height:34px;border-color:rgba(43,196,174,.55);box-shadow:0 0 0 2px rgba(43,196,174,.10);}
+.brand-name{font-size:19px;letter-spacing:.8px;}
+.brand-tag{font-family:var(--pf-font);letter-spacing:.8px;}
+.pv-badge{
+  font-family:var(--pf-font);font-size:9.5px;font-weight:700;letter-spacing:1.1px;
+  padding:3px 7px;border-radius:var(--pf-radius-pill);
+  background:var(--pf-accent-bg);color:var(--pf-accent);border:1px solid var(--pf-border-accent);
+}
+
+/* sport switcher: [ MLB · Leaderboard · Shark Sonar · Track Record ] | NBA | NFL | Lookup */
+.topnav{
+  gap:2px;padding:3px;border-radius:10px;
+  background:var(--pf-surface);
+  border:1px solid var(--pf-border);
+  align-items:center;
+}
+.topnav button{
+  font-family:var(--pf-font);
+  font-size:12px;font-weight:600;letter-spacing:.5px;
+  height:30px;padding:0 12px;border-radius:7px;
+  color:var(--pf-muted);
+  transition:background var(--pf-fast) var(--pf-ease),color var(--pf-fast) var(--pf-ease);
+}
+.topnav button:hover{color:var(--pf-text);background:rgba(255,255,255,.04);}
+.topnav button:focus-visible{outline:none;box-shadow:var(--pf-ring);}
+.topnav button.on{
+  background:var(--pf-accent-bg);color:var(--pf-accent);
+  box-shadow:inset 0 0 0 1px rgba(43,196,174,.28);
+}
+.zs-nav-group{display:flex;align-items:center;gap:2px;}
+.zs-nav-label{
+  font-family:var(--pf-font);font-size:10px;font-weight:700;letter-spacing:1.2px;
+  color:var(--pf-faint);padding:0 6px 0 8px;user-select:none;
+}
+.zs-nav-group:has(button.on) .zs-nav-label{color:var(--pf-accent);}
+.zs-nav-sep{width:1px;height:18px;background:var(--pf-border-strong);margin:0 4px;flex:none;}
+
+.updated{font-family:var(--pf-font);font-variant-numeric:tabular-nums;color:var(--pf-faint);}
+.updated b{color:var(--pf-text-2);}
+
+/* mid widths: keep the bar on one line */
+@media (min-width:761px) and (max-width:1120px){
+  .brand-tag{display:none;}
+  .topnav button{padding:0 9px;font-size:11.5px;}
+  .updated{display:none;}
+}
+
+/* ---------- mobile bottom bar ---------- */
+@media (max-width:760px){
+  :root{--top:52px;}
+  .brand img{width:30px;height:30px;}
+  .brand-name{font-size:17px;}
+  .bottom{
+    background:rgba(11,14,20,.96);
+    border-top:1px solid var(--pf-border);
+    backdrop-filter:saturate(140%) blur(12px);
+    -webkit-backdrop-filter:saturate(140%) blur(12px);
+  }
+  .bottom button{
+    font-family:var(--pf-font);font-weight:600;letter-spacing:.4px;
+    color:var(--pf-faint);position:relative;
+    transition:color var(--pf-fast) var(--pf-ease);
+  }
+  .bottom button svg{width:21px;height:21px;}
+  .bottom button.on{color:var(--pf-accent);}
+  .bottom button.on:before{
+    content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+    width:26px;height:2px;border-radius:0 0 2px 2px;background:var(--pf-accent);
+    box-shadow:0 0 8px rgba(43,196,174,.6);
+  }
+}
+
+/* =====================================================================
+   Copy Image export frame (MLB detail / sonar / lookup / list cards)
+   ===================================================================== */
+.zs-export{background:var(--pf-bg);}
+.zs-foot{
+  font-family:var(--pf-font-display);
+  border-top-color:rgba(255,255,255,.10);
+  color:var(--pf-muted);
+}
+.zs-foot b{color:var(--pf-accent);}

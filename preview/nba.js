@@ -12,6 +12,8 @@
     { key: 'player_rebounds_assists', short: 'R+A', label: 'R+A', dvp: 'pra' },
     { key: 'player_steals', short: 'STL', label: 'Steals', dvp: 'steals' },
     { key: 'player_blocks', short: 'BLK', label: 'Blocks', dvp: 'blocks' },
+    { key: 'player_turnovers', short: 'TOV', label: 'Turnovers', dvp: 'turnovers' },
+    { key: 'player_blocks_steals', short: 'B+S', label: 'Blk+Stl', dvp: 'blocks' },
   ];
   const CORE_SET = new Set(CORE_MARKETS.map(m => m.key));
   const MARKET_META = Object.fromEntries(CORE_MARKETS.map(m => [m.key, m]));
@@ -28,11 +30,21 @@
   ];
   const DVP_MAP = Object.fromEntries(DVP_COLS.map(c => [c.key, c]));
 
+  const TEAM_COLORS = {
+    ATL: '#E03A3E', BOS: '#007A33', BKN: '#8A94A6', CHA: '#00788C', CHI: '#CE1141',
+    CLE: '#860038', DAL: '#00538C', DEN: '#FEC524', DET: '#C8102E', GSW: '#1D428A',
+    HOU: '#CE1141', IND: '#FDBB30', LAC: '#C8102E', LAL: '#FDB927', MEM: '#5D76A9',
+    MIA: '#98002E', MIL: '#00471B', MIN: '#236192', NOP: '#C8102E', NYK: '#F58426',
+    OKC: '#007AC1', ORL: '#0077C0', PHI: '#006BB6', PHX: '#E56020', POR: '#E03A3E',
+    SAC: '#5A2D81', SAS: '#C4CED4', TOR: '#CE1141', UTA: '#753BBD', WAS: '#E31837',
+  };
+
   const BOOK_SHORT = {
     draftkings: 'DK', fanduel: 'FD', pinnacle: 'PIN', hardrock: 'HR', betrivers: 'BR',
     kalshi: 'KAL', fanatics: 'FAN', prophetx: 'PX', onexbet: '1X', betmgm: 'MGM',
-    dabble: 'DAB', dk_predictions: 'DKP', fliff: 'FLF', novig: 'NVG', parlayplay: 'PP',
-    polymarket_us: 'PM', prizepicks: 'PRZ', rebet: 'REB', sleeper: 'SLP', underdog: 'UD', unibet: 'UNI',
+    bovada: 'BOV', dabble: 'DAB', dk_predictions: 'DKP', fliff: 'FLF', novig: 'NVG',
+    parlayplay: 'PP', polymarket_us: 'PM', prizepicks: 'PRZ', rebet: 'REB',
+    sleeper: 'SLP', underdog: 'UD', unibet: 'UNI',
   };
 
   const state = {
@@ -44,13 +56,15 @@
     gamesById: {},
     // navigation
     subtab: 'props', // 'props' | 'defensive'
-    view: 'grid',    // 'grid' | 'player' (inside props subtab)
+    view: 'grid',    // 'grid' | 'player'
     // props grid filters
     side: 'o',
     q: '',
-    category: 'core',
+    category: 'core', // 'core' | specific market key
     gameId: 'all',
-    logsOnly: true,
+    minHit: 0,       // 0 | 50 | 60 | 70 | 80 | 90
+    minOdds: 'any',  // 'any' | '-250' | '-200' | '-150' | '-125' | '100'
+    book: 'all',
     dvpWindow: 'season', // 'season' | 'last_10' | 'last_5'
     sortKey: 'l10_pct',
     sortDir: -1,
@@ -62,9 +76,9 @@
     window: 'L10', // 'L5' | 'L10' | 'L20' | 'S26' | 'S25' | 'H2H' | 'ALL'
     showAvg: true,
     showDvp: true,
-    sideTab: 'matchup', // 'matchup' | 'splits' | 'books'
     sideDvpWin: 'season',
     sideDvpPos: null,
+    logCardTab: 'gamelog', // 'gamelog' | 'books'
     railModal: false,
     railQuery: '',
     filters: {
@@ -75,13 +89,13 @@
       s26Only: false,
     },
     // defensive matchups
-    defPos: 'PG',      // 'PG' | 'SG' | 'SF' | 'PF' | 'C' | 'ALL'
+    defPos: 'PG',      // 'ALL' | 'PG' | 'SG' | 'SF' | 'PF' | 'C'
     defRange: 'season',// 'season' | 'last_10' | 'last_5'
     defGame: 'all',
     defShowRanks: true,
     defOnlyLines: true,
     defStat: 'points',
-    defDir: 1,         // 1 = easiest (#1) first
+    defDir: 1,
   };
 
   let rootEl = null;
@@ -94,25 +108,35 @@
   }
 
   function fmtOdds(n) {
-    if (n == null || isNaN(n)) return '—';
+    if (n == null || isNaN(Number(n))) return '—';
     const v = Math.round(Number(n));
     return v > 0 ? '+' + v : String(v);
   }
 
   function fmtNum(n, d = 1) {
-    if (n == null || isNaN(n)) return '—';
+    if (n == null || isNaN(Number(n))) return '—';
     return Number(n).toFixed(d);
   }
 
   function fmtDateShort(iso) {
     if (!iso) return '';
-    const p = iso.split('-');
+    const p = String(iso).split('-');
     return p.length === 3 ? Number(p[1]) + '/' + Number(p[2]) : iso;
   }
 
+  function fmtTipShort(tipEt) {
+    if (!tipEt) return '';
+    return String(tipEt).replace(/^\d{4}-\d{2}-\d{2}\s+/, '').replace(/\s+ET$/, '');
+  }
+
+  function teamColor(abbr) {
+    return TEAM_COLORS[abbr] || '#2e3a52';
+  }
+
   function friendlyRank(statKey, srRank) {
-    if (srRank == null) return null;
-    return statKey === 'turnovers' ? srRank : (31 - srRank);
+    if (srRank == null || isNaN(Number(srRank))) return null;
+    const r = Number(srRank);
+    return statKey === 'turnovers' ? r : (31 - r);
   }
 
   function rankClass(fr) {
@@ -124,8 +148,8 @@
 
   function getDvpEntry(statKey, pos, team, winKey) {
     const dvp = state.data && state.data.dvp;
-    if (!dvp || !dvp.stats[statKey]) return null;
-    const byPos = dvp.stats[statKey].by_position[pos];
+    if (!dvp || !dvp.stats || !dvp.stats[statKey]) return null;
+    const byPos = dvp.stats[statKey].by_position && dvp.stats[statKey].by_position[pos];
     if (!byPos || !byPos[team]) return null;
     const row = byPos[team];
     const src = (winKey === 'last_10' ? row.last_10 : winKey === 'last_5' ? row.last_5 : row) || row;
@@ -133,26 +157,32 @@
     return { value: src.value, srRank: src.rank, rank: fr, cls: rankClass(fr) };
   }
 
+  // Exact color thresholds: >=70% bright green, 50-69% amber, <50% red
   function hrStyle(pct) {
-    if (pct == null) return { bg: 'transparent', chipBg: 'var(--bg2)', fg: 'var(--faint)' };
-    if (pct >= 75) return { bg: 'rgba(52,211,153,.15)', chipBg: 'rgba(52,211,153,.24)', fg: '#4ade80' };
-    if (pct >= 60) return { bg: 'rgba(52,211,153,.09)', chipBg: 'rgba(52,211,153,.18)', fg: '#4ade80' };
-    if (pct >= 50) return { bg: 'rgba(43,196,174,.07)', chipBg: 'rgba(43,196,174,.16)', fg: '#7ee6d7' };
-    if (pct >= 40) return { bg: 'rgba(242,182,50,.07)', chipBg: 'rgba(242,182,50,.18)', fg: '#f2b632' };
-    return { bg: 'rgba(239,83,80,.10)', chipBg: 'rgba(239,83,80,.20)', fg: '#f87171' };
+    if (pct == null || isNaN(pct)) {
+      return { bg: 'transparent', chipBg: 'var(--zs-nba-surface2)', fg: 'var(--zs-nba-faint)', border: 'var(--zs-nba-border)' };
+    }
+    if (pct >= 80) {
+      return { bg: 'rgba(34, 197, 94, .16)', chipBg: 'rgba(34, 197, 94, .26)', fg: '#4ade80', border: 'rgba(34, 197, 94, .38)' };
+    }
+    if (pct >= 70) {
+      return { bg: 'rgba(34, 197, 94, .10)', chipBg: 'rgba(34, 197, 94, .20)', fg: '#4ade80', border: 'rgba(34, 197, 94, .30)' };
+    }
+    if (pct >= 50) {
+      return { bg: 'rgba(245, 158, 11, .09)', chipBg: 'rgba(245, 158, 11, .20)', fg: '#fbbf24', border: 'rgba(245, 158, 11, .30)' };
+    }
+    return { bg: 'rgba(239, 68, 68, .11)', chipBg: 'rgba(239, 68, 68, .22)', fg: '#f87171', border: 'rgba(239, 68, 68, .32)' };
   }
 
   function altTileStyle(pct) {
-    if (pct == null) return 'background:var(--bg2);color:var(--dim);';
-    if (pct >= 75) return 'background:rgba(22,128,74,.42);color:#86efac;';
-    if (pct >= 62) return 'background:rgba(34,139,82,.28);color:#6ee7b7;';
-    if (pct >= 50) return 'background:rgba(161,120,25,.28);color:#fcd34d;';
-    if (pct >= 38) return 'background:rgba(180,83,40,.28);color:#fdba74;';
-    return 'background:rgba(153,36,42,.34);color:#fca5a5;';
+    if (pct == null || isNaN(pct)) return 'background:var(--zs-nba-bg);color:var(--zs-nba-dim);';
+    if (pct >= 70) return 'background:rgba(22, 128, 61, .36);color:#86efac;';
+    if (pct >= 50) return 'background:rgba(161, 108, 16, .30);color:#fcd34d;';
+    return 'background:rgba(153, 27, 27, .34);color:#fca5a5;';
   }
 
   function impliedFairOdds(pct) {
-    if (pct == null) return '—';
+    if (pct == null || isNaN(pct)) return '—';
     const p = Math.max(0.02, Math.min(0.98, pct / 100));
     if (p >= 0.5) return String(-Math.round((p / (1 - p)) * 100));
     return '+' + Math.round(((1 - p) / p) * 100);
@@ -171,7 +201,7 @@
 
   function bookShort(key) {
     if (!key) return '';
-    return BOOK_SHORT[key] || key.slice(0, 3).toUpperCase();
+    return BOOK_SHORT[key] || String(key).slice(0, 3).toUpperCase();
   }
 
   function bookFull(key) {
@@ -189,23 +219,27 @@
   }
 
   function calcStats(games, propType, line, side) {
-    if (!games || !games.length || line == null) {
+    if (!games || !games.length || line == null || isNaN(Number(line))) {
       return { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
     }
+    const ln = Number(line);
     let hits = 0, total = 0, sum = 0, n = 0;
     for (let i = 0; i < games.length; i++) {
       const v = statVal(games[i], propType);
-      if (v == null) continue;
-      sum += v; n++;
-      if (v === line) continue; // push excluded from hit rate denominator
+      if (v == null || isNaN(Number(v))) continue;
+      const nv = Number(v);
+      sum += nv; n++;
+      if (nv === ln) continue;
       total++;
-      if ((side === 'o' && v > line) || (side === 'u' && v < line)) hits++;
+      if ((side === 'o' && nv > ln) || (side === 'u' && nv < ln)) hits++;
     }
     let streak = 0;
     for (let i = games.length - 1; i >= 0; i--) {
       const v = statVal(games[i], propType);
-      if (v == null || v === line) continue;
-      const hit = (side === 'o' && v > line) || (side === 'u' && v < line);
+      if (v == null || isNaN(Number(v))) continue;
+      const nv = Number(v);
+      if (nv === ln) continue;
+      const hit = (side === 'o' && nv > ln) || (side === 'u' && nv < ln);
       if (hit) streak++; else break;
     }
     return {
@@ -299,7 +333,7 @@
       state.view = 'grid';
       return;
     }
-    const clean = sub.replace(/^\/+/, '');
+    const clean = String(sub).replace(/^\/+/, '');
     if (clean === 'defensive') {
       state.subtab = 'defensive';
       return;
@@ -317,7 +351,7 @@
         const pl = state.data.players[slug];
         const targetM = (m && pl.markets[m]) ? m : (pl.markets.player_points ? 'player_points' : Object.keys(pl.markets)[0]);
         state.propType = targetM;
-        state.activeLine = (l != null && !isNaN(Number(l))) ? Number(l) : (pl.markets[targetM] ? pl.markets[targetM].line : null);
+        state.activeLine = (l != null && l !== '' && !isNaN(Number(l))) ? Number(l) : (pl.markets[targetM] ? pl.markets[targetM].line : null);
         state.pSide = (s === 'u' ? 'u' : 'o');
         state.sideDvpPos = pl.position;
         return;
@@ -337,12 +371,11 @@
       ? propType
       : (pl.markets.player_points ? 'player_points' : Object.keys(pl.markets)[0]);
     state.propType = mKey;
-    state.pSide = side || state.side || 'o';
-    state.activeLine = customLine != null ? customLine : (pl.markets[mKey] ? pl.markets[mKey].line : 0.5);
+    state.pSide = side === 'u' ? 'u' : 'o';
+    state.activeLine = customLine != null ? Number(customLine) : (pl.markets[mKey] ? pl.markets[mKey].line : 0.5);
     state.sideDvpPos = pl.position;
-    state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
-    state.window = 'L10';
     state.railModal = false;
+    state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
     updateHash();
     render();
     window.scrollTo(0, 0);
@@ -353,9 +386,9 @@
     state.loading = true;
     render();
     try {
-      const res = await fetch('nba_data.json?v=' + Date.now());
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const d = await res.json();
+      const r = await fetch('./nba_data.json?t=' + Math.floor(Date.now() / 60000));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
       state.data = d;
       state.fieldIdx = {};
       (d.log_fields || []).forEach((k, i) => { state.fieldIdx[k] = i; });
@@ -369,7 +402,7 @@
         state._pendingHash = null;
       }
     } catch (e) {
-      state.err = e.message || 'Failed to load NBA data';
+      state.err = e.message || String(e);
     } finally {
       state.loading = false;
       render();
@@ -379,165 +412,220 @@
   /* ===================== PROPS GRID ===================== */
   function buildGridRows() {
     const d = state.data;
+    const key = state.side + '|' + state.dvpWindow;
+    if (gridCache && gridCache.key === key) return gridCache.rows;
+
     const rows = [];
-    const side = state.side;
-    const dvpWin = state.dvpWindow;
-
-    for (const slug in d.players) {
-      const pl = d.players[slug];
-      if (state.logsOnly && !pl.has_log) continue;
-      if (state.gameId !== 'all' && pl.game_id !== state.gameId) continue;
-      if (state.q) {
-        const q = state.q.toLowerCase();
-        if (!pl.name.toLowerCase().includes(q) && !pl.team.toLowerCase().includes(q) && !pl.opponent.toLowerCase().includes(q)) continue;
-      }
-      const log = pl.has_log ? getLog(slug) : [];
-      const slices = pl.has_log ? sliceGames(log, pl.opponent) : null;
-
-      for (const mKey in pl.markets) {
-        if (state.category === 'core') {
-          if (!CORE_SET.has(mKey)) continue;
-        } else if (state.category !== 'all') {
-          if (mKey !== state.category) continue;
-        }
+    const players = Object.values(d.players || {});
+    for (let i = 0; i < players.length; i++) {
+      const pl = players[i];
+      const log = getLog(pl.slug);
+      const sl = log.length ? sliceGames(log, pl.opponent) : null;
+      const mKeys = Object.keys(pl.markets || {});
+      for (let j = 0; j < mKeys.length; j++) {
+        const mKey = mKeys[j];
+        if (!CORE_SET.has(mKey)) continue;
         const mk = pl.markets[mKey];
-        const line = mk.line;
-        const dvpKey = propDvpKey(mKey);
-        const dvp = getDvpEntry(dvpKey, pl.position, pl.opponent, dvpWin);
+        if (!mk || mk.line == null) continue;
+        const line = Number(mk.line);
+        const price = state.side === 'o' ? mk.over_price : mk.under_price;
+        const book = state.side === 'o' ? mk.over_book : mk.under_book;
+        const hasStat = state.fieldIdx[mKey] != null && sl != null;
 
-        const s25 = slices ? calcStats(slices.s25, mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const s26 = slices ? calcStats(slices.s26, mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const h2h = slices ? calcStats(slices.h2h, mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const l5  = slices ? calcStats(slices.l5,  mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const l10 = slices ? calcStats(slices.l10, mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const l20 = slices ? calcStats(slices.l20, mKey, line, side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
-        const full = slices ? calcStats(slices.all, mKey, line, side) : { streak: 0 };
+        const l5 = hasStat ? calcStats(sl.l5, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const l10 = hasStat ? calcStats(sl.l10, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const l20 = hasStat ? calcStats(sl.l20, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const s26 = hasStat ? calcStats(sl.s26, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const s25 = hasStat ? calcStats(sl.s25, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const h2h = hasStat ? calcStats(sl.h2h, mKey, line, state.side) : { hits: 0, total: 0, pct: null, avg: null, streak: 0 };
+        const fullStreak = hasStat ? calcStats(log, mKey, line, state.side).streak : 0;
 
-        const price = side === 'o' ? mk.over_price : mk.under_price;
-        const book = side === 'o' ? mk.over_book : mk.under_book;
-        // Signed edge for the active side: if StatRankings edge favors active side, positive; else negative
-        let sideEdge = null;
-        if (mk.edge != null) {
-          sideEdge = mk.edge_side === side ? mk.edge : -mk.edge;
-        }
+        const dvp = getDvpEntry(propDvpKey(mKey), pl.position, pl.opponent, state.dvpWindow);
+        const alignedEdge = (mk.edge != null && mk.edge_side === state.side) ? Number(mk.edge) : null;
+        const score = alignedEdge != null ? Math.min(99, Math.round(50 + alignedEdge * 2.2)) : (l10.pct != null ? l10.pct : 0);
+        const avgDelta = l10.avg != null ? (l10.avg - line) : null;
 
         rows.push({
-          slug, pl, mKey, mk, line, side, price, book, dvp, dvpKey,
-          sideEdge,
-          absEdge: mk.edge,
-          s25, s26, h2h, l5, l10, l20,
-          streak: full.streak,
+          slug: pl.slug,
+          name: pl.name,
+          team: pl.team,
+          pos: pl.position,
+          opp: pl.opponent,
+          home: pl.home,
+          gameId: pl.game_id,
+          headshot: pl.headshot,
+          hasLog: pl.has_log,
+          mKey,
+          mLabel: propLabel(mKey, mk.label),
+          line,
+          price: price != null ? Number(price) : null,
+          book,
+          proj: mk.proj != null ? Number(mk.proj) : null,
+          edge: alignedEdge,
+          score,
+          l5, l10, l20, s26, s25, h2h,
+          avgDelta,
+          streak: fullStreak,
+          dvp,
+          dvpRank: dvp ? dvp.rank : 99,
         });
       }
     }
-
-    const dir = state.sortDir;
-    const sk = state.sortKey;
-    rows.sort((a, b) => {
-      const cmpVal = (va, vb) => {
-        if (va == null && vb == null) return 0;
-        if (va == null) return 1;
-        if (vb == null) return -1;
-        if (typeof va === 'string') return va.localeCompare(vb) * dir;
-        return (va - vb) * dir;
-      };
-      let c = 0;
-      if (sk === 'l10_pct') {
-        c = cmpVal(a.l10.pct, b.l10.pct);
-        if (!c) c = cmpVal(a.absEdge, b.absEdge);
-        if (!c) c = cmpVal(a.l5.pct, b.l5.pct);
-      } else if (sk === 'edge') {
-        c = cmpVal(a.sideEdge, b.sideEdge);
-        if (!c) c = cmpVal(a.l10.pct, b.l10.pct);
-      } else if (sk === 'player') c = cmpVal(a.pl.name, b.pl.name);
-      else if (sk === 'team') c = cmpVal(a.pl.team, b.pl.team);
-      else if (sk === 'pos') c = cmpVal(a.pl.position, b.pl.position);
-      else if (sk === 'prop') c = cmpVal(a.line, b.line);
-      else if (sk === 'proj') c = cmpVal(a.mk.proj, b.mk.proj);
-      else if (sk === 'l5_avg') c = cmpVal(a.l5.avg, b.l5.avg);
-      else if (sk === 'l10_avg') c = cmpVal(a.l10.avg, b.l10.avg);
-      else if (sk === 'odds') c = cmpVal(a.price, b.price);
-      else if (sk === 'streak') c = cmpVal(a.streak, b.streak);
-      else if (sk === 'dvp') c = cmpVal(a.dvp ? a.dvp.rank : null, b.dvp ? b.dvp.rank : null);
-      else if (sk === 's25_pct') c = cmpVal(a.s25.pct, b.s25.pct);
-      else if (sk === 's26_pct') c = cmpVal(a.s26.pct, b.s26.pct);
-      else if (sk === 'h2h_pct') c = cmpVal(a.h2h.pct, b.h2h.pct);
-      else if (sk === 'l5_pct') c = cmpVal(a.l5.pct, b.l5.pct);
-      else if (sk === 'l20_pct') c = cmpVal(a.l20.pct, b.l20.pct);
-      return c;
-    });
+    gridCache = { key, rows };
     return rows;
   }
 
   function gaugeSVG(val, max, color, label, sub) {
-    const r = 17, circ = 2 * Math.PI * r;
-    const frac = Math.max(0, Math.min(1, val / max));
-    const dash = (frac * circ).toFixed(1);
-    return '<div class="nba-ring">' +
-      '<svg viewBox="0 0 42 42" width="42" height="42">' +
-      '<circle cx="21" cy="21" r="' + r + '" fill="none" stroke="var(--line)" stroke-width="3.2"/>' +
-      '<circle cx="21" cy="21" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="' + dash + ' ' + circ.toFixed(1) + '"/>' +
-      '</svg>' +
-      '<div><div class="nba-ring-val" style="color:' + color + '">' + label + '</div>' +
-      '<div class="nba-ring-lbl">' + sub + '</div></div></div>';
+    const pct = Math.max(0, Math.min(1, val / max));
+    const r = 14, c = 2 * Math.PI * r;
+    const dash = (pct * c).toFixed(1);
+    return '<span class="nba-gauge"><svg viewBox="0 0 36 36">' +
+      '<circle cx="18" cy="18" r="' + r + '" fill="none" stroke="rgba(46,58,82,.6)" stroke-width="2.6"/>' +
+      '<circle cx="18" cy="18" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round" ' +
+      'stroke-dasharray="' + dash + ' ' + c.toFixed(1) + '" transform="rotate(-90 18 18)"/>' +
+      '<text x="18" y="' + (sub ? '16.5' : '21') + '" text-anchor="middle" fill="' + color + '" font-size="' + (sub ? '8.5' : '10') + '" font-weight="700">' + esc(label) + '</text>' +
+      (sub ? '<text x="18" y="25" text-anchor="middle" fill="#6b7a90" font-size="6.2" font-weight="600">' + esc(sub) + '</text>' : '') +
+      '</svg></span>';
   }
 
   function renderHitCell(st) {
-    if (!st || !st.total) {
-      return '<td class="nba-hr-cell"><div class="nba-hr-inner"><span class="nba-num-dim">—</span></div></td>';
+    if (!st || !st.total || st.pct == null) {
+      return '<td class="nba-hr-cell"><span class="nba-hr-na">—</span></td>';
     }
     const c = hrStyle(st.pct);
     return '<td class="nba-hr-cell" style="background:' + c.bg + '">' +
-      '<div class="nba-hr-inner">' +
-      '<span class="nba-hr-frac">' + st.hits + '/' + st.total + '</span>' +
-      '<span class="nba-hr-pct" style="background:' + c.chipBg + ';color:' + c.fg + '">' + st.pct + '%</span>' +
-      '</div></td>';
+      '<span class="nba-hr-inner"><span class="nba-hr-frac">' + st.hits + '/' + st.total + '</span>' +
+      '<span class="nba-hr-chip" style="background:' + c.chipBg + ';color:' + c.fg + '">' + st.pct + '%</span></span></td>';
   }
 
   function renderPropsGrid() {
     const d = state.data;
-    const rows = buildGridRows();
-    const arrow = k => state.sortKey === k ? (state.sortDir === -1 ? ' ↓' : ' ↑') : '';
-    const thCls = (k, extra) => (state.sortKey === k ? 'sorted ' : '') + (extra || '');
+    const allRows = buildGridRows();
+    const q = state.q.trim().toLowerCase();
+    const minOddsNum = state.minOdds === 'any' ? null : Number(state.minOdds);
 
-    let gameOpts = '<option value="all">All ' + d.games.length + ' Games</option>';
-    d.games.forEach(g => {
-      const tip = g.tip_et.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
-      const sel = state.gameId === g.id ? ' selected' : '';
-      gameOpts += '<option value="' + esc(g.id) + '"' + sel + '>' + esc(g.away + ' @ ' + g.home + ' · ' + tip) + '</option>';
+    const rows = allRows.filter(r => {
+      if (state.category !== 'core' && r.mKey !== state.category) return false;
+      if (state.gameId !== 'all' && r.gameId !== state.gameId) return false;
+      if (state.minHit > 0 && (r.l10.pct == null || r.l10.pct < state.minHit)) return false;
+      if (minOddsNum != null && (r.price == null || r.price < minOddsNum)) return false;
+      if (state.book !== 'all' && r.book !== state.book) return false;
+      if (q && !(r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q) || r.opp.toLowerCase().includes(q) || r.mLabel.toLowerCase().includes(q))) return false;
+      return true;
     });
 
-    const catOpts = [
-      { v: 'core', l: 'All Core Markets' },
-      ...CORE_MARKETS.map(m => ({ v: m.key, l: m.label })),
-      { v: 'all', l: 'All Posted (incl. DD/Milestones)' },
-    ].map(o => '<option value="' + o.v + '"' + (state.category === o.v ? ' selected' : '') + '>' + o.l + '</option>').join('');
+    const getVal = r => {
+      switch (state.sortKey) {
+        case 'edge': return r.edge != null ? r.edge : -999;
+        case 'player': return r.name;
+        case 'prop': return r.line;
+        case 'l10_avg': return r.l10.avg != null ? r.l10.avg : -999;
+        case 'odds': return r.price != null ? r.price : -9999;
+        case 'streak': return r.streak;
+        case 'dvp': return r.dvpRank;
+        case 'l5_pct': return r.l5.pct != null ? r.l5.pct : -1;
+        case 'l10_pct': return r.l10.pct != null ? r.l10.pct : -1;
+        case 'l20_pct': return r.l20.pct != null ? r.l20.pct : -1;
+        case 'h2h_pct': return r.h2h.pct != null ? r.h2h.pct : -1;
+        case 's26_pct': return r.s26.pct != null ? r.s26.pct : -1;
+        case 's25_pct': return r.s25.pct != null ? r.s25.pct : -1;
+        default: return r.l10.pct != null ? r.l10.pct : -1;
+      }
+    };
 
-    let html = '<div class="nba-controls">' +
-      '<div class="nba-seg" role="group" aria-label="Over or Under">' +
-      '<button data-action="side" data-val="o" class="' + (state.side === 'o' ? 'on-over' : '') + '">Over</button>' +
-      '<button data-action="side" data-val="u" class="' + (state.side === 'u' ? 'on-under' : '') + '">Under</button>' +
+    rows.sort((a, b) => {
+      const av = getVal(a), bv = getVal(b);
+      if (typeof av === 'string') return av.localeCompare(bv) * state.sortDir;
+      if (av !== bv) return (av - bv) * state.sortDir;
+      const al = a.l20.pct != null ? a.l20.pct : -1;
+      const bl = b.l20.pct != null ? b.l20.pct : -1;
+      if (al !== bl) return bl - al;
+      return (b.edge || -99) - (a.edge || -99);
+    });
+
+    const arrow = k => state.sortKey === k ? '<span class="nba-sort-arrow">' + (state.sortDir === -1 ? '↓' : '↑') + '</span>' : '';
+    const thCls = (k, extra) => (state.sortKey === k ? 'sorted ' : '') + (extra || '');
+
+    // 1. Compact Game Selector Strip
+    let gamesHtml = '<div class="nba-games-strip">' +
+      '<button class="nba-game-chip nba-game-chip-all' + (state.gameId === 'all' ? ' on' : '') + '" data-game-pill="all">' +
+      '<div class="nba-gc-top">All Games</div>' +
+      '<div class="nba-gc-sub"><b>' + (d.games || []).length + '</b> Slate</div>' +
+      '</button>';
+    (d.games || []).forEach(g => {
+      const awayTm = d.teams[g.away] || {};
+      const homeTm = d.teams[g.home] || {};
+      const ou = g.odds && g.odds.total != null ? 'O/U ' + g.odds.total : '';
+      const sp = g.odds && g.odds.spread_home != null ? (g.odds.spread_home > 0 ? g.home + ' +' + g.odds.spread_home : g.home + ' ' + g.odds.spread_home) : '';
+      gamesHtml += '<button class="nba-game-chip' + (state.gameId === g.id ? ' on' : '') + '" data-game-pill="' + esc(g.id) + '">' +
+        '<div class="nba-gc-top">' +
+        (awayTm.logo ? '<img src="' + esc(awayTm.logo) + '" alt="' + esc(g.away) + '">' : '') +
+        '<span>' + esc(g.away) + '</span>' +
+        '<span class="nba-gc-at">@</span>' +
+        (homeTm.logo ? '<img src="' + esc(homeTm.logo) + '" alt="' + esc(g.home) + '">' : '') +
+        '<span>' + esc(g.home) + '</span>' +
+        '</div>' +
+        '<div class="nba-gc-sub"><span>' + esc(fmtTipShort(g.tip_et)) + '</span>' +
+        (ou ? '<b>' + esc(ou) + '</b>' : '') +
+        (sp ? '<span>' + esc(sp) + '</span>' : '') +
+        '</div></button>';
+    });
+    gamesHtml += '</div>';
+
+    // 2. Stat Category Pill Bar
+    let catHtml = '<div class="nba-cat-bar">' +
+      '<button class="nba-cat-pill' + (state.category === 'core' ? ' on' : '') + '" data-cat-pill="core">All Stats</button>';
+    CORE_MARKETS.forEach(m => {
+      catHtml += '<button class="nba-cat-pill' + (state.category === m.key ? ' on' : '') + '" data-cat-pill="' + esc(m.key) + '">' + esc(m.short) + '</button>';
+    });
+    catHtml += '</div>';
+
+    // 3. High-Density Filter Toolbar
+    const booksInRows = new Set();
+    allRows.forEach(r => { if (r.book) booksInRows.add(r.book); });
+    const bookList = Array.from(booksInRows).sort((a, b) => bookFull(a).localeCompare(bookFull(b)));
+    const anyActive = state.q || state.category !== 'core' || state.gameId !== 'all' || state.minHit > 0 || state.minOdds !== 'any' || state.book !== 'all';
+
+    let html = gamesHtml + catHtml + '<div class="nba-controls">' +
+      '<div class="nba-seg">' +
+      '<button data-grid-side="o" class="' + (state.side === 'o' ? 'on-over' : '') + '">Over</button>' +
+      '<button data-grid-side="u" class="' + (state.side === 'u' ? 'on-under' : '') + '">Under</button>' +
       '</div>' +
       '<div class="nba-search">' +
       '<svg viewBox="0 0 24 24" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
-      '<input type="search" id="nba-grid-q" placeholder="Search player or team…" value="' + esc(state.q) + '" autocomplete="off">' +
+      '<input id="nba-grid-q" type="text" value="' + esc(state.q) + '" placeholder="Search player, team, prop...">' +
       '</div>' +
-      '<select class="nba-sel" id="nba-grid-cat" aria-label="Stat category">' + catOpts + '</select>' +
-      '<select class="nba-sel" id="nba-grid-game" aria-label="Game filter">' + gameOpts + '</select>' +
-      (() => { const lc = Object.values(d.players).filter(p => p.has_log).length, tc = Object.keys(d.players).length; return lc === tc ? '<span class="nba-toggle on" title="All players on today\'s slate have full multi-season game logs">All ' + lc + ' Players Logged</span>' : '<label class="nba-toggle ' + (state.logsOnly ? 'on' : '') + '"><input type="checkbox" id="nba-grid-logs"' + (state.logsOnly ? ' checked' : '') + '> Logs Only (' + lc + '/' + tc + ')</label>'; })() +
-      '<span class="nba-count">' + rows.length + ' props</span>' +
+      '<select id="nba-grid-minhit" class="nba-sel" aria-label="Minimum L10 Hit Rate">' +
+      '<option value="0"' + (state.minHit === 0 ? ' selected' : '') + '>Hit Rate: Any</option>' +
+      '<option value="50"' + (state.minHit === 50 ? ' selected' : '') + '>L10 ≥ 50%</option>' +
+      '<option value="60"' + (state.minHit === 60 ? ' selected' : '') + '>L10 ≥ 60%</option>' +
+      '<option value="70"' + (state.minHit === 70 ? ' selected' : '') + '>L10 ≥ 70%</option>' +
+      '<option value="80"' + (state.minHit === 80 ? ' selected' : '') + '>L10 ≥ 80%</option>' +
+      '<option value="90"' + (state.minHit === 90 ? ' selected' : '') + '>L10 ≥ 90%</option>' +
+      '</select>' +
+      '<select id="nba-grid-minodds" class="nba-sel" aria-label="Minimum Odds">' +
+      '<option value="any"' + (state.minOdds === 'any' ? ' selected' : '') + '>Odds: Any</option>' +
+      '<option value="-250"' + (state.minOdds === '-250' ? ' selected' : '') + '>-250 or better</option>' +
+      '<option value="-200"' + (state.minOdds === '-200' ? ' selected' : '') + '>-200 or better</option>' +
+      '<option value="-150"' + (state.minOdds === '-150' ? ' selected' : '') + '>-150 or better</option>' +
+      '<option value="-125"' + (state.minOdds === '-125' ? ' selected' : '') + '>-125 or better</option>' +
+      '<option value="100"' + (state.minOdds === '100' ? ' selected' : '') + '>+100 (Plus Money)</option>' +
+      '</select>' +
+      '<select id="nba-grid-book" class="nba-sel" aria-label="Sportsbook">' +
+      '<option value="all"' + (state.book === 'all' ? ' selected' : '') + '>All Books</option>' +
+      bookList.map(bk => '<option value="' + esc(bk) + '"' + (state.book === bk ? ' selected' : '') + '>' + esc(bookFull(bk)) + '</option>').join('') +
+      '</select>' +
+      (anyActive ? '<button class="nba-reset-btn" id="nba-grid-reset">Reset</button>' : '') +
+      '<span class="nba-count">' + rows.length.toLocaleString() + ' props</span>' +
       '</div>';
 
+    // 4. High-Density Dense Sortable Table
     html += '<div class="nba-table-wrap"><table class="nba-tbl"><thead><tr>' +
-      '<th class="' + thCls('edge') + '" data-sort="edge">Shark Edge' + arrow('edge') + '</th>' +
-      '<th class="' + thCls('team') + '" data-sort="team">Team' + arrow('team') + '</th>' +
-      '<th class="' + thCls('pos') + '" data-sort="pos">Pos' + arrow('pos') + '</th>' +
+      '<th class="' + thCls('edge') + '" data-sort="edge">Edge' + arrow('edge') + '</th>' +
       '<th class="' + thCls('player', 'l') + '" data-sort="player">Player' + arrow('player') + '</th>' +
       '<th class="' + thCls('prop', 'l') + '" data-sort="prop">Prop' + arrow('prop') + '</th>' +
-      '<th class="' + thCls('proj') + '" data-sort="proj">Proj' + arrow('proj') + '</th>' +
-      '<th class="' + thCls('l5_avg') + '" data-sort="l5_avg">L5 Avg' + arrow('l5_avg') + '</th>' +
-      '<th class="' + thCls('l10_avg') + '" data-sort="l10_avg">L10 Avg' + arrow('l10_avg') + '</th>' +
       '<th class="' + thCls('odds') + '" data-sort="odds">Odds' + arrow('odds') + '</th>' +
+      '<th class="' + thCls('l10_avg') + '" data-sort="l10_avg">L10 Avg' + arrow('l10_avg') + '</th>' +
       '<th class="' + thCls('streak') + '" data-sort="streak">Streak' + arrow('streak') + '</th>' +
       '<th class="' + thCls('dvp') + '" data-sort="dvp"><span class="nba-th-dvp">Matchup' + arrow('dvp') +
       ' <select id="nba-dvp-win" aria-label="Matchup window">' +
@@ -545,83 +633,75 @@
       '<option value="last_10"' + (state.dvpWindow === 'last_10' ? ' selected' : '') + '>L10</option>' +
       '<option value="last_5"' + (state.dvpWindow === 'last_5' ? ' selected' : '') + '>L5</option>' +
       '</select></span></th>' +
-      '<th class="' + thCls('s25_pct') + '" data-sort="s25_pct">\'25-\'26' + arrow('s25_pct') + '</th>' +
-      '<th class="' + thCls('s26_pct') + '" data-sort="s26_pct">\'26-\'27' + arrow('s26_pct') + '</th>' +
-      '<th class="' + thCls('h2h_pct') + '" data-sort="h2h_pct">H2H' + arrow('h2h_pct') + '</th>' +
       '<th class="' + thCls('l5_pct') + '" data-sort="l5_pct">L5' + arrow('l5_pct') + '</th>' +
       '<th class="' + thCls('l10_pct') + '" data-sort="l10_pct">L10' + arrow('l10_pct') + '</th>' +
       '<th class="' + thCls('l20_pct') + '" data-sort="l20_pct">L20' + arrow('l20_pct') + '</th>' +
+      '<th class="' + thCls('h2h_pct') + '" data-sort="h2h_pct">H2H' + arrow('h2h_pct') + '</th>' +
+      '<th class="' + thCls('s26_pct') + '" data-sort="s26_pct">Season' + arrow('s26_pct') + '</th>' +
+      '<th class="' + thCls('s25_pct') + '" data-sort="s25_pct">\'25-\'26' + arrow('s25_pct') + '</th>' +
       '</tr></thead><tbody>';
 
     if (!rows.length) {
-      html += '<tr><td colspan="17" class="nba-empty">No props match your current filters.</td></tr>';
+      html += '<tr><td colspan="13"><div class="nba-empty">No props match the current filters. Try loosening Hit Rate, Odds, or Book.</div></td></tr>';
     } else {
-      const limit = Math.min(rows.length, 300);
-      for (let i = 0; i < limit; i++) {
+      const cap = Math.min(rows.length, 300);
+      for (let i = 0; i < cap; i++) {
         const r = rows[i];
-        const tm = d.teams[r.pl.team] || {};
-        // Ring: StatRankings edge if available, else L10 hit rate
-        let ringHtml = '';
-        if (r.mk.edge != null) {
-          const isFav = r.mk.edge_side === state.side;
-          const col = isFav ? (r.mk.edge >= 10 ? '#4ade80' : '#2bc4ae') : '#f2b632';
-          const lbl = (isFav ? '+' : '') + r.mk.edge.toFixed(0) + '%';
-          ringHtml = gaugeSVG(Math.min(r.mk.edge, 20), 20, col, lbl, isFav ? 'EDGE' : r.mk.edge_side.toUpperCase() + ' EDG');
-        } else if (r.l10.pct != null) {
-          const col = r.l10.pct >= 70 ? '#4ade80' : r.l10.pct >= 50 ? '#f2b632' : '#f87171';
-          ringHtml = gaugeSVG(r.l10.pct, 100, col, r.l10.pct + '%', 'L10');
-        } else {
-          ringHtml = '<span class="nba-num-dim">—</span>';
-        }
+        const tm = d.teams[r.team] || {};
+        const ringCol = teamColor(r.team);
+        const edgeGauge = r.edge != null
+          ? gaugeSVG(Math.min(25, r.edge), 25, r.edge >= 8 ? '#4ade80' : r.edge >= 3 ? '#22d3ee' : '#fbbf24', '+' + Math.round(r.edge) + '%', 'EDGE')
+          : gaugeSVG(r.l10.pct || 0, 100, (r.l10.pct || 0) >= 70 ? '#4ade80' : (r.l10.pct || 0) >= 50 ? '#fbbf24' : '#64748b', r.l10.pct != null ? r.l10.pct + '%' : '—', 'L10');
 
-        const projGood = r.mk.proj != null && ((state.side === 'o' && r.mk.proj > r.line) || (state.side === 'u' && r.mk.proj < r.line));
-        const projCls = r.mk.proj == null ? 'nba-num-dim' : (projGood ? 'nba-num-good' : 'nba-num-bad');
-
-        const l5Good = r.l5.avg != null && ((state.side === 'o' && r.l5.avg > r.line) || (state.side === 'u' && r.l5.avg < r.line));
-        const l5Cls = r.l5.avg == null ? 'nba-num-dim' : (l5Good ? 'nba-num-good' : 'nba-num-bad');
-
-        const l10Good = r.l10.avg != null && ((state.side === 'o' && r.l10.avg > r.line) || (state.side === 'u' && r.l10.avg < r.line));
-        const l10Cls = r.l10.avg == null ? 'nba-num-dim' : (l10Good ? 'nba-num-good' : 'nba-num-bad');
-
-        const oddsHtml = r.price != null
-          ? '<span class="nba-odds-pill">' + fmtOdds(r.price) + (r.book ? '<span class="nba-book-tag">' + esc(bookShort(r.book)) + '</span>' : '') + '</span>'
-          : '<span class="nba-num-dim">—</span>';
+        const streakHtml = r.streak >= 3
+          ? '<span class="nba-streak hot">🔥' + r.streak + '</span>'
+          : (r.streak === 2 ? '<span class="nba-streak warm">' + r.streak + '</span>' : '<span class="nba-streak">' + r.streak + '</span>');
 
         const dvpHtml = r.dvp
-          ? '<div class="nba-mcell"><span class="nba-mcell-lbl">' + esc(r.pl.opponent) + ' vs ' + esc(r.pl.position) + '</span>' +
-            '<span class="nba-rk ' + r.dvp.cls + '">#' + r.dvp.rank + '</span></div>'
-          : '<span class="nba-num-dim">—</span>';
+          ? '<span class="nba-match-cell"><span class="nba-match-opp">' + esc(r.opp) + ' vs ' + esc(r.pos) + '</span><span class="nba-rk ' + r.dvp.cls + '">#' + r.dvp.rank + '</span></span>'
+          : '<span class="nba-rk n">—</span>';
 
-        html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.mKey) + '">' +
-          '<td>' + ringHtml + '</td>' +
-          '<td><span class="nba-team-cell">' + (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(r.pl.team) + '" loading="lazy">' : '') + esc(r.pl.team) + '</span></td>' +
-          '<td><span class="nba-pos-badge">' + esc(r.pl.position) + '</span></td>' +
-          '<td class="l"><div class="nba-player-cell"><div class="nba-av"><img src="' + esc(r.pl.headshot) + '" alt="' + esc(r.pl.name) + '" loading="lazy"></div>' +
-          '<div><div class="nba-pname">' + esc(r.pl.name) + '</div><div class="nba-psub">' + esc(r.pl.home ? 'vs ' : '@ ') + esc(r.pl.opponent) + (r.pl.has_log ? '' : ' · no log') + '</div></div></div></td>' +
-          '<td class="l nba-prop-cell"><span class="nba-prop-side ' + state.side + '">' + state.side + '</span>' + esc(r.line) + ' ' + esc(propLabel(r.mKey, r.mk.label)) + '</td>' +
-          '<td class="' + projCls + '">' + fmtNum(r.mk.proj) + '</td>' +
-          '<td class="' + l5Cls + '">' + fmtNum(r.l5.avg) + '</td>' +
-          '<td class="' + l10Cls + '">' + fmtNum(r.l10.avg) + '</td>' +
-          '<td>' + oddsHtml + '</td>' +
-          '<td><span class="nba-streak ' + (r.streak >= 3 ? 'hot' : 'cold') + '">' + (r.pl.has_log ? r.streak : '—') + '</span></td>' +
+        const deltaGood = r.avgDelta != null && ((state.side === 'o' && r.avgDelta > 0) || (state.side === 'u' && r.avgDelta < 0));
+        const deltaCls = r.avgDelta == null ? 'neu' : (Math.abs(r.avgDelta) < 0.05 ? 'neu' : (deltaGood ? 'pos' : 'neg'));
+        const deltaStr = r.avgDelta != null ? ((r.avgDelta >= 0 ? '+' : '') + r.avgDelta.toFixed(1)) : '—';
+
+        html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.mKey) + '" data-open-line="' + r.line + '">' +
+          '<td>' + edgeGauge + '</td>' +
+          '<td class="l"><div class="nba-pl-cell">' +
+          '<span class="nba-av" style="--ring-col:' + ringCol + '"><img src="' + esc(r.headshot) + '" alt="' + esc(r.name) + '" loading="lazy"></span>' +
+          '<div><div class="nba-pl-name">' + esc(r.name) + '</div>' +
+          '<div class="nba-pl-sub">' +
+          (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(r.team) + '" loading="lazy">' : '') +
+          '<b>' + esc(r.team) + '</b> <span class="nba-pos-tag">' + esc(r.pos) + '</span> ' +
+          '<span>' + (r.home ? 'vs ' : '@ ') + esc(r.opp) + '</span>' +
+          '</div></div></div></td>' +
+          '<td class="l"><span class="nba-prop-txt">' +
+          '<span class="nba-prop-side ' + state.side + '">' + state.side + '</span>' +
+          '<span class="nba-prop-line">' + r.line + '</span>' +
+          '<span class="nba-prop-lbl">' + esc(r.mLabel) + '</span></span></td>' +
+          '<td><span class="nba-odds-pill' + (r.price != null && r.price > 0 ? ' plus' : '') + '">' + fmtOdds(r.price) +
+          (r.book ? '<span class="nba-book-tag">' + esc(bookShort(r.book)) + '</span>' : '') + '</span></td>' +
+          '<td><span class="nba-avg-cell"><span class="nba-avg-val">' + fmtNum(r.l10.avg) + '</span>' +
+          '<span class="nba-avg-delta ' + deltaCls + '">' + deltaStr + '</span></span></td>' +
+          '<td>' + streakHtml + '</td>' +
           '<td>' + dvpHtml + '</td>' +
-          renderHitCell(r.s25) +
-          renderHitCell(r.s26) +
-          renderHitCell(r.h2h) +
           renderHitCell(r.l5) +
           renderHitCell(r.l10) +
           renderHitCell(r.l20) +
+          renderHitCell(r.h2h) +
+          renderHitCell(r.s26) +
+          renderHitCell(r.s25) +
           '</tr>';
-      }
-      if (rows.length > limit) {
-        html += '<tr><td colspan="17" class="nba-empty">Showing top ' + limit + ' of ' + rows.length + ' props — narrow by search, game, or category to see more.</td></tr>';
       }
     }
     html += '</tbody></table></div>';
+    if (rows.length > 300) {
+      html += '<div style="text-align:center;font-size:11px;color:var(--zs-nba-dim);margin-top:8px;">Showing top 300 of ' + rows.length.toLocaleString() + ' props — use filters above to narrow.</div>';
+    }
     return html;
   }
 
-  /* ===================== PLAYER RESEARCH VIEW ===================== */
+  /* ===================== PLAYER RESEARCH PAGE ===================== */
   function getWindowGames(filteredLog, opp, win) {
     const sl = sliceGames(filteredLog, opp);
     if (win === 'L5') return sl.l5;
@@ -639,19 +719,25 @@
     }
     const f = state.fieldIdx;
     const dvpKey = propDvpKey(propType);
-    const vals = games.map(g => statVal(g, propType) ?? 0);
+    const vals = games.map(g => {
+      const v = statVal(g, propType);
+      return v == null || isNaN(Number(v)) ? 0 : Number(v);
+    });
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-    const maxVal = Math.max(line * 1.25, ...vals, 4);
+    const rawMax = Math.max(line * 1.25, ...vals, 4);
+    const maxVal = rawMax * 1.12; // extra breathing room at top so value + DvP labels never clip
 
     const n = games.length;
-    const minBarSlot = n > 24 ? 30 : n > 14 ? 38 : 56;
-    const padL = 36, padR = 46, padT = state.showDvp ? 36 : 22, padB = 42;
+    const minBarSlot = n > 24 ? 32 : n > 14 ? 42 : 58;
+    const padL = 34, padR = 48, padT = state.showDvp ? 38 : 24, padB = 54;
     const plotW = Math.max(580, n * minBarSlot);
     const W = padL + plotW + padR;
-    const H = 268;
+    const H = 292;
     const plotH = H - padT - padB;
 
     const yOf = v => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
+    const ly = yOf(line);
+    const ay = yOf(avg);
 
     let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
 
@@ -660,76 +746,126 @@
     for (let i = 0; i <= ticks; i++) {
       const tv = (maxVal / ticks) * i;
       const y = yOf(tv);
-      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="rgba(42,66,88,.45)" stroke-width="1"/>';
-      svg += '<text x="' + (padL - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#6d8497" font-size="10">' + Math.round(tv) + '</text>';
+      svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="rgba(46,58,82,.42)" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#64748b" font-size="10">' + Math.round(tv) + '</text>';
+    }
+
+    // Average line drawn behind bars
+    if (state.showAvg) {
+      svg += '<line x1="' + padL + '" y1="' + ay.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ay.toFixed(1) + '" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="4 4" stroke-opacity="0.8"/>';
     }
 
     // Bars
     const slot = plotW / n;
-    const barW = Math.max(10, Math.min(34, slot * 0.62));
+    const barW = Math.max(12, Math.min(36, slot * 0.60));
+    const baseY = padT + plotH;
+
     for (let i = 0; i < n; i++) {
       const g = games[i];
       const v = vals[i];
       const cx = padL + slot * i + slot / 2;
       const x = cx - barW / 2;
       const y = yOf(v);
-      const bh = Math.max(3, padT + plotH - y);
+      const bh = Math.max(3, baseY - y);
       const isPush = v === line;
       const hit = !isPush && ((side === 'o' && v > line) || (side === 'u' && v < line));
-      const fill = isPush ? '#f2b632' : (hit ? '#34d399' : '#e05a5a');
+      const fill = isPush ? '#f59e0b' : (hit ? '#22c55e' : '#ef4444');
 
-      const opp = g[f.opp];
+      const opp = g[f.opp] || '';
+      const mins = g[f.minutes] != null ? Math.round(Number(g[f.minutes])) + 'm' : '—';
       const dvp = state.showDvp ? getDvpEntry(dvpKey, pos, opp, 'season') : null;
-      const dvpCol = dvp ? (dvp.cls === 'g' ? '#4ade80' : dvp.cls === 'a' ? '#f2b632' : '#f87171') : '#6d8497';
+      const dvpCol = dvp ? (dvp.cls === 'g' ? '#4ade80' : dvp.cls === 'a' ? '#fbbf24' : '#f87171') : '#64748b';
+
+      // Rounded top corners only via path
+      const rad = Math.min(4, barW / 2, bh);
+      const dPath = 'M ' + x.toFixed(1) + ' ' + baseY.toFixed(1) +
+        ' L ' + x.toFixed(1) + ' ' + (y + rad).toFixed(1) +
+        ' Q ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + rad).toFixed(1) + ' ' + y.toFixed(1) +
+        ' L ' + (x + barW - rad).toFixed(1) + ' ' + y.toFixed(1) +
+        ' Q ' + (x + barW).toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + barW).toFixed(1) + ' ' + (y + rad).toFixed(1) +
+        ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
 
       svg += '<g class="nba-bar-g" data-gidx="' + i + '">';
-      svg += '<rect class="nba-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="4" fill="' + fill + '" fill-opacity="0.88"/>';
-      // Value label
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#e9f0f5" font-size="11" font-weight="600">' + v + '</text>';
-      // DvP Rank badge above bar
+      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '" fill-opacity="0.9"/>';
+
+      // Bold Value label cleanly above bar (avoid colliding with target line)
+      let valY = y - 6;
+      if (Math.abs(valY - ly) < 9) valY = ly - 8;
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">' + v + '</text>';
+
+      // Optional DvP Rank cleanly above value label
       if (state.showDvp && dvp) {
-        const ry = Math.max(13, y - 19);
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" fill="' + dvpCol + '" font-size="9.5" font-weight="600">#' + dvp.rank + '</text>';
+        const ry = Math.max(12, valY - 13);
+        svg += '<text x="' + cx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" fill="' + dvpCol + '" font-size="9" font-weight="700">#' + dvp.rank + '</text>';
       }
-      // Opponent + Date
-      if (true) {
-        const prefix = g[f.home] ? 'vs ' : '@ ';
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 22) + '" text-anchor="middle" fill="#9fb4c4" font-size="9.5" font-weight="600">' + (n <= 15 ? prefix : '') + esc(opp) + '</text>';
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#5d7385" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
-      }
+
+      // Opponent + Date + Minutes below bar
+      const prefix = g[f.home] ? 'vs ' : '@ ';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">' + (n <= 16 ? prefix : '') + esc(opp) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
       svg += '</g>';
     }
 
-    // Average line (toggleable)
-    if (state.showAvg) {
-      const ay = yOf(avg);
-      svg += '<line x1="' + padL + '" y1="' + ay.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ay.toFixed(1) + '" stroke="#2bc4ae" stroke-width="1.6" stroke-dasharray="4 4"/>';
-      svg += '<rect x="' + (W - padR + 3) + '" y="' + (ay - 9).toFixed(1) + '" width="40" height="18" rx="4" fill="#10272a" stroke="#2bc4ae" stroke-width="1"/>';
-      svg += '<text x="' + (W - padR + 23) + '" y="' + (ay + 3.5).toFixed(1) + '" text-anchor="middle" fill="#2bc4ae" font-size="9.5" font-weight="600">' + avg.toFixed(1) + '</text>';
-    }
+    // Active Prop Target Line (drawn over bars for crispness)
+    svg += '<line x1="' + padL + '" y1="' + ly.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ly.toFixed(1) + '" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 3"/>';
 
-    // Active Prop Line
-    const ly = yOf(line);
-    svg += '<line x1="' + padL + '" y1="' + ly.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ly.toFixed(1) + '" stroke="#f2b632" stroke-width="2" stroke-dasharray="6 3"/>';
-    svg += '<rect x="' + (W - padR + 3) + '" y="' + (ly - 9).toFixed(1) + '" width="40" height="18" rx="4" fill="#f2b632"/>';
-    svg += '<text x="' + (W - padR + 23) + '" y="' + (ly + 3.5).toFixed(1) + '" text-anchor="middle" fill="#070d14" font-size="10" font-weight="700">' + line + '</text>';
+    // Right-side Avg & Line badges (collision-avoided)
+    if (state.showAvg) {
+      let badgeAy = ay;
+      if (Math.abs(badgeAy - ly) < 19) badgeAy = ay < ly ? ly - 20 : ly + 20;
+      badgeAy = Math.max(12, Math.min(H - padB - 8, badgeAy));
+      svg += '<rect x="' + (W - padR + 3) + '" y="' + (badgeAy - 9).toFixed(1) + '" width="42" height="18" rx="4" fill="#0d1f26" stroke="#22d3ee" stroke-width="1"/>';
+      svg += '<text x="' + (W - padR + 24) + '" y="' + (badgeAy + 3.5).toFixed(1) + '" text-anchor="middle" fill="#22d3ee" font-size="9.5" font-weight="700">' + avg.toFixed(1) + '</text>';
+    }
+    svg += '<rect x="' + (W - padR + 3) + '" y="' + (ly - 9).toFixed(1) + '" width="42" height="18" rx="4" fill="#f59e0b"/>';
+    svg += '<text x="' + (W - padR + 24) + '" y="' + (ly + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-size="10" font-weight="700">' + line + '</text>';
 
     svg += '</svg>';
     return svg;
   }
 
-  function buildAltLadder(games, propType, activeLine, side) {
-    const lowStep = activeLine < 6 || ['player_threes', 'player_steals', 'player_blocks', 'player_turnovers'].includes(propType);
+  function buildAltLadder(games, propType, activeLine, side, mk) {
+    const lowStep = activeLine < 6 || ['player_threes', 'player_steals', 'player_blocks', 'player_turnovers', 'player_blocks_steals'].includes(propType);
     const step = lowStep ? 0.5 : 1;
-    let start = activeLine - 3 * step;
-    if (start < 0.5) start = 0.5;
-    const lines = [];
-    for (let i = 0; i < 7; i++) {
-      const lv = Math.round((start + i * step) * 10) / 10;
-      const st = calcStats(games, propType, lv, side);
-      lines.push({ line: lv, pct: st.pct, odds: impliedFairOdds(st.pct), active: Math.abs(lv - activeLine) < 0.01 });
+    const lineSet = new Set();
+
+    // Include posted alt_lines if available
+    if (mk && Array.isArray(mk.alt_lines)) {
+      mk.alt_lines.forEach(lv => {
+        if (lv != null && !isNaN(Number(lv))) lineSet.add(Math.round(Number(lv) * 10) / 10);
+      });
     }
-    return lines;
+    if (mk && mk.line != null) lineSet.add(Math.round(Number(mk.line) * 10) / 10);
+
+    // Fill surrounding ladder around activeLine up to 7 tiles
+    for (let offset = -3; offset <= 3; offset++) {
+      const lv = Math.round((activeLine + offset * step) * 10) / 10;
+      if (lv >= 0.5) lineSet.add(lv);
+    }
+
+    const sorted = Array.from(lineSet).sort((a, b) => a - b);
+    // Keep 7 centered around activeLine
+    let idx = sorted.findIndex(v => Math.abs(v - activeLine) < 0.01);
+    if (idx < 0) idx = Math.floor(sorted.length / 2);
+    let start = Math.max(0, idx - 3);
+    if (start + 7 > sorted.length) start = Math.max(0, sorted.length - 7);
+    const picked = sorted.slice(start, start + 7);
+
+    const mainLine = mk && mk.line != null ? Number(mk.line) : null;
+    const mainPrice = mk ? (side === 'o' ? mk.over_price : mk.under_price) : null;
+
+    return picked.map(lv => {
+      const st = calcStats(games, propType, lv, side);
+      const isMain = mainLine != null && Math.abs(lv - mainLine) < 0.01;
+      return {
+        line: lv,
+        pct: st.pct,
+        odds: isMain && mainPrice != null ? fmtOdds(mainPrice) : impliedFairOdds(st.pct),
+        isLive: isMain && mainPrice != null,
+        active: Math.abs(lv - activeLine) < 0.01,
+      };
+    });
   }
 
   function renderPlayerResearch() {
@@ -740,9 +876,9 @@
     const game = state.gamesById[pl.game_id];
     const tm = d.teams[pl.team] || {};
     const oppTm = d.teams[pl.opponent] || {};
-    const mk = pl.markets[state.propType] || Object.values(pl.markets)[0];
     const propType = pl.markets[state.propType] ? state.propType : Object.keys(pl.markets)[0];
-    const line = state.activeLine != null ? state.activeLine : (mk ? mk.line : 0.5);
+    const mk = pl.markets[propType];
+    const line = state.activeLine != null ? Number(state.activeLine) : (mk ? Number(mk.line) : 0.5);
     const side = state.pSide;
 
     const rawLog = getLog(pl.slug);
@@ -752,10 +888,10 @@
 
     const f = state.fieldIdx;
     const avgMin = winGames.length
-      ? winGames.reduce((s, g) => s + (g[f.minutes] || 0), 0) / winGames.length
+      ? winGames.reduce((s, g) => s + (Number(g[f.minutes]) || 0), 0) / winGames.length
       : null;
 
-    // 1. Left Slim Player Rail (60 players with logs, sorted by max PRA/PTS line)
+    // 1. Slim Left Player Rail
     const railPlayers = Object.values(d.players)
       .filter(p => p.has_log)
       .sort((a, b) => {
@@ -764,9 +900,9 @@
         return pb - pa;
       });
 
-    let railHtml = '<aside class="nba-rail" aria-label="Featured players">' +
+    let railHtml = '<aside class="nba-rail" aria-label="Quick player switch">' +
       '<button class="nba-rail-search" id="nba-rail-open" title="Quick jump to player">' +
-      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
       '</button>';
     railPlayers.forEach(rp => {
       const rtm = d.teams[rp.team] || {};
@@ -777,11 +913,10 @@
     });
     railHtml += '</aside>';
 
-    // Matchup & Odds line in header
+    // Matchup & Odds line
     let gameLine = (pl.home ? 'vs ' : '@ ') + pl.opponent;
     if (game) {
-      const tip = game.tip_et.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
-      gameLine += ' · ' + tip;
+      gameLine += ' · ' + fmtTipShort(game.tip_et) + ' ET';
       if (game.odds && game.odds.total != null) {
         const sp = pl.home ? game.odds.spread_home : game.odds.spread_away;
         const spStr = sp != null ? (sp > 0 ? '+' + sp : String(sp)) : '';
@@ -789,438 +924,410 @@
       }
     }
 
-    // Best book & price for active side
     const bestPrice = mk ? (side === 'o' ? mk.over_price : mk.under_price) : null;
     const bestBook = mk ? (side === 'o' ? mk.over_book : mk.under_book) : null;
-    const hitColor = winStats.pct == null ? 'var(--dim)' : (winStats.pct >= 60 ? '#4ade80' : winStats.pct >= 50 ? '#f2b632' : '#f87171');
-    const projDiff = (mk && mk.proj != null) ? (mk.proj - line) : null;
-    const projGood = projDiff != null && ((side === 'o' && projDiff > 0) || (side === 'u' && projDiff < 0));
-    const edgeStr = (mk && mk.edge != null)
-      ? ((mk.edge_side === side ? '+' : '') + mk.edge.toFixed(1) + '% ' + mk.edge_side.toUpperCase())
-      : '—';
+    const projDiff = (mk && mk.proj != null) ? (Number(mk.proj) - line) : null;
 
-    // Header + 4 KPI Tiles
-    const headerHtml = '<div class="nba-phead">' +
-      '<div class="nba-phead-top">' +
-      '<div class="nba-phead-left">' +
-      '<button class="nba-back-btn no-capture" id="nba-back-props">← Back to Props</button>' +
-      '<div class="nba-big-av"><img src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
-      '<div>' +
-      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span></div>' +
-      '<div class="nba-phead-meta">' +
-      (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(pl.team) + '">' : '') +
-      '<b>' + esc(pl.team) + '</b> ' + esc(gameLine) +
-      '</div></div></div>' +
-      '<div class="nba-phead-actions no-capture">' +
-      '<button class="nba-act-btn primary" id="nba-copy-img">Copy Image</button>' +
-      '<button class="nba-act-btn" id="nba-share-link">Share Link</button>' +
-      '</div></div>' +
-      '<div class="nba-kpis">' +
-      '<div class="nba-kpi"><div class="nba-kpi-lbl">Hit Rate (' + esc(state.window) + ')</div>' +
-      '<div class="nba-kpi-val" style="color:' + hitColor + '">' + (winStats.pct != null ? winStats.pct + '%' : '—') + '</div>' +
-      '<div class="nba-kpi-sub">' + (winStats.total ? winStats.hits + ' of ' + winStats.total + ' · Avg ' + fmtNum(winStats.avg) : 'No games') + '</div></div>' +
-      '<div class="nba-kpi"><div class="nba-kpi-lbl">StatRankings Proj</div>' +
-      '<div class="nba-kpi-val" style="color:' + (projDiff == null ? 'var(--dim)' : (projGood ? '#4ade80' : '#f87171')) + '">' + fmtNum(mk && mk.proj) + '</div>' +
-      '<div class="nba-kpi-sub">' + (projDiff != null ? (projDiff >= 0 ? '+' : '') + projDiff.toFixed(1) + ' vs line' : 'Projection N/A') + '</div></div>' +
-      '<div class="nba-kpi"><div class="nba-kpi-lbl">Line &amp; Best Book</div>' +
-      '<div class="nba-kpi-val">' + (side === 'o' ? 'o' : 'u') + esc(line) + ' <span style="font-size:15px;color:var(--teal)">' + fmtOdds(bestPrice) + '</span></div>' +
-      '<div class="nba-kpi-sub">' + esc(bookFull(bestBook)) + '</div></div>' +
-      '<div class="nba-kpi"><div class="nba-kpi-lbl">Edge &amp; Avg Min</div>' +
-      '<div class="nba-kpi-val" style="color:var(--teal)">' + esc(edgeStr) + '</div>' +
-      '<div class="nba-kpi-sub">Avg ' + fmtNum(avgMin) + ' MIN (' + winGames.length + 'g)</div></div>' +
-      '</div></div>';
-
-    // Quick Filter Chips with live game counts
-    const countWith = patch => applyQuickFilters(rawLog, { ...state.filters, ...patch }).length;
-    const anyFilter = !!(state.filters.venue || state.filters.rest || state.filters.result || state.filters.min25 || state.filters.s26Only);
-    const qchips = [
-      { id: 'venue:home', lbl: 'Home', on: state.filters.venue === 'home', n: countWith({ venue: 'home' }) },
-      { id: 'venue:away', lbl: 'Away', on: state.filters.venue === 'away', n: countWith({ venue: 'away' }) },
-      { id: 'rest:1plus', lbl: '1+ Days Rest', on: state.filters.rest === '1plus', n: countWith({ rest: '1plus' }) },
-      { id: 'rest:b2b', lbl: '0d Rest (B2B)', on: state.filters.rest === 'b2b', n: countWith({ rest: 'b2b' }) },
-      { id: 'result:win', lbl: 'Wins', on: state.filters.result === 'win', n: countWith({ result: 'win' }) },
-      { id: 'result:loss', lbl: 'Losses', on: state.filters.result === 'loss', n: countWith({ result: 'loss' }) },
-      { id: 'min25', lbl: '25+ Min', on: state.filters.min25, n: countWith({ min25: true }) },
-      { id: 's26Only', lbl: '2026-27 Only', on: state.filters.s26Only, n: countWith({ s26Only: true }) },
-    ];
-    let qfHtml = '<div class="nba-qfilters no-capture">';
-    qchips.forEach(c => {
-      qfHtml += '<button class="nba-qchip' + (c.on ? ' on' : '') + '" data-qchip="' + c.id + '">' + esc(c.lbl) + ' <span>' + c.n + '</span></button>';
-    });
-    if (anyFilter) qfHtml += '<button class="nba-qchip reset" data-qchip="reset">Reset</button>';
-    qfHtml += '</div>';
-
-    // Stat Pills with live Hit-Rate % badges
+    // Market switcher pills across all available core markets
     let pillsHtml = '<div class="nba-stat-pills">';
     CORE_MARKETS.forEach(cm => {
       const pm = pl.markets[cm.key];
-      if (!pm) return;
-      const pLine = cm.key === propType ? line : pm.line;
+      if (!pm || pm.line == null) return;
+      const pLine = cm.key === propType ? line : Number(pm.line);
       const st = calcStats(winGames, cm.key, pLine, side);
       const col = hrStyle(st.pct);
-      pillsHtml += '<button class="nba-spill' + (cm.key === propType ? ' on' : '') + '" data-stat-pill="' + cm.key + '">' +
+      pillsHtml += '<button class="nba-spill' + (cm.key === propType ? ' on' : '') + '" data-stat-pill="' + esc(cm.key) + '">' +
         '<span>' + esc(cm.label) + '</span>' +
         '<span class="nba-spill-pct" style="background:' + col.chipBg + ';color:' + col.fg + '">' + (st.pct != null ? st.pct + '%' : '—') + '</span>' +
         '</button>';
     });
     pillsHtml += '</div>';
 
-    // Left Column: Chart Card
-    const winTabs = [
-      { k: 'L5', l: 'L5' }, { k: 'L10', l: 'L10' }, { k: 'L20', l: 'L20' },
-      { k: 'S26', l: 'Season' }, { k: 'H2H', l: 'H2H' }, { k: 'ALL', l: 'All' },
-    ];
-    const svgHtml = renderBarChartSVG(winGames, propType, line, side, pl.position);
-    const altLadder = buildAltLadder(winGames, propType, line, side);
+    // Header Card
+    const headerHtml = '<div class="nba-phead">' +
+      '<div class="nba-phead-top">' +
+      '<div class="nba-phead-left">' +
+      '<button class="nba-back-btn no-capture" id="nba-back-props">← Props</button>' +
+      '<div class="nba-big-av" style="--ring-col:' + teamColor(pl.team) + '"><img src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
+      '<div>' +
+      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span></div>' +
+      '<div class="nba-phead-meta">' +
+      (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(pl.team) + '">' : '') +
+      '<b>' + esc(pl.team) + '</b> ' + esc(gameLine) +
+      (avgMin != null ? ' · Avg ' + fmtNum(avgMin) + ' MIN' : '') +
+      '</div></div></div>' +
+      '<div class="nba-phead-actions no-capture">' +
+      '<button class="nba-act-btn primary" id="nba-copy-img">Copy Image</button>' +
+      '<button class="nba-act-btn" id="nba-share-link">Share</button>' +
+      '</div></div>' +
+      pillsHtml +
+      '</div>';
 
-    let altHtml = '<div class="nba-alt-head"><b>Alternate Lines</b><span>' + (side === 'o' ? 'Over' : 'Under') + ' · ' + esc(state.window) + ' Hit Rate · Fair Odds</span></div>' +
+    // Quick Filter Pills (All, Home, Away, Wins, Losses, B2B, 1+ Rest, 25+ Min, 2026-27)
+    const countWith = patch => applyQuickFilters(rawLog, { ...state.filters, ...patch }).length;
+    const anyFilter = !!(state.filters.venue || state.filters.rest || state.filters.result || state.filters.min25 || state.filters.s26Only);
+    const qchips = [
+      { id: 'reset', lbl: 'All', on: !anyFilter, n: rawLog.length },
+      { id: 'venue:home', lbl: 'Home', on: state.filters.venue === 'home', n: countWith({ venue: 'home' }) },
+      { id: 'venue:away', lbl: 'Away', on: state.filters.venue === 'away', n: countWith({ venue: 'away' }) },
+      { id: 'result:win', lbl: 'Wins', on: state.filters.result === 'win', n: countWith({ result: 'win' }) },
+      { id: 'result:loss', lbl: 'Losses', on: state.filters.result === 'loss', n: countWith({ result: 'loss' }) },
+      { id: 'rest:b2b', lbl: 'B2B', on: state.filters.rest === 'b2b', n: countWith({ rest: 'b2b' }) },
+      { id: 'rest:1plus', lbl: '1+ Rest', on: state.filters.rest === '1plus', n: countWith({ rest: '1plus' }) },
+      { id: 'min25', lbl: '25+ Min', on: state.filters.min25, n: countWith({ min25: true }) },
+      { id: 's26Only', lbl: '2026-27', on: state.filters.s26Only, n: countWith({ s26Only: true }) },
+    ];
+    let qfHtml = '<div class="nba-qfilters no-capture">';
+    qchips.forEach(c => {
+      qfHtml += '<button class="nba-qchip' + (c.on ? ' on' : '') + '" data-qchip="' + c.id + '">' + esc(c.lbl) + ' <span>' + c.n + '</span></button>';
+    });
+    qfHtml += '</div>';
+
+    // Bar Chart SVG
+    const svgHtml = renderBarChartSVG(winGames, propType, line, side, pl.position);
+
+    // Hit-Rate Summary Strip (L5, L10, L20, 2026-27, 2025-26, H2H, Avg)
+    const sl = sliceGames(filteredLog, pl.opponent);
+    const stripDefs = [
+      { k: 'L5',  l: 'L5', gs: sl.l5 },
+      { k: 'L10', l: 'L10', gs: sl.l10 },
+      { k: 'L20', l: 'L20', gs: sl.l20 },
+      { k: 'S26', l: '2026-27', gs: sl.s26 },
+      { k: 'S25', l: '2025-26', gs: sl.s25 },
+      { k: 'H2H', l: 'H2H ' + pl.opponent, gs: sl.h2h },
+    ];
+    let stripHtml = '<div class="nba-hr-strip">';
+    stripDefs.forEach(td => {
+      const st = calcStats(td.gs, propType, line, side);
+      const c = hrStyle(st.pct);
+      const active = state.window === td.k;
+      stripHtml += '<button class="nba-hr-card' + (active ? ' on' : '') + '" data-win-tab="' + td.k + '" style="background:' + c.bg + ';border-color:' + c.border + '">' +
+        '<span class="nba-hrc-lbl">' + esc(td.l) + '</span>' +
+        '<span class="nba-hrc-pct" style="color:' + c.fg + '">' + (st.pct != null ? st.pct + '%' : '—') + '</span>' +
+        '<span class="nba-hrc-sub">' + (st.total ? st.hits + '/' + st.total + ' · ' + fmtNum(st.avg) : '0g') + '</span>' +
+        '</button>';
+    });
+    // Avg summary card
+    stripHtml += '<div class="nba-hr-card avg-card">' +
+      '<span class="nba-hrc-lbl">' + esc(state.window) + ' Avg</span>' +
+      '<span class="nba-hrc-pct" style="color:var(--zs-nba-cyan)">' + fmtNum(winStats.avg) + '</span>' +
+      '<span class="nba-hrc-sub">' + (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs ' + line) : '—') + '</span>' +
+      '</div></div>';
+
+    // Alt-Line Ladder
+    const altLadder = buildAltLadder(winGames, propType, line, side, mk);
+    let altHtml = '<div class="nba-alt-section"><div class="nba-alt-head">' +
+      '<b>Alternate Lines</b><span>' + (side === 'o' ? 'Over' : 'Under') + ' · ' + esc(state.window) + ' Hit Rate · Live / Fair Odds</span></div>' +
       '<div class="nba-alt-ladder">';
     altLadder.forEach(a => {
       altHtml += '<button class="nba-alt-tile' + (a.active ? ' on' : '') + '" style="' + altTileStyle(a.pct) + '" data-alt-line="' + a.line + '">' +
         '<div class="nba-alt-line">' + a.line + '</div>' +
         '<div class="nba-alt-pct">' + (a.pct != null ? a.pct + '%' : '—') + '</div>' +
-        '<div class="nba-alt-odds">' + esc(a.odds) + '</div>' +
+        '<div class="nba-alt-odds">' + esc(a.odds) + (a.isLive ? ' <span class="nba-alt-live">LIVE</span>' : '') + '</div>' +
         '</button>';
     });
-    altHtml += '</div>';
+    altHtml += '</div></div>';
 
-    // Hit-Rate Summary Tiles (\'25-\'26, \'26-\'27, H2H, L5, L10, L20)
-    const sl = sliceGames(filteredLog, pl.opponent);
-    const tileDefs = [
-      { k: 'S25', l: '\'25-\'26', gs: sl.s25 },
-      { k: 'S26', l: '\'26-\'27', gs: sl.s26 },
-      { k: 'H2H', l: 'H2H vs ' + pl.opponent, gs: sl.h2h },
-      { k: 'L5',  l: 'L5', gs: sl.l5 },
-      { k: 'L10', l: 'L10', gs: sl.l10 },
-      { k: 'L20', l: 'L20', gs: sl.l20 },
-    ];
-    let tilesHtml = '<div class="nba-hr-tiles">';
-    tileDefs.forEach(td => {
-      const st = calcStats(td.gs, propType, line, side);
-      const col = hrStyle(st.pct);
-      tilesHtml += '<button class="nba-hr-tile' + (state.window === td.k ? ' on' : '') + '" data-win="' + td.k + '" style="background:' + (st.pct != null ? col.bg : 'var(--bg2)') + '">' +
-        '<div class="nba-hr-tlbl">' + esc(td.l) + '</div>' +
-        '<div class="nba-hr-tfrac">' + (st.total ? st.hits + '/' + st.total : '0/0') + '</div>' +
-        '<div class="nba-hr-tpct" style="color:' + col.fg + '">' + (st.pct != null ? st.pct + '%' : '—') + '</div>' +
-        '</button>';
-    });
-    tilesHtml += '</div>';
-
-    const chartCardHtml = '<div class="nba-card" id="nba-chart-card">' +
-      '<div class="nba-chart-top">' +
-      '<div class="nba-chart-title">' +
+    const leftChartCard = '<div class="nba-card">' +
+      '<div class="nba-chart-head">' +
+      '<div class="nba-chart-left">' +
       '<div class="nba-seg">' +
-      '<button data-pside="o" class="' + (side === 'o' ? 'on-over' : '') + '">Over</button>' +
-      '<button data-pside="u" class="' + (side === 'u' ? 'on-under' : '') + '">Under</button>' +
+      '<button data-player-side="o" class="' + (side === 'o' ? 'on-over' : '') + '">Over</button>' +
+      '<button data-player-side="u" class="' + (side === 'u' ? 'on-under' : '') + '">Under</button>' +
       '</div>' +
-      '<div class="nba-chart-prop">' + esc(line) + ' ' + esc(propLabel(propType, mk && mk.label)) + '</div>' +
+      '<span class="nba-chart-title">' + esc(line) + ' ' + esc(propLabel(propType, mk && mk.label)) + '</span>' +
+      (bestPrice != null ? '<span class="nba-chart-odds-badge"><b>' + fmtOdds(bestPrice) + '</b> ' + esc(bookFull(bestBook)) + '</span>' : '') +
+      (mk && mk.proj != null ? '<span class="nba-chart-proj-badge">Proj ' + fmtNum(mk.proj) + (projDiff != null ? ' (' + (projDiff >= 0 ? '+' : '') + projDiff.toFixed(1) + ')' : '') + '</span>' : '') +
       '</div>' +
-      '<div class="nba-line-adj no-capture" aria-label="Adjust line">' +
-      '<button data-adj="-0.5" title="Decrease line by 0.5">−</button>' +
+      '<div class="nba-chart-right no-capture">' +
+      '<div class="nba-stepper">' +
+      '<button id="nba-line-dec" aria-label="Decrease line">−</button>' +
       '<span>' + esc(line) + '</span>' +
-      '<button data-adj="0.5" title="Increase line by 0.5">+</button>' +
-      '</div></div>' +
-      '<div class="nba-chart-sub no-capture">' +
-      '<div class="nba-win-tabs">' +
-      winTabs.map(w => '<button data-win="' + w.k + '" class="' + (state.window === w.k ? 'on' : '') + '">' + w.l + '</button>').join('') +
-      '</div>' +
-      '<div class="nba-chart-toggles">' +
-      '<button class="nba-ctog' + (state.showAvg ? ' on' : '') + '" data-ctog="avg">Avg ' + fmtNum(winStats.avg) + '</button>' +
-      '<button class="nba-ctog' + (state.showDvp ? ' on' : '') + '" data-ctog="dvp">DvP Rank</button>' +
+      '<button id="nba-line-inc" aria-label="Increase line">+</button>' +
+      '</div></div></div>' +
+      '<div class="nba-chart-subbar">' + qfHtml +
+      '<div class="nba-chart-toggles no-capture">' +
+      '<button class="nba-mini-tog' + (state.showAvg ? ' on' : '') + '" id="nba-tog-avg">Avg ' + fmtNum(winStats.avg) + '</button>' +
+      '<button class="nba-mini-tog' + (state.showDvp ? ' on' : '') + '" id="nba-tog-dvp">DvP</button>' +
       '</div></div>' +
       '<div class="nba-svg-wrap" id="nba-chart-svg">' + svgHtml + '</div>' +
+      stripHtml +
       altHtml +
-      tilesHtml +
       '</div>';
 
-    // Right Column: 3-tab Sidebar (Matchup | Splits | Books & Edge)
-    const sideBody = renderSidebarBody(pl, propType, mk, line, side, rawLog, oppTm);
-    const sidebarHtml = '<div class="nba-card">' +
-      '<div class="nba-side-tabs">' +
-      '<button data-sidetab="matchup" class="' + (state.sideTab === 'matchup' ? 'on' : '') + '">Matchup</button>' +
-      '<button data-sidetab="splits" class="' + (state.sideTab === 'splits' ? 'on' : '') + '">Splits</button>' +
-      '<button data-sidetab="books" class="' + (state.sideTab === 'books' ? 'on' : '') + '">Books &amp; Edge</button>' +
-      '</div>' +
-      sideBody +
-      '</div>';
+    // Right Side Panel: 3 Stacked Context Cards
+    const rightSideStack = renderSideStack(pl, propType, mk, line, side, rawLog, winGames, oppTm);
 
-    // Quick-jump modal for player rail
+    // Quick-jump Player Modal
     let modalHtml = '';
     if (state.railModal) {
-      const rq = state.railQuery.toLowerCase();
-      const opts = Object.values(d.players)
+      const rq = state.railQuery.trim().toLowerCase();
+      const matches = Object.values(d.players)
         .filter(p => !rq || p.name.toLowerCase().includes(rq) || p.team.toLowerCase().includes(rq))
-        .sort((a, b) => (b.has_log ? 1 : 0) - (a.has_log ? 1 : 0) || a.name.localeCompare(b.name))
         .slice(0, 35);
-      modalHtml = '<div class="nba-rail-popover" id="nba-rail-backdrop"><div class="nba-rail-modal">' +
-        '<input type="search" id="nba-rail-q" placeholder="Jump to any NBA player…" value="' + esc(state.railQuery) + '" autofocus>' +
-        '<div class="nba-rail-list">' +
-        opts.map(op => '<button class="nba-rail-opt" data-rail-slug="' + esc(op.slug) + '">' +
-          '<div class="nba-av"><img src="' + esc(op.headshot) + '" alt=""></div>' +
-          '<div><div class="nba-pname">' + esc(op.name) + '</div><div class="nba-psub">' + esc(op.team + ' · ' + op.position + (op.has_log ? '' : ' · no log')) + '</div></div>' +
+      modalHtml = '<div class="nba-modal-bg" id="nba-rail-modal-bg"><div class="nba-modal">' +
+        '<input id="nba-rail-q" type="text" value="' + esc(state.railQuery) + '" placeholder="Jump to any NBA player on tonight\'s slate..." autofocus>' +
+        '<div class="nba-modal-list">' +
+        matches.map(p => '<button class="nba-modal-item" data-rail-slug="' + esc(p.slug) + '">' +
+          '<img src="' + esc(p.headshot) + '" alt="' + esc(p.name) + '">' +
+          '<div><b>' + esc(p.name) + '</b><div style="font-size:11px;color:var(--zs-nba-dim)">' + esc(p.team) + ' · ' + esc(p.position) + ' · ' + (p.home ? 'vs ' : '@ ') + esc(p.opponent) + '</div></div>' +
           '</button>').join('') +
         '</div></div></div>';
     }
 
-    return '<div class="nba-research-layout">' +
+    return '<div class="nba-player-layout">' +
       railHtml +
-      '<div id="nba-export-root" data-player-name="' + esc(pl.name) + '" data-prop-label="' + esc(propLabel(propType, mk && mk.label)) + '">' +
+      '<div id="nba-export-root" class="nba-export-wrap">' +
       headerHtml +
-      qfHtml +
-      pillsHtml +
-      '<div class="nba-work">' + chartCardHtml + sidebarHtml + '</div>' +
-      '</div>' +
-      '</div>' + modalHtml;
+      '<div class="nba-main-grid">' + leftChartCard + rightSideStack + '</div>' +
+      '</div></div>' + modalHtml;
   }
 
-  function renderSidebarBody(pl, propType, mk, line, side, rawLog, oppTm) {
-    if (state.sideTab === 'matchup') {
-      const pos = state.sideDvpPos || pl.position;
-      const win = state.sideDvpWin;
-      const box = (statKey, lbl) => {
-        const e = getDvpEntry(statKey, pos, pl.opponent, win);
-        return '<div class="nba-dvp-box"><div class="nba-dvp-stat">' + lbl + '</div>' +
-          '<div class="nba-dvp-val">' + (e ? fmtNum(e.value) : '—') + '</div>' +
-          '<span class="nba-rk ' + (e ? e.cls : 'n') + '">' + (e ? '#' + e.rank : '—') + '</span></div>';
-      };
-      return '<div class="nba-dvp-head">' +
-        '<div class="nba-dvp-title">' +
-        (oppTm.logo ? '<img src="' + esc(oppTm.logo) + '" alt="' + esc(pl.opponent) + '">' : '') +
-        '<span>' + esc(pl.opponent) + ' Defense Allowed vs ' + esc(pos) + '</span></div></div>' +
-        '<div class="nba-dvp-controls">' +
-        '<div class="nba-seg">' +
-        ['season', 'last_10', 'last_5'].map(w => '<button data-sdvp-win="' + w + '" class="' + (win === w ? 'on' : '') + '">' + (w === 'season' ? 'Season' : w === 'last_10' ? 'L10' : 'L5') + '</button>').join('') +
-        '</div>' +
-        '<div class="nba-seg">' +
-        ['PG', 'SG', 'SF', 'PF', 'C'].map(p => '<button data-sdvp-pos="' + p + '" class="' + (pos === p ? 'on' : '') + '">' + p + '</button>').join('') +
-        '</div></div>' +
-        '<div class="nba-dvp-group-lbl">Scoring</div>' +
-        '<div class="nba-dvp-grid two">' + box('points', 'PTS') + box('threes', '3PM') + '</div>' +
-        '<div class="nba-dvp-group-lbl">Playmaking &amp; Boards</div>' +
-        '<div class="nba-dvp-grid">' + box('rebounds', 'REB') + box('assists', 'AST') + box('pra', 'PRA') + '</div>' +
-        '<div class="nba-dvp-group-lbl">Defense</div>' +
-        '<div class="nba-dvp-grid">' + box('steals', 'STL') + box('blocks', 'BLK') + box('turnovers', 'TOV') + '</div>' +
-        '<div class="nba-legend" style="margin-top:12px">' +
-        '<span><i class="nba-dot g"></i>#1–10 Best Matchup</span>' +
-        '<span><i class="nba-dot a"></i>#11–20 Neutral</span>' +
-        '<span><i class="nba-dot r"></i>#21–30 Tough Defense</span>' +
-        '</div>';
-    }
+  function renderSideStack(pl, propType, mk, line, side, rawLog, winGames, oppTm) {
+    const f = state.fieldIdx;
+    const pos = state.sideDvpPos || pl.position;
+    const win = state.sideDvpWin;
 
-    if (state.sideTab === 'splits') {
-      const f = state.fieldIdx;
-      const row = (lbl, gs) => {
+    // Card 1: Matchup DvP Card
+    const dvpBox = (statKey, lbl) => {
+      const e = getDvpEntry(statKey, pos, pl.opponent, win);
+      const cls = e ? e.cls : 'n';
+      return '<div class="nba-dvp-box ' + cls + '">' +
+        '<div class="nba-dvp-stat">' + lbl + '</div>' +
+        '<div class="nba-dvp-val">' + (e ? fmtNum(e.value) : '—') + '</div>' +
+        '<span class="nba-rk ' + cls + '">' + (e ? '#' + e.rank : '—') + '</span></div>';
+    };
+
+    const dvpCard = '<div class="nba-card">' +
+      '<div class="nba-side-card-head">' +
+      '<div class="nba-side-card-title">' +
+      (oppTm.logo ? '<img src="' + esc(oppTm.logo) + '" alt="' + esc(pl.opponent) + '">' : '') +
+      '<span>' + esc(pl.opponent) + ' DvP vs ' + esc(pos) + '</span></div>' +
+      '<div class="nba-seg">' +
+      ['season', 'last_10', 'last_5'].map(w => '<button data-sdvp-win="' + w + '" class="' + (win === w ? 'on' : '') + '">' + (w === 'season' ? 'Szn' : w === 'last_10' ? 'L10' : 'L5') + '</button>').join('') +
+      '</div></div>' +
+      '<div class="nba-dvp-controls">' +
+      '<div class="nba-seg">' +
+      ['PG', 'SG', 'SF', 'PF', 'C'].map(p => '<button data-sdvp-pos="' + p + '" class="' + (pos === p ? 'on' : '') + '">' + p + '</button>').join('') +
+      '</div></div>' +
+      '<div class="nba-dvp-grid">' +
+      dvpBox('points', 'PTS') + dvpBox('rebounds', 'REB') + dvpBox('assists', 'AST') + dvpBox('threes', '3PM') +
+      dvpBox('pra', 'PRA') + dvpBox('steals', 'STL') + dvpBox('blocks', 'BLK') + dvpBox('turnovers', 'TOV') +
+      '</div></div>';
+
+    // Card 2: Split Comparison Card
+    const sl = sliceGames(rawLog, pl.opponent);
+    const splitRows = [
+      ['Season \'26-\'27', sl.s26],
+      ['Last 10 Games', sl.l10],
+      ['Last 5 Games', sl.l5],
+      ['H2H vs ' + pl.opponent, sl.h2h],
+      ['Home', rawLog.filter(g => g[f.home] === 1)],
+      ['Away', rawLog.filter(g => g[f.home] === 0)],
+      ['Wins', rawLog.filter(g => g[f.win] === 1)],
+      ['Losses', rawLog.filter(g => g[f.win] === 0)],
+      ['0d Rest (B2B)', rawLog.filter(g => g[f.rest_days] === 0)],
+    ];
+    const splitCard = '<div class="nba-card">' +
+      '<div class="nba-side-card-head"><div class="nba-side-card-title">Split Comparison</div></div>' +
+      '<table class="nba-mini"><thead><tr><th>Split</th><th>GP</th><th>Min</th><th>Avg</th><th>Hit %</th></tr></thead><tbody>' +
+      splitRows.map(([lbl, gs]) => {
         const st = calcStats(gs, propType, line, side);
-        const min = gs.length ? gs.reduce((s, g) => s + (g[f.minutes] || 0), 0) / gs.length : null;
+        const min = gs.length ? gs.reduce((s, g) => s + (Number(g[f.minutes]) || 0), 0) / gs.length : null;
         const c = hrStyle(st.pct);
-        return '<tr><td>' + esc(lbl) + '</td><td>' + gs.length + '</td><td>' + fmtNum(min) + '</td><td><b>' + fmtNum(st.avg) + '</b></td>' +
-          '<td style="color:' + c.fg + ';font-weight:600">' + (st.pct != null ? st.pct + '%' : '—') + '</td></tr>';
-      };
-      const sl = sliceGames(rawLog, pl.opponent);
-      const splits = [
-        ['Season \'26-\'27', sl.s26],
-        ['Last 10 Games', sl.l10],
-        ['Last 5 Games', sl.l5],
-        ['Home', rawLog.filter(g => g[f.home] === 1)],
-        ['Away', rawLog.filter(g => g[f.home] === 0)],
-        ['Team Wins', rawLog.filter(g => g[f.win] === 1)],
-        ['Team Losses', rawLog.filter(g => g[f.win] === 0)],
-        ['0d Rest (B2B)', rawLog.filter(g => g[f.rest_days] === 0)],
-        ['1 Day Rest', rawLog.filter(g => g[f.rest_days] === 1)],
-        ['2+ Days Rest', rawLog.filter(g => g[f.rest_days] != null && g[f.rest_days] >= 2)],
-      ];
-      return '<table class="nba-mini"><thead><tr><th>Split</th><th>GP</th><th>Min</th><th>Avg</th><th>Hit %</th></tr></thead><tbody>' +
-        splits.map(s => row(s[0], s[1])).join('') +
+        return '<tr><td>' + esc(lbl) + '</td><td>' + gs.length + '</td><td>' + fmtNum(min) + '</td>' +
+          '<td><b>' + fmtNum(st.avg) + '</b></td>' +
+          '<td style="color:' + c.fg + ';font-weight:700">' + (st.pct != null ? st.pct + '%' : '—') + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>';
+
+    // Card 3: Game Log Quick-Stats / Books & Edge Toggle
+    let logCardBody = '';
+    if (state.logCardTab === 'gamelog') {
+      const recent = winGames.slice(-10).reverse();
+      const shortStat = (MARKET_META[propType] && MARKET_META[propType].short) || 'VAL';
+      if (!recent.length) {
+        logCardBody = '<div class="nba-empty" style="padding:18px 8px">No games in current window.</div>';
+      } else {
+        logCardBody = '<table class="nba-mini"><thead><tr><th>Date</th><th>Opp</th><th>Min</th><th>PTS</th><th>REB</th><th>AST</th><th>' + esc(shortStat) + '</th></tr></thead><tbody>' +
+          recent.map(g => {
+            const val = statVal(g, propType);
+            const nv = val != null ? Number(val) : null;
+            const cls = nv == null ? '' : (nv === line ? 'nba-gl-push' : ((side === 'o' && nv > line) || (side === 'u' && nv < line) ? 'nba-gl-hit' : 'nba-gl-miss'));
+            return '<tr>' +
+              '<td>' + esc(fmtDateShort(g[f.date])) + '</td>' +
+              '<td>' + (g[f.home] ? 'vs ' : '@ ') + esc(g[f.opp]) + '</td>' +
+              '<td>' + (g[f.minutes] != null ? Math.round(Number(g[f.minutes])) : '—') + '</td>' +
+              '<td>' + (g[f.player_points] != null ? g[f.player_points] : '—') + '</td>' +
+              '<td>' + (g[f.player_rebounds] != null ? g[f.player_rebounds] : '—') + '</td>' +
+              '<td>' + (g[f.player_assists] != null ? g[f.player_assists] : '—') + '</td>' +
+              '<td class="' + cls + '">' + (nv != null ? nv : '—') + '</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table>';
+      }
+    } else {
+      const overP = mk ? fmtOdds(mk.over_price) : '—';
+      const underP = mk ? fmtOdds(mk.under_price) : '—';
+      const evStr = (mk && mk.edge_ev != null) ? ((mk.edge_ev >= 0 ? '+' : '') + (mk.edge_ev * 100).toFixed(1) + '%') : '—';
+      const probStr = (mk && mk.edge_our_probability != null) ? (mk.edge_our_probability * 100).toFixed(1) + '%' : '—';
+      logCardBody = '<div class="nba-books-grid">' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Over ' + esc(mk && mk.line) + '</div>' +
+        '<div class="nba-book-card-val" style="color:#4ade80">' + overP + '</div>' +
+        '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.over_book)) + '</div></div>' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Under ' + esc(mk && mk.line) + '</div>' +
+        '<div class="nba-book-card-val" style="color:#f87171">' + underP + '</div>' +
+        '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.under_book)) + '</div></div>' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">StatRankings Edge</div>' +
+        '<div class="nba-book-card-val" style="color:#34d399">' + (mk && mk.edge != null ? '+' + mk.edge.toFixed(1) + '% ' + String(mk.edge_side || '').toUpperCase() : '—') + '</div>' +
+        '<div class="nba-book-card-sub">Proj ' + fmtNum(mk && mk.proj) + ' · Prob ' + probStr + '</div></div>' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">Fair Odds / EV</div>' +
+        '<div class="nba-book-card-val">' + fmtOdds(mk && mk.edge_fair_price) + '</div>' +
+        '<div class="nba-book-card-sub">EV ' + evStr + '</div></div>' +
+        '</div>' +
+        '<table class="nba-mini"><thead><tr><th>Market</th><th>Line</th><th>Over</th><th>Under</th><th>Proj</th></tr></thead><tbody>' +
+        Object.keys(pl.markets || {}).filter(k => CORE_SET.has(k)).map(k => {
+          const m = pl.markets[k];
+          return '<tr class="clickrow" data-stat-pill="' + esc(k) + '">' +
+            '<td>' + esc(propLabel(k, m.label)) + '</td>' +
+            '<td><b>' + esc(m.line) + '</b></td>' +
+            '<td>' + fmtOdds(m.over_price) + '</td>' +
+            '<td>' + fmtOdds(m.under_price) + '</td>' +
+            '<td>' + fmtNum(m.proj) + '</td></tr>';
+        }).join('') +
         '</tbody></table>';
     }
 
-    // Books & Edge tab
-    const overP = mk ? fmtOdds(mk.over_price) : '—';
-    const underP = mk ? fmtOdds(mk.under_price) : '—';
-    const evStr = (mk && mk.edge_ev != null) ? ((mk.edge_ev >= 0 ? '+' : '') + (mk.edge_ev * 100).toFixed(1) + '%') : '—';
-    const probStr = (mk && mk.edge_our_probability != null) ? (mk.edge_our_probability * 100).toFixed(1) + '%' : '—';
+    const logCard = '<div class="nba-card">' +
+      '<div class="nba-side-card-head">' +
+      '<div class="nba-side-card-title">' + (state.logCardTab === 'gamelog' ? 'Game Log Quick-Stats' : 'Books & Markets') + '</div>' +
+      '<div class="nba-seg no-capture">' +
+      '<button data-logcard-tab="gamelog" class="' + (state.logCardTab === 'gamelog' ? 'on' : '') + '">Game Log</button>' +
+      '<button data-logcard-tab="books" class="' + (state.logCardTab === 'books' ? 'on' : '') + '">Books</button>' +
+      '</div></div>' + logCardBody + '</div>';
 
-    let html = '<div class="nba-books-grid">' +
-      '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Over ' + esc(mk && mk.line) + '</div>' +
-      '<div class="nba-book-card-val" style="color:#4ade80">' + overP + '</div>' +
-      '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.over_book)) + '</div></div>' +
-      '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Under ' + esc(mk && mk.line) + '</div>' +
-      '<div class="nba-book-card-val" style="color:#f87171">' + underP + '</div>' +
-      '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.under_book)) + '</div></div>' +
-      '<div class="nba-book-card"><div class="nba-book-card-lbl">StatRankings Edge</div>' +
-      '<div class="nba-book-card-val" style="color:var(--teal)">' + (mk && mk.edge != null ? '+' + mk.edge.toFixed(1) + '% ' + mk.edge_side.toUpperCase() : '—') + '</div>' +
-      '<div class="nba-book-card-sub">Proj ' + fmtNum(mk && mk.proj) + ' · Prob ' + probStr + '</div></div>' +
-      '<div class="nba-book-card"><div class="nba-book-card-lbl">Fair Odds / EV</div>' +
-      '<div class="nba-book-card-val">' + fmtOdds(mk && mk.edge_fair_price) + '</div>' +
-      '<div class="nba-book-card-sub">EV ' + evStr + '</div></div>' +
-      '</div>';
-
-    html += '<div class="nba-dvp-group-lbl">All Posted Markets</div>' +
-      '<table class="nba-mini"><thead><tr><th>Market</th><th>Line</th><th>Over</th><th>Under</th><th>Proj</th><th>Edge</th></tr></thead><tbody>';
-    Object.keys(pl.markets).forEach(k => {
-      const m = pl.markets[k];
-      html += '<tr class="clickrow" data-stat-pill="' + esc(k) + '">' +
-        '<td>' + esc(propLabel(k, m.label)) + '</td>' +
-        '<td><b>' + esc(m.line) + '</b></td>' +
-        '<td>' + fmtOdds(m.over_price) + '</td>' +
-        '<td>' + fmtOdds(m.under_price) + '</td>' +
-        '<td>' + fmtNum(m.proj) + '</td>' +
-        '<td style="color:var(--teal)">' + (m.edge != null ? '+' + m.edge.toFixed(1) + '% ' + m.edge_side.toUpperCase() : '—') + '</td>' +
-        '</tr>';
-    });
-    html += '</tbody></table>';
-    return html;
+    return '<div class="nba-side-stack">' + dvpCard + splitCard + logCard + '</div>';
   }
 
-  /* ===================== DEFENSIVE MATCHUPS TAB ===================== */
+  /* ===================== DEFENSIVE MATCHUPS HEATMAP ===================== */
   function renderDefensiveMatchups() {
     const d = state.data;
     const activeStat = state.defStat;
     const activeProp = DVP_MAP[activeStat].prop;
     const positions = state.defPos === 'ALL' ? ['PG', 'SG', 'SF', 'PF', 'C'] : [state.defPos];
 
-    // Check if any player on the slate has a line for activeProp (e.g. turnovers has 0 lines tonight)
-    const anyLineForProp = Object.values(d.players).some(p => p.markets && p.markets[activeProp]);
-
-    // Build team -> opposing game mapping for tonight\'s slate
-    const slateGames = d.games.filter(g => state.defGame === 'all' || g.id === state.defGame);
-    const matchups = [];
-    slateGames.forEach(g => {
-      matchups.push({ defTeam: g.home, offTeam: g.away, game: g });
-      matchups.push({ defTeam: g.away, offTeam: g.home, game: g });
+    const games = state.defGame === 'all' ? (d.games || []) : (d.games || []).filter(g => g.id === state.defGame);
+    const playersByTeamPos = {};
+    Object.values(d.players || {}).forEach(pl => {
+      const k = pl.team + '|' + pl.position;
+      if (!playersByTeamPos[k]) playersByTeamPos[k] = [];
+      playersByTeamPos[k].push(pl);
     });
 
     const rows = [];
-    matchups.forEach(m => {
-      positions.forEach(pos => {
-        const oppPlayers = Object.values(d.players).filter(p => p.team === m.offTeam && p.position === pos);
-        let filtered = oppPlayers;
-        if (state.defOnlyLines && anyLineForProp) {
-          filtered = oppPlayers.filter(p => p.markets && p.markets[activeProp]);
-        }
-        if (!filtered.length && !state.defOnlyLines) {
-          // still show defense row with no player
-          filtered = [null];
-        } else if (!filtered.length && state.defOnlyLines && !anyLineForProp) {
-          filtered = oppPlayers.slice(0, 1);
-        }
+    games.forEach(g => {
+      [[g.home, g.away], [g.away, g.home]].forEach(([defTeam, offTeam]) => {
+        positions.forEach(pos => {
+          const candidates = (playersByTeamPos[offTeam + '|' + pos] || []).slice().sort((a, b) => {
+            const al = (a.markets[activeProp] && a.markets[activeProp].line) || (a.markets.player_points && a.markets.player_points.line) || 0;
+            const bl = (b.markets[activeProp] && b.markets[activeProp].line) || (b.markets.player_points && b.markets.player_points.line) || 0;
+            return bl - al;
+          });
+          const oppPlayer = candidates[0] || null;
+          const mk = oppPlayer && oppPlayer.markets[activeProp];
+          if (state.defOnlyLines && (!oppPlayer || !mk || mk.line == null)) return;
 
-        // Sort players by line or points line descending, take top 2 per team/pos if ALL else all matching
-        filtered.sort((a, b) => {
-          if (!a || !b) return 0;
-          const la = (a.markets[activeProp] && a.markets[activeProp].line) || (a.markets.player_points && a.markets.player_points.line) || 0;
-          const lb = (b.markets[activeProp] && b.markets[activeProp].line) || (b.markets.player_points && b.markets.player_points.line) || 0;
-          return lb - la;
-        });
+          const log = oppPlayer ? getLog(oppPlayer.slug) : [];
+          const sl = log.length ? sliceGames(log, defTeam) : null;
+          const l10Avg = sl ? calcStats(sl.l10, activeProp, mk ? mk.line : 0, 'o').avg : null;
+          const l5Avg = sl ? calcStats(sl.l5, activeProp, mk ? mk.line : 0, 'o').avg : null;
+          const h2hAvg = sl ? calcStats(sl.h2h, activeProp, mk ? mk.line : 0, 'o').avg : null;
 
-        const dvpCells = {};
-        DVP_COLS.forEach(c => {
-          dvpCells[c.key] = getDvpEntry(c.key, pos, m.defTeam, state.defRange);
-        });
+          const stats = {};
+          DVP_COLS.forEach(c => {
+            stats[c.key] = getDvpEntry(c.key, pos, defTeam, state.defRange);
+          });
 
-        filtered.forEach(pl => {
-          let line = null, l10Avg = null, l5Avg = null, h2hAvg = null;
-          if (pl) {
-            line = pl.markets[activeProp] ? pl.markets[activeProp].line : null;
-            if (pl.has_log) {
-              const sl = sliceGames(getLog(pl.slug), m.defTeam);
-              const avgOf = gs => {
-                const vs = gs.map(g => statVal(g, activeProp)).filter(v => v != null);
-                return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
-              };
-              l10Avg = avgOf(sl.l10);
-              l5Avg = avgOf(sl.l5);
-              h2hAvg = avgOf(sl.h2h);
-            }
-          }
           rows.push({
-            defTeam: m.defTeam,
-            offTeam: m.offTeam,
+            defTeam,
+            offTeam,
             pos,
-            pl,
-            line,
-            l10Avg,
-            l5Avg,
-            h2hAvg,
-            dvpCells,
-            sortRank: dvpCells[activeStat] ? dvpCells[activeStat].rank : 99,
-            sortVal: dvpCells[activeStat] ? dvpCells[activeStat].value : -1,
+            oppPlayer,
+            line: mk ? Number(mk.line) : null,
+            l10Avg, l5Avg, h2hAvg,
+            stats,
           });
         });
       });
     });
 
     rows.sort((a, b) => {
-      const c = (a.sortRank - b.sortRank) * state.defDir;
-      if (c) return c;
-      return (b.line || 0) - (a.line || 0);
-    });
-
-    let gameOpts = '<option value="all">All ' + d.games.length + ' Games</option>';
-    d.games.forEach(g => {
-      const tip = g.tip_et.replace(/^\d{4}-\d{2}-\d{2}\s+/, '');
-      gameOpts += '<option value="' + esc(g.id) + '"' + (state.defGame === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home + ' · ' + tip) + '</option>';
+      const ae = a.stats[activeStat];
+      const be = b.stats[activeStat];
+      const ar = ae ? ae.rank : 99;
+      const br = be ? be.rank : 99;
+      return (ar - br) * state.defDir;
     });
 
     let html = '<div class="nba-controls">' +
-      '<div class="nba-def-pos" role="group" aria-label="Position filter">' +
-      ['PG', 'SG', 'SF', 'PF', 'C', 'ALL'].map(p => '<button data-def-pos="' + p + '" class="' + (state.defPos === p ? 'on' : '') + '">' + (p === 'ALL' ? 'All' : p) + '</button>').join('') +
+      '<div class="nba-seg">' +
+      ['season', 'last_10', 'last_5'].map(w => '<button data-def-range="' + w + '" class="' + (state.defRange === w ? 'on' : '') + '">' + (w === 'season' ? 'Season' : w === 'last_10' ? 'L10' : 'L5') + '</button>').join('') +
       '</div>' +
-      '<div class="nba-seg" role="group" aria-label="Range">' +
-      [['season', 'Season'], ['last_10', 'L10'], ['last_5', 'L5']].map(([v, l]) => '<button data-def-range="' + v + '" class="' + (state.defRange === v ? 'on' : '') + '">' + l + '</button>').join('') +
+      '<div class="nba-seg">' +
+      ['ALL', 'PG', 'SG', 'SF', 'PF', 'C'].map(p => '<button data-def-pos="' + p + '" class="' + (state.defPos === p ? 'on' : '') + '">' + (p === 'ALL' ? 'All' : p) + '</button>').join('') +
       '</div>' +
-      '<select class="nba-sel" id="nba-def-game" aria-label="Games filter">' + gameOpts + '</select>' +
-      '<label class="nba-toggle ' + (state.defShowRanks ? 'on' : '') + '"><input type="checkbox" id="nba-def-ranks"' + (state.defShowRanks ? ' checked' : '') + '> Show Rankings</label>' +
-      '<label class="nba-toggle ' + (state.defOnlyLines ? 'on' : '') + '"><input type="checkbox" id="nba-def-lines"' + (state.defOnlyLines ? ' checked' : '') + '> Only Players With Lines</label>' +
+      '<select id="nba-def-game" class="nba-sel" aria-label="Filter game">' +
+      '<option value="all"' + (state.defGame === 'all' ? ' selected' : '') + '>All ' + (d.games || []).length + ' Games</option>' +
+      (d.games || []).map(g => '<option value="' + esc(g.id) + '"' + (state.defGame === g.id ? ' selected' : '') + '>' + esc(g.away + ' @ ' + g.home) + '</option>').join('') +
+      '</select>' +
+      '<label class="nba-toggle' + (state.defShowRanks ? ' on' : '') + '"><input type="checkbox" id="nba-def-ranks"' + (state.defShowRanks ? ' checked' : '') + '> Ranks</label>' +
+      '<label class="nba-toggle' + (state.defOnlyLines ? ' on' : '') + '"><input type="checkbox" id="nba-def-lines"' + (state.defOnlyLines ? ' checked' : '') + '> Posted Lines Only</label>' +
       '<span class="nba-count">' + rows.length + ' matchups</span>' +
-      '</div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;color:var(--dim);">' +
-      '<span>* Line, L10 Avg, L5 Avg &amp; H2H reflect the active stat column: <b style="color:var(--teal)">' + esc(DVP_MAP[activeStat].label) + '</b>. Click any stat header to sort &amp; switch.</span>' +
-      '<div class="nba-legend"><span><i class="nba-dot g"></i>#1–10 Best Matchup</span><span><i class="nba-dot a"></i>#11–20 Neutral</span><span><i class="nba-dot r"></i>#21–30 Tough Defense</span></div>' +
       '</div>';
 
     html += '<div class="nba-table-wrap"><table class="nba-tbl"><thead><tr>' +
-      '<th class="l">Defense Team</th>' +
-      '<th>Pos</th>' +
-      '<th class="l">Opposing Player</th>' +
-      '<th>Line (' + esc(DVP_MAP[activeStat].label) + ')</th>' +
-      '<th>L10 Avg</th>' +
-      '<th>L5 Avg</th>' +
-      '<th>H2H</th>' +
-      DVP_COLS.map(c => '<th class="' + (activeStat === c.key ? 'sorted' : '') + '" data-def-stat="' + c.key + '">' + c.label + (activeStat === c.key ? (state.defDir === 1 ? ' ↑' : ' ↓') : '') + '</th>').join('') +
+      '<th class="l">Defense</th><th>Pos</th><th class="l">Opposing Player</th>' +
+      '<th>Line</th><th>L10 Avg</th><th>L5 Avg</th><th>H2H</th>' +
+      DVP_COLS.map(c => {
+        const sorted = state.defStat === c.key;
+        return '<th class="' + (sorted ? 'sorted' : '') + '" data-def-stat="' + c.key + '">' + esc(c.label) + (sorted ? '<span class="nba-sort-arrow">' + (state.defDir === 1 ? '↑' : '↓') + '</span>' : '') + '</th>';
+      }).join('') +
       '</tr></thead><tbody>';
 
     if (!rows.length) {
-      html += '<tr><td colspan="15" class="nba-empty">No defensive matchups match your current filters.</td></tr>';
+      html += '<tr><td colspan="15"><div class="nba-empty">No defensive matchups match the current filters.</div></td></tr>';
     } else {
       rows.forEach(r => {
-        const dtm = d.teams[r.defTeam] || {};
-        const beat = v => (r.line != null && v != null && v > r.line) ? ' class="nba-beat"' : '';
-        const playerCell = r.pl
-          ? '<div class="nba-player-cell"><div class="nba-av"><img src="' + esc(r.pl.headshot) + '" alt="' + esc(r.pl.name) + '" loading="lazy"></div>' +
-            '<div><div class="nba-pname">' + esc(r.pl.name) + '</div><div class="nba-psub">' + esc(r.pl.team + ' · ' + r.pl.position) + '</div></div></div>'
-          : '<span class="nba-num-dim">No lined player</span>';
+        const defTm = d.teams[r.defTeam] || {};
+        const offTm = d.teams[r.offTeam] || {};
+        const clickAttrs = r.oppPlayer
+          ? ' data-open-player="' + esc(r.oppPlayer.slug) + '" data-open-prop="' + esc(activeProp) + '"' + (r.line != null ? ' data-open-line="' + r.line + '"' : '')
+          : '';
+        const hi = v => (v != null && r.line != null && v > r.line) ? ' class="nba-def-avg-hi"' : '';
 
-        const dvpTds = DVP_COLS.map(c => {
-          const e = r.dvpCells[c.key];
-          if (!e) return '<td class="nba-num-dim">—</td>';
-          if (state.defShowRanks) {
-            return '<td><div class="nba-def-cell"><span class="nba-def-val ' + e.cls + '">' + fmtNum(e.value) + '</span>' +
-              '<span class="nba-rk ' + e.cls + '">#' + e.rank + '</span></div></td>';
-          }
-          return '<td><span class="nba-def-val ' + e.cls + '">' + fmtNum(e.value) + '</span></td>';
-        }).join('');
-
-        const rowAttr = r.pl ? ' data-open-player="' + esc(r.pl.slug) + '" data-open-prop="' + esc(activeProp) + '"' : '';
-        html += '<tr' + rowAttr + '>' +
-          '<td class="l"><span class="nba-team-cell">' + (dtm.logo ? '<img src="' + esc(dtm.logo) + '" alt="' + esc(r.defTeam) + '" loading="lazy">' : '') + esc(dtm.name || r.defTeam) + '</span></td>' +
-          '<td><span class="nba-pos-badge">' + esc(r.pos) + '</span></td>' +
-          '<td class="l">' + playerCell + '</td>' +
-          '<td><b>' + (r.line != null ? esc(r.line) : '—') + '</b></td>' +
-          '<td' + beat(r.l10Avg) + '>' + fmtNum(r.l10Avg) + '</td>' +
-          '<td' + beat(r.l5Avg) + '>' + fmtNum(r.l5Avg) + '</td>' +
-          '<td' + beat(r.h2hAvg) + '>' + fmtNum(r.h2hAvg) + '</td>' +
-          dvpTds +
+        html += '<tr' + clickAttrs + '>' +
+          '<td class="l"><span class="nba-pl-sub">' +
+          (defTm.logo ? '<img src="' + esc(defTm.logo) + '" alt="' + esc(r.defTeam) + '" loading="lazy">' : '') +
+          '<b style="color:var(--zs-nba-text);font-size:12px">' + esc(defTm.name || r.defTeam) + '</b></span></td>' +
+          '<td><span class="nba-pos-tag">' + esc(r.pos) + '</span></td>' +
+          '<td class="l">' + (r.oppPlayer
+            ? '<div class="nba-pl-cell" style="min-width:160px"><span class="nba-av" style="--ring-col:' + teamColor(r.offTeam) + ';width:26px;height:26px"><img src="' + esc(r.oppPlayer.headshot) + '" alt="' + esc(r.oppPlayer.name) + '" loading="lazy"></span>' +
+              '<div><div class="nba-pl-name">' + esc(r.oppPlayer.name) + '</div><div class="nba-pl-sub">' +
+              (offTm.logo ? '<img src="' + esc(offTm.logo) + '" alt="' + esc(r.offTeam) + '" loading="lazy">' : '') +
+              esc(r.offTeam) + '</div></div></div>'
+            : '<span style="color:var(--zs-nba-faint)">—</span>') + '</td>' +
+          '<td><b>' + (r.line != null ? r.line : '—') + '</b></td>' +
+          '<td' + hi(r.l10Avg) + '>' + fmtNum(r.l10Avg) + '</td>' +
+          '<td' + hi(r.l5Avg) + '>' + fmtNum(r.l5Avg) + '</td>' +
+          '<td' + hi(r.h2hAvg) + '>' + fmtNum(r.h2hAvg) + '</td>' +
+          DVP_COLS.map(c => {
+            const e = r.stats[c.key];
+            const cls = e ? e.cls : 'n';
+            return '<td class="nba-def-hm ' + cls + '"><span class="nba-def-stat-cell">' +
+              '<span class="nba-def-val">' + (e ? fmtNum(e.value) : '—') + '</span>' +
+              (state.defShowRanks ? '<span class="nba-rk ' + cls + '">' + (e ? '#' + e.rank : '—') + '</span>' : '') +
+              '</span></td>';
+          }).join('') +
           '</tr>';
       });
     }
@@ -1228,47 +1335,58 @@
     return html;
   }
 
-  /* ===================== RENDER & EVENTS ===================== */
+  /* ===================== SHELL RENDER & EVENTS ===================== */
   function render() {
     if (!rootEl) return;
     hideTooltip();
 
     if (state.loading) {
-      rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Loading tonight\'s NBA slate &amp; projections…</div></div>';
+      rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Loading NBA StatRankings slate...</div></div>';
       return;
     }
-    if (state.err || !state.data) {
-      rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Could not load NBA data (' + esc(state.err || 'unknown error') + ').</div></div>';
+    if (state.err) {
+      rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Failed to load NBA data: ' + esc(state.err) + '</div></div>';
       return;
     }
+    if (!state.data) return;
 
     const d = state.data;
-    const topBar = '<div class="nba-topbar">' +
-      '<div class="nba-subnav" role="tablist">' +
+    const nPlayers = Object.keys(d.players || {}).length;
+    const nGames = (d.games || []).length;
+
+    let bodyHtml = '';
+    if (state.subtab === 'defensive') {
+      bodyHtml = renderDefensiveMatchups();
+    } else if (state.view === 'player' && state.playerSlug) {
+      bodyHtml = renderPlayerResearch();
+    } else {
+      bodyHtml = renderPropsGrid();
+    }
+
+    rootEl.innerHTML = '<div class="nba-shell">' +
+      '<div class="nba-topbar">' +
+      '<div class="nba-subnav">' +
       '<button data-subtab="props" class="' + (state.subtab === 'props' ? 'on' : '') + '">Player Props</button>' +
       '<button data-subtab="defensive" class="' + (state.subtab === 'defensive' ? 'on' : '') + '">Defensive Matchups</button>' +
       '</div>' +
       '<div class="nba-slate-meta">' +
-      '<span class="nba-pill-meta">Slate: <b>' + esc(d.date) + '</b></span>' +
-      '<span class="nba-pill-meta"><b>' + d.games.length + '</b> Games · <b>' + Object.keys(d.players).length + '</b> Players</span>' +
-      '<div class="nba-legend"><span><i class="nba-dot g"></i>#1–10 Best Matchup</span><span><i class="nba-dot a"></i>#11–20 Neutral</span><span><i class="nba-dot r"></i>#21–30 Tough Defense</span></div>' +
+      '<span class="nba-pill-meta">Slate: <b>' + esc(d.date || '') + '</b></span>' +
+      '<span class="nba-pill-meta"><b>' + nGames + '</b> Games · <b>' + nPlayers + '</b> Players</span>' +
+      '<span class="nba-legend">' +
+      '<span><i class="nba-dot g"></i>#1–10 Easiest</span>' +
+      '<span><i class="nba-dot a"></i>#11–20 Neutral</span>' +
+      '<span><i class="nba-dot r"></i>#21–30 Toughest</span>' +
+      '</span></div></div>' +
+      bodyHtml +
+      '<div class="nba-promo-foot">' +
+      '<span>Zone Sharks NBA Research · Powered by live StatRankings projections, 3-season game logs &amp; 30-team DvP</span>' +
+      '<span>Want full StatRankings access? <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">Use code WP for 20% off →</a></span>' +
       '</div></div>';
 
-    const body = state.subtab === 'defensive'
-      ? renderDefensiveMatchups()
-      : (state.view === 'player' ? renderPlayerResearch() : renderPropsGrid());
-
-    const footer = '<footer class="nba-foot">' +
-      '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings · Use code WP for 20% off</a></span>' +
-      '<span>NBA Research Preview · Zone Sharks</span>' +
-      '</footer>';
-
-    rootEl.innerHTML = '<div class="nba-shell">' + topBar + body + footer + '</div>';
     bindInteractive();
   }
 
   function bindInteractive() {
-    // Search input (props grid)
     const gq = rootEl.querySelector('#nba-grid-q');
     if (gq) {
       gq.addEventListener('input', e => {
@@ -1279,19 +1397,18 @@
         if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
       });
     }
-    const gcat = rootEl.querySelector('#nba-grid-cat');
-    if (gcat) gcat.addEventListener('change', e => { state.category = e.target.value; render(); });
-    const ggame = rootEl.querySelector('#nba-grid-game');
-    if (ggame) ggame.addEventListener('change', e => { state.gameId = e.target.value; render(); });
-    const glogs = rootEl.querySelector('#nba-grid-logs');
-    if (glogs) glogs.addEventListener('change', e => { state.logsOnly = e.target.checked; render(); });
+    const ghit = rootEl.querySelector('#nba-grid-minhit');
+    if (ghit) ghit.addEventListener('change', e => { state.minHit = Number(e.target.value) || 0; render(); });
+    const godds = rootEl.querySelector('#nba-grid-minodds');
+    if (godds) godds.addEventListener('change', e => { state.minOdds = e.target.value; render(); });
+    const gbook = rootEl.querySelector('#nba-grid-book');
+    if (gbook) gbook.addEventListener('change', e => { state.book = e.target.value; render(); });
     const gdvp = rootEl.querySelector('#nba-dvp-win');
     if (gdvp) {
       gdvp.addEventListener('click', e => e.stopPropagation());
       gdvp.addEventListener('change', e => { e.stopPropagation(); state.dvpWindow = e.target.value; render(); });
     }
 
-    // Defensive controls
     const dgame = rootEl.querySelector('#nba-def-game');
     if (dgame) dgame.addEventListener('change', e => { state.defGame = e.target.value; render(); });
     const dranks = rootEl.querySelector('#nba-def-ranks');
@@ -1299,7 +1416,6 @@
     const dlines = rootEl.querySelector('#nba-def-lines');
     if (dlines) dlines.addEventListener('change', e => { state.defOnlyLines = e.target.checked; render(); });
 
-    // Rail modal search
     const rq = rootEl.querySelector('#nba-rail-q');
     if (rq) {
       rq.addEventListener('input', e => {
@@ -1329,20 +1445,22 @@
           const closeIdx = f['close_' + state.propType];
           const closeVal = closeIdx != null ? g[closeIdx] : null;
           tt.innerHTML = '<div class="nba-tt-head"><span>' + esc((g[f.home] ? 'vs ' : '@ ') + g[f.opp]) + ' · ' + esc(g[f.date]) + '</span><span>' + esc(resStr) + '</span></div>' +
-            '<div style="color:var(--dim);font-size:10.5px;">' + fmtNum(g[f.minutes]) + ' MIN' + (closeVal != null ? ' · Close ' + closeVal : '') + '</div>' +
+            '<div class="nba-tt-sub">' + fmtNum(g[f.minutes]) + ' MIN' + (closeVal != null ? ' · Close ' + closeVal : '') + '</div>' +
             '<div class="nba-tt-grid">' +
-            '<div>PTS <b>' + g[f.player_points] + '</b></div>' +
-            '<div>REB <b>' + g[f.player_rebounds] + '</b></div>' +
-            '<div>AST <b>' + g[f.player_assists] + '</b></div>' +
-            '<div>3PM <b>' + g[f.player_threes] + '</b></div>' +
-            '<div>STL <b>' + g[f.player_steals] + '</b></div>' +
-            '<div>BLK <b>' + g[f.player_blocks] + '</b></div>' +
+            '<div>PTS<b>' + (g[f.player_points] ?? '—') + '</b></div>' +
+            '<div>REB<b>' + (g[f.player_rebounds] ?? '—') + '</b></div>' +
+            '<div>AST<b>' + (g[f.player_assists] ?? '—') + '</b></div>' +
+            '<div>3PM<b>' + (g[f.player_threes] ?? '—') + '</b></div>' +
+            '<div>STL<b>' + (g[f.player_steals] ?? '—') + '</b></div>' +
+            '<div>BLK<b>' + (g[f.player_blocks] ?? '—') + '</b></div>' +
+            '<div>TOV<b>' + (g[f.player_turnovers] ?? '—') + '</b></div>' +
+            '<div>PRA<b>' + (g[f.player_points_rebounds_assists] ?? '—') + '</b></div>' +
             '</div>';
           tt.classList.add('on');
           const cx = ev.clientX || (ev.touches && ev.touches[0] && ev.touches[0].clientX) || 120;
           const cy = ev.clientY || (ev.touches && ev.touches[0] && ev.touches[0].clientY) || 120;
-          tt.style.left = Math.min(window.innerWidth - 210, Math.max(10, cx + 12)) + 'px';
-          tt.style.top = Math.max(10, cy - 110) + 'px';
+          tt.style.left = Math.min(window.innerWidth - 220, Math.max(10, cx + 14)) + 'px';
+          tt.style.top = Math.max(10, cy - 125) + 'px';
         };
         gEl.addEventListener('mouseenter', showTT);
         gEl.addEventListener('mousemove', showTT);
@@ -1355,55 +1473,17 @@
   function handleClick(e) {
     const t = e.target;
 
-    const sub = t.closest('[data-subtab]');
-    if (sub) {
-      state.subtab = sub.dataset.subtab;
+    // Subtab switch
+    const subBtn = t.closest('[data-subtab]');
+    if (subBtn) {
+      state.subtab = subBtn.dataset.subtab;
       if (state.subtab === 'props') state.view = 'grid';
       updateHash();
       render();
       return;
     }
 
-    const sideBtn = t.closest('[data-action="side"]');
-    if (sideBtn) {
-      state.side = sideBtn.dataset.val;
-      render();
-      return;
-    }
-
-    const sortTh = t.closest('th[data-sort]');
-    if (sortTh && !t.closest('select')) {
-      const k = sortTh.dataset.sort;
-      if (state.sortKey === k) state.sortDir *= -1;
-      else {
-        state.sortKey = k;
-        state.sortDir = (k === 'dvp' || k === 'player' || k === 'team' || k === 'pos') ? 1 : -1;
-      }
-      render();
-      return;
-    }
-
-    const defStatTh = t.closest('th[data-def-stat]');
-    if (defStatTh) {
-      const k = defStatTh.dataset.defStat;
-      if (state.defStat === k) state.defDir *= -1;
-      else { state.defStat = k; state.defDir = 1; }
-      render();
-      return;
-    }
-
-    const defPosBtn = t.closest('[data-def-pos]');
-    if (defPosBtn) { state.defPos = defPosBtn.dataset.defPos; render(); return; }
-
-    const defRangeBtn = t.closest('[data-def-range]');
-    if (defRangeBtn) { state.defRange = defRangeBtn.dataset.defRange; render(); return; }
-
-    const openRow = t.closest('[data-open-player]');
-    if (openRow) {
-      openPlayer(openRow.dataset.openPlayer, openRow.dataset.openProp, state.subtab === 'props' ? state.side : 'o');
-      return;
-    }
-
+    // Back to Props Grid
     if (t.closest('#nba-back-props')) {
       state.view = 'grid';
       updateHash();
@@ -1411,96 +1491,159 @@
       return;
     }
 
-    if (t.closest('#nba-rail-open')) {
-      state.railModal = true; state.railQuery = ''; render(); return;
-    }
-    if (t.id === 'nba-rail-backdrop') {
-      state.railModal = false; render(); return;
-    }
-
-    const railBtn = t.closest('[data-rail-slug]');
-    if (railBtn) {
-      openPlayer(railBtn.dataset.railSlug, state.propType, state.pSide);
+    // Game strip pill
+    const gpill = t.closest('[data-game-pill]');
+    if (gpill) {
+      state.gameId = gpill.dataset.gamePill;
+      render();
       return;
     }
 
-    const pside = t.closest('[data-pside]');
-    if (pside) {
-      state.pSide = pside.dataset.pside;
+    // Stat category pill
+    const cpill = t.closest('[data-cat-pill]');
+    if (cpill) {
+      state.category = cpill.dataset.catPill;
+      render();
+      return;
+    }
+
+    // Grid reset
+    if (t.closest('#nba-grid-reset')) {
+      state.q = '';
+      state.category = 'core';
+      state.gameId = 'all';
+      state.minHit = 0;
+      state.minOdds = 'any';
+      state.book = 'all';
+      render();
+      return;
+    }
+
+    // Grid Over / Under
+    const gside = t.closest('[data-grid-side]');
+    if (gside) {
+      state.side = gside.dataset.gridSide;
+      render();
+      return;
+    }
+
+    // Grid sort
+    const sortTh = t.closest('[data-sort]');
+    if (sortTh && !t.closest('select')) {
+      const k = sortTh.dataset.sort;
+      if (state.sortKey === k) state.sortDir *= -1;
+      else { state.sortKey = k; state.sortDir = (k === 'dvp' || k === 'player') ? 1 : -1; }
+      render();
+      return;
+    }
+
+    // Open Player Research from row
+    const openRow = t.closest('[data-open-player]');
+    if (openRow) {
+      const slug = openRow.dataset.openPlayer;
+      const prop = openRow.dataset.openProp;
+      const ln = openRow.dataset.openLine != null ? Number(openRow.dataset.openLine) : null;
+      openPlayer(slug, prop, state.side, ln);
+      return;
+    }
+
+    // Defensive controls
+    const drange = t.closest('[data-def-range]');
+    if (drange) { state.defRange = drange.dataset.defRange; render(); return; }
+    const dpos = t.closest('[data-def-pos]');
+    if (dpos) { state.defPos = dpos.dataset.defPos; render(); return; }
+    const dstat = t.closest('[data-def-stat]');
+    if (dstat) {
+      const k = dstat.dataset.defStat;
+      if (state.defStat === k) state.defDir *= -1;
+      else { state.defStat = k; state.defDir = 1; }
+      render();
+      return;
+    }
+
+    // Rail & Modal
+    if (t.closest('#nba-rail-open')) { state.railModal = true; state.railQuery = ''; render(); return; }
+    if (t.id === 'nba-rail-modal-bg') { state.railModal = false; render(); return; }
+    const railItem = t.closest('[data-rail-slug]');
+    if (railItem) { openPlayer(railItem.dataset.railSlug, state.propType, state.pSide, null); return; }
+
+    // Player Over / Under
+    const pside = t.closest('[data-player-side]');
+    if (pside) { state.pSide = pside.dataset.playerSide; updateHash(); render(); return; }
+
+    // Hit-Rate Summary Strip window click
+    const wtab = t.closest('[data-win-tab]');
+    if (wtab) { state.window = wtab.dataset.winTab; render(); return; }
+
+    // Line stepper
+    if (t.closest('#nba-line-dec') || t.closest('#nba-line-inc')) {
+      const dir = t.closest('#nba-line-inc') ? 1 : -1;
+      const cur = state.activeLine != null ? Number(state.activeLine) : 0.5;
+      const step = (cur < 6 || ['player_threes', 'player_steals', 'player_blocks', 'player_turnovers', 'player_blocks_steals'].includes(state.propType)) ? 0.5 : 1;
+      state.activeLine = Math.max(0.5, Math.round((cur + dir * step) * 10) / 10);
       updateHash();
       render();
       return;
     }
 
-    const adj = t.closest('[data-adj]');
-    if (adj) {
-      const delta = Number(adj.dataset.adj);
-      state.activeLine = Math.max(0.5, Math.round(((state.activeLine || 0.5) + delta) * 10) / 10);
+    // Alt-line tile
+    const alt = t.closest('[data-alt-line]');
+    if (alt) {
+      state.activeLine = Number(alt.dataset.altLine);
       updateHash();
       render();
       return;
     }
 
-    const altBtn = t.closest('[data-alt-line]');
-    if (altBtn) {
-      state.activeLine = Number(altBtn.dataset.altLine);
-      updateHash();
-      render();
-      return;
-    }
+    // Chart overlay toggles
+    if (t.closest('#nba-tog-avg')) { state.showAvg = !state.showAvg; render(); return; }
+    if (t.closest('#nba-tog-dvp')) { state.showDvp = !state.showDvp; render(); return; }
 
-    const winBtn = t.closest('[data-win]');
-    if (winBtn) {
-      state.window = winBtn.dataset.win;
-      render();
-      return;
-    }
-
-    const ctog = t.closest('[data-ctog]');
-    if (ctog) {
-      if (ctog.dataset.ctog === 'avg') state.showAvg = !state.showAvg;
-      else if (ctog.dataset.ctog === 'dvp') state.showDvp = !state.showDvp;
-      render();
-      return;
-    }
-
+    // Quick filter chips
     const qchip = t.closest('[data-qchip]');
     if (qchip) {
       const id = qchip.dataset.qchip;
       if (id === 'reset') {
         state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
+      } else if (id.startsWith('venue:')) {
+        const v = id.split(':')[1];
+        state.filters.venue = state.filters.venue === v ? null : v;
+      } else if (id.startsWith('rest:')) {
+        const v = id.split(':')[1];
+        state.filters.rest = state.filters.rest === v ? null : v;
+      } else if (id.startsWith('result:')) {
+        const v = id.split(':')[1];
+        state.filters.result = state.filters.result === v ? null : v;
       } else if (id === 'min25') {
         state.filters.min25 = !state.filters.min25;
       } else if (id === 's26Only') {
         state.filters.s26Only = !state.filters.s26Only;
-      } else {
-        const [k, v] = id.split(':');
-        state.filters[k] = state.filters[k] === v ? null : v;
       }
       render();
       return;
     }
 
+    // Market switcher pill
     const spill = t.closest('[data-stat-pill]');
     if (spill) {
       const mKey = spill.dataset.statPill;
       const pl = state.data.players[state.playerSlug];
       state.propType = mKey;
-      state.activeLine = (pl && pl.markets[mKey]) ? pl.markets[mKey].line : 0.5;
+      state.activeLine = (pl && pl.markets[mKey]) ? Number(pl.markets[mKey].line) : 0.5;
       updateHash();
       render();
       return;
     }
 
-    const stab = t.closest('[data-sidetab]');
-    if (stab) { state.sideTab = stab.dataset.sidetab; render(); return; }
-
+    // Side panel DvP window / position / Game Log card tab
     const sdvpW = t.closest('[data-sdvp-win]');
     if (sdvpW) { state.sideDvpWin = sdvpW.dataset.sdvpWin; render(); return; }
-
     const sdvpP = t.closest('[data-sdvp-pos]');
     if (sdvpP) { state.sideDvpPos = sdvpP.dataset.sdvpPos; render(); return; }
+    const lctab = t.closest('[data-logcard-tab]');
+    if (lctab) { state.logCardTab = lctab.dataset.logcardTab; render(); return; }
 
+    // Share Link
     if (t.closest('#nba-share-link')) {
       updateHash();
       const url = location.href;
@@ -1512,11 +1655,12 @@
       return;
     }
 
+    // Copy Image
     const copyBtn = t.closest('#nba-copy-img');
     if (copyBtn) {
       const node = rootEl.querySelector('#nba-export-root');
       if (node && window.ZS_COPY && window.ZS_COPY.copyImage) {
-        window.ZS_COPY.copyImage(node, copyBtn, Math.min(1120, Math.max(760, Math.round(node.getBoundingClientRect().width))));
+        window.ZS_COPY.copyImage(node, copyBtn, Math.min(1180, Math.max(780, Math.round(node.getBoundingClientRect().width))));
       } else {
         toast('Image export unavailable');
       }
