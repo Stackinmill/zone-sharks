@@ -524,7 +524,7 @@
       '</div>' +
       '<select class="nba-sel" id="nba-grid-cat" aria-label="Stat category">' + catOpts + '</select>' +
       '<select class="nba-sel" id="nba-grid-game" aria-label="Game filter">' + gameOpts + '</select>' +
-      '<label class="nba-toggle ' + (state.logsOnly ? 'on' : '') + '"><input type="checkbox" id="nba-grid-logs"' + (state.logsOnly ? ' checked' : '') + '> Logs Only (60 stars)</label>' +
+      (() => { const lc = Object.values(d.players).filter(p => p.has_log).length, tc = Object.keys(d.players).length; return lc === tc ? '<span class="nba-toggle on" title="All players on today\'s slate have full multi-season game logs">All ' + lc + ' Players Logged</span>' : '<label class="nba-toggle ' + (state.logsOnly ? 'on' : '') + '"><input type="checkbox" id="nba-grid-logs"' + (state.logsOnly ? ' checked' : '') + '> Logs Only (' + lc + '/' + tc + ')</label>'; })() +
       '<span class="nba-count">' + rows.length + ' props</span>' +
       '</div>';
 
