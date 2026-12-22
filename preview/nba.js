@@ -69,6 +69,7 @@
     sortKey: 'edge',
     sortDir: -1,
     hrQuick: 'all',  // 'all' | 'l10_70' | 'l10_80' | 'h2h_70'
+    favOnly: false,
     // player research
     playerSlug: null,
     propType: 'player_points',
@@ -89,6 +90,12 @@
       min25: false,
       s26Only: false,
     },
+    mate: null,       // teammate slug for with/without split
+    mateMode: 'without', // 'with' | 'without'
+    showAlt: true,
+    overlayPushed: false,
+    gridScrollY: 0,
+    lastFocusEl: null,
     // defensive matchups
     defPos: 'PG',      // 'ALL' | 'PG' | 'SG' | 'SF' | 'PF' | 'C'
     defRange: 'season',// 'season' | 'last_10' | 'last_5'
@@ -313,11 +320,84 @@
     if (tooltipEl) tooltipEl.classList.remove('on');
   }
 
+  /* ===================== FAVORITES (saved in this browser) ===================== */
+  const FAV_KEY = 'zs_fav_nba_v1';
+  let favSet = null;
+  function favs() {
+    if (favSet) return favSet;
+    favSet = new Set();
+    try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); if (Array.isArray(a)) a.forEach(x => favSet.add(String(x))); } catch (e) {}
+    return favSet;
+  }
+  function favId(slug, mKey) { return slug + '|' + mKey; }
+  function toggleFav(id) {
+    const f = favs();
+    if (f.has(id)) f.delete(id); else f.add(id);
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(f))); } catch (e) {}
+    return f.has(id);
+  }
+  function heartSVG(on) {
+    return '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.1C1.4 8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.6 3.5 4.3 6.9-1.8 4.5-9.3 9.1-9.3 9.1z" fill="' + (on ? '#fb7185' : 'none') + '" stroke="' + (on ? '#fb7185' : 'currentColor') + '" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
+  function favBtnHtml(slug, mKey, extra) {
+    const on = favs().has(favId(slug, mKey));
+    return '<button type="button" class="zs-fav-btn' + (on ? ' on' : '') + (extra ? ' ' + extra : '') + '" data-fav="' + esc(favId(slug, mKey)) + '" aria-pressed="' + on + '" title="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '" aria-label="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '">' + heartSVG(on) + '</button>';
+  }
+
+  /* ===================== TEAMMATE WITH/WITHOUT SPLITS ===================== */
+  // A teammate's log "covers" a date only if that date lies within the span of the
+  // teammate's own logged games for the same team. Games outside that span are never
+  // counted as "without", so a missing log is never treated as proof a player was out.
+  function teamGameDates(team) {
+    const f = state.fieldIdx;
+    const set = new Set();
+    Object.keys(state.data.logs || {}).forEach(slug => {
+      (state.data.logs[slug] || []).forEach(g => { if (g[f.team] === team) set.add(g[f.date]); });
+    });
+    return set;
+  }
+  function teammateInfo(pl, mateSlug) {
+    const f = state.fieldIdx;
+    const log = getLog(mateSlug);
+    const dates = log.filter(g => g[f.team] === pl.team).map(g => g[f.date]).sort();
+    if (!dates.length) return null;
+    return { played: new Set(dates), first: dates[0], last: dates[dates.length - 1], teamDates: teamGameDates(pl.team) };
+  }
+  function mateStatus(info, g, f) {
+    const dt = g[f.date];
+    if (!info || g[f.team] == null) return null;
+    if (dt < info.first || dt > info.last) return null;        // outside teammate's logged span
+    if (!info.teamDates.has(dt)) return null;                    // team game not covered by loaded logs
+    return info.played.has(dt) ? 'with' : 'without';
+  }
+  function teammateOptions(pl, log) {
+    const f = state.fieldIdx;
+    const out = [];
+    Object.values(state.data.players || {}).forEach(tp => {
+      if (tp.slug === pl.slug || tp.team !== pl.team) return;
+      const info = teammateInfo(pl, tp.slug);
+      if (!info) return;
+      let w = 0, wo = 0;
+      log.forEach(g => { const st = mateStatus(info, g, f); if (st === 'with') w++; else if (st === 'without') wo++; });
+      if (w + wo === 0) return;
+      out.push({ slug: tp.slug, name: tp.name, with: w, without: wo, covered: w + wo });
+    });
+    out.sort((a, b) => b.covered - a.covered || a.name.localeCompare(b.name));
+    return out;
+  }
+  function applyMateFilter(log, pl) {
+    if (!state.mate) return log;
+    const f = state.fieldIdx;
+    const info = teammateInfo(pl, state.mate);
+    if (!info) return log;
+    return log.filter(g => mateStatus(info, g, f) === state.mateMode);
+  }
+
+  const REDUCED = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   function updateHash() {
     let h = '#nba';
-    if (state.subtab === 'defensive') {
-      h = '#nba/defensive';
-    } else if (state.view === 'player' && state.playerSlug) {
+    if (state.view === 'player' && state.playerSlug) {
       const params = new URLSearchParams();
       params.set('p', state.playerSlug);
       params.set('m', state.propType || 'player_points');
@@ -326,6 +406,7 @@
       h = '#nba/' + params.toString();
     }
     if (location.hash !== h) history.replaceState(null, '', h);
+    if (h === '#nba' && state.subtab === 'defensive') history.replaceState(null, '', '#nba/defensive');
   }
 
   function parseSubHash(sub) {
@@ -362,10 +443,25 @@
     state.view = 'grid';
   }
 
+  function playerHash() {
+    const params = new URLSearchParams();
+    params.set('p', state.playerSlug);
+    params.set('m', state.propType || 'player_points');
+    if (state.activeLine != null) params.set('l', String(state.activeLine));
+    params.set('s', state.pSide || 'o');
+    return '#nba/' + params.toString();
+  }
+  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : '#nba'; }
+
   function openPlayer(slug, propType, side, customLine) {
     if (!state.data || !state.data.players[slug]) return;
     const pl = state.data.players[slug];
-    state.subtab = 'props';
+    const wasOpen = state.view === 'player';
+    if (!wasOpen) {
+      state.gridScrollY = window.scrollY || window.pageYOffset || 0;
+      state.lastFocusEl = document.activeElement;
+    }
+    state.lastOpenedSlug = slug;
     state.view = 'player';
     state.playerSlug = slug;
     const mKey = (propType && pl.markets[propType])
@@ -376,11 +472,79 @@
     state.activeLine = customLine != null ? Number(customLine) : (pl.markets[mKey] ? pl.markets[mKey].line : 0.5);
     state.sideDvpPos = pl.position;
     state.railModal = false;
-    state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
-    updateHash();
+    if (!wasOpen) {
+      state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
+      state.mate = null;
+      state.mateMode = 'without';
+    }
+    if (!wasOpen) {
+      history.pushState({ zsNbaOverlay: 1 }, '', playerHash());
+      state.overlayPushed = true;
+    } else {
+      history.replaceState(history.state, '', playerHash());
+    }
     render();
-    window.scrollTo(0, 0);
+    if (!wasOpen) {
+      const panel = rootEl.querySelector('.zs-ov-panel');
+      if (panel) { panel.scrollTop = 0; try { panel.focus({ preventScroll: true }); } catch (e) { panel.focus(); } }
+    }
   }
+
+  function restoreGridPosition() {
+    if (!state.restorePending || state.view === 'player') return;
+    state.restorePending = false;
+    window.scrollTo(0, state.gridScrollY || 0);
+    let lf = state.lastFocusEl;
+    if (!lf || !document.contains(lf) || lf === document.body) {
+      const slug = state.lastOpenedSlug;
+      lf = slug ? rootEl.querySelector('[data-open-player="' + slug + '"]') : null;
+      if (lf && !lf.hasAttribute('tabindex')) lf.setAttribute('tabindex', '-1');
+    }
+    if (lf && document.contains(lf)) { try { lf.focus({ preventScroll: true }); } catch (e) {} }
+    state.lastFocusEl = null;
+  }
+
+  function finishCloseOverlay() {
+    state.view = 'grid';
+    state.playerSlug = null;
+    state.railModal = false;
+    state.overlayPushed = false;
+    state.restorePending = true;
+    render();
+    let lf = state.lastFocusEl;
+    if (!lf || !document.contains(lf) || lf === document.body) {
+      const slug = state.lastOpenedSlug;
+      lf = slug ? rootEl.querySelector('[data-open-player="' + slug + '"]') : null;
+      if (lf && !lf.hasAttribute('tabindex')) lf.setAttribute('tabindex', '-1');
+    }
+    if (lf && document.contains(lf)) { try { lf.focus({ preventScroll: true }); } catch (e) {} }
+    state.lastFocusEl = null;
+  }
+
+  function closeOverlay() {
+    if (state.view !== 'player') return;
+    if (state.overlayPushed) {
+      history.back(); // popstate closes the overlay
+    } else {
+      history.replaceState(null, '', baseHash());
+      finishCloseOverlay();
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    if (!rootEl || !state.data) return;
+    const h = decodeURIComponent(location.hash || '');
+    if (!(h === '#nba' || h.startsWith('#nba/'))) return;
+    const sub = h.startsWith('#nba/') ? h.slice(5) : '';
+    const isPlayer = sub.replace(/^\/+/, '').startsWith('p=');
+    if (state.view === 'player' && !isPlayer) { finishCloseOverlay(); return; }
+    if (isPlayer) {
+      const wasOpen = state.view === 'player';
+      parseSubHash(sub);
+      if (!wasOpen) { state.gridScrollY = window.scrollY || 0; state.overlayPushed = false; }
+      render();
+    }
+  });
 
   async function loadData() {
     if (state.data || state.loading) return;
@@ -552,6 +716,7 @@
       if (state.hrQuick === 'h2h_70' && (r.h2h.pct == null || r.h2h.pct < 70)) return false;
       if (minOddsNum != null && (r.price == null || r.price < minOddsNum)) return false;
       if (state.book !== 'all' && r.book !== state.book) return false;
+      if (state.favOnly && !favs().has(favId(r.slug, r.mKey))) return false;
       if (q && !(r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q) || r.opp.toLowerCase().includes(q) || r.mLabel.toLowerCase().includes(q))) return false;
       return true;
     });
@@ -609,7 +774,7 @@
     const booksInRows = new Set();
     allRows.forEach(r => { if (r.book) booksInRows.add(r.book); });
     const bookList = Array.from(booksInRows).sort((a, b) => bookFull(a).localeCompare(bookFull(b)));
-    const anyActive = state.q || state.category !== 'core' || state.gameId !== 'all' || state.minHit > 0 || state.hrQuick !== 'all' || state.minOdds !== 'any' || state.book !== 'all';
+    const anyActive = state.q || state.category !== 'core' || state.gameId !== 'all' || state.minHit > 0 || state.hrQuick !== 'all' || state.favOnly || state.minOdds !== 'any' || state.book !== 'all';
 
     let html = gamesHtml + catHtml + '<div class="nba-controls">' +
       '<div class="nba-seg">' +
@@ -652,12 +817,14 @@
       '</select>' +
       '<button type="button" class="nba-sort-dir" id="nba-grid-sortdir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (state.sortDir === -1 ? '▼ Desc' : '▲ Asc') + '</button>' +
       '</div>' +
+      '<button type="button" class="nba-chip-btn zs-fav-filter' + (state.favOnly ? ' on' : '') + '" id="nba-fav-filter" aria-pressed="' + state.favOnly + '">' + heartSVG(state.favOnly) + ' Favorites <span>' + favs().size + '</span></button>' +
       (anyActive ? '<button class="nba-reset-btn" id="nba-grid-reset">Reset</button>' : '') +
       '<span class="nba-count">' + rows.length.toLocaleString() + ' props</span>' +
       '</div>';
 
     // 4. High-Density Dense Sortable Table
     html += '<div class="nba-table-wrap"><table class="nba-tbl"><thead><tr>' +
+      '<th class="zs-fav-th" aria-label="Favorite"><span aria-hidden="true">♥</span></th>' +
       '<th class="' + thCls('edge') + '" data-sort="edge">Edge' + arrow('edge') + '</th>' +
       '<th class="' + thCls('player', 'l') + '" data-sort="player">Player' + arrow('player') + '</th>' +
       '<th class="' + thCls('prop', 'l') + '" data-sort="prop">Prop' + arrow('prop') + '</th>' +
@@ -679,7 +846,7 @@
       '</tr></thead><tbody>';
 
     if (!rows.length) {
-      html += '<tr><td colspan="13"><div class="nba-empty">No props match the current filters. Try loosening Hit Rate, Odds, or Book.</div></td></tr>';
+      html += '<tr><td colspan="14"><div class="nba-empty">No props match the current filters. Try loosening Hit Rate, Odds, or Book.</div></td></tr>';
     } else {
       const cap = Math.min(rows.length, 300);
       for (let i = 0; i < cap; i++) {
@@ -703,6 +870,7 @@
         const deltaStr = r.avgDelta != null ? ((r.avgDelta >= 0 ? '+' : '') + r.avgDelta.toFixed(1)) : '—';
 
         html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.mKey) + '" data-open-line="' + r.line + '">' +
+          '<td class="zs-fav-td">' + favBtnHtml(r.slug, r.mKey) + '</td>' +
           '<td>' + edgeGauge + '</td>' +
           '<td class="l"><div class="nba-pl-cell">' +
           '<span class="nba-av" style="--ring-col:' + ringCol + '"><img src="' + esc(r.headshot) + '" alt="' + esc(r.name) + '" loading="lazy"></span>' +
@@ -762,23 +930,22 @@
     });
     const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
     const rawMax = Math.max(line * 1.25, ...vals, 4);
-    const maxVal = rawMax * 1.12; // extra breathing room at top so value + DvP labels never clip
+    const maxVal = rawMax * 1.14;
 
     const n = games.length;
-    const minBarSlot = n > 24 ? 32 : n > 14 ? 42 : 58;
-    const padL = 34, padR = 48, padT = state.showDvp ? 38 : 24, padB = 54;
+    const minBarSlot = n > 24 ? 34 : n > 14 ? 46 : 64;
+    const padL = 34, padR = 48, padT = 30, padB = 54;
     const plotW = Math.max(580, n * minBarSlot);
     const W = padL + plotW + padR;
-    const H = 292;
+    const H = 300;
     const plotH = H - padT - padB;
 
     const yOf = v => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
     const ly = yOf(line);
     const ay = yOf(avg);
 
-    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
 
-    // Horizontal grid lines
     const ticks = 4;
     for (let i = 0; i <= ticks; i++) {
       const tv = (maxVal / ticks) * i;
@@ -787,15 +954,15 @@
       svg += '<text x="' + (padL - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" fill="#64748b" font-size="10">' + Math.round(tv) + '</text>';
     }
 
-    // Average line drawn behind bars
     if (state.showAvg) {
       svg += '<line x1="' + padL + '" y1="' + ay.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ay.toFixed(1) + '" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="4 4" stroke-opacity="0.8"/>';
     }
 
-    // Bars
     const slot = plotW / n;
-    const barW = Math.max(12, Math.min(36, slot * 0.60));
+    const barW = Math.max(14, Math.min(64, slot * 0.8)); // wide flat bars
     const baseY = padT + plotH;
+    let anyRank = false;
+    const scrub = [];
 
     for (let i = 0; i < n; i++) {
       const g = games[i];
@@ -805,16 +972,16 @@
       const y = yOf(v);
       const bh = Math.max(3, baseY - y);
       const isPush = v === line;
+      const over = v > line;
       const hit = !isPush && ((side === 'o' && v > line) || (side === 'u' && v < line));
-      const fill = isPush ? '#f59e0b' : (hit ? '#22c55e' : '#ef4444');
+      const fill = isPush ? '#d97706' : (hit ? '#1f9d4d' : '#c9302c');
 
       const opp = g[f.opp] || '';
       const mins = g[f.minutes] != null ? Math.round(Number(g[f.minutes])) + 'm' : '—';
       const dvp = state.showDvp ? getDvpEntry(dvpKey, pos, opp, 'season') : null;
-      const dvpCol = dvp ? (dvp.cls === 'g' ? '#4ade80' : dvp.cls === 'a' ? '#fbbf24' : '#f87171') : '#64748b';
+      if (dvp) anyRank = true;
 
-      // Rounded top corners only via path
-      const rad = Math.min(4, barW / 2, bh);
+      const rad = Math.min(3, barW / 2, bh);
       const dPath = 'M ' + x.toFixed(1) + ' ' + baseY.toFixed(1) +
         ' L ' + x.toFixed(1) + ' ' + (y + rad).toFixed(1) +
         ' Q ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + rad).toFixed(1) + ' ' + y.toFixed(1) +
@@ -823,31 +990,45 @@
         ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
 
       svg += '<g class="nba-bar-g" data-gidx="' + i + '">';
-      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '" fill-opacity="0.9"/>';
+      svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
+      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
 
-      // Bold Value label cleanly above bar (avoid colliding with target line)
-      let valY = y - 6;
-      if (Math.abs(valY - ly) < 9) valY = ly - 8;
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="middle" fill="#f1f5f9" font-size="11.5" font-weight="700">' + v + '</text>';
-
-      // Optional DvP Rank cleanly above value label
-      if (state.showDvp && dvp) {
-        const ry = Math.max(12, valY - 13);
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + ry.toFixed(1) + '" text-anchor="middle" fill="' + dvpCol + '" font-size="9" font-weight="700">#' + dvp.rank + '</text>';
+      // Value printed inside the bar when it fits, otherwise just above it
+      const inside = bh >= 24;
+      if (inside) {
+        let vyIn = y + 16;
+        if (Math.abs((vyIn - 4) - ly) < 8) vyIn = Math.min(baseY - 5, ly + 15); // keep the value clear of the line
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + (barW >= 30 ? 13 : 11) + '" font-weight="800">' + v + '</text>';
+      } else {
+        let valY = y - 5;
+        if (valY > ly - 9 && valY < ly + 12) valY = ly - 9; // keep the value clear of the line and its badge
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800">' + v + '</text>';
       }
 
-      // Opponent + Date + Minutes below bar
+      // Opponent defensive rank (current season) above the bar, yellow R:#
+      if (state.showDvp && dvp) {
+        svg += '<text class="zs-bar-rank" x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-size="10" font-weight="800">R:' + dvp.rank + '</text>';
+      }
+
       const prefix = g[f.home] ? 'vs ' : '@ ';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">' + (n <= 16 ? prefix : '') + esc(opp) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
       svg += '</g>';
+
+      const resStr = (g[f.win] ? 'W' : 'L') + ' ' + g[f.team_score] + '-' + g[f.opp_score];
+      scrub.push({
+        cx: +(cx / W * 100).toFixed(3),
+        date: g[f.date], opp: (g[f.home] ? 'vs ' : '@ ') + opp, v: v,
+        res: isPush ? 'push' : (hit ? 'hit' : 'miss'),
+        ou: isPush ? 'Push · on the line' : (over ? 'Over ' + line : (v < line ? 'Under ' + line : 'Push · on the line')),
+        hitLbl: isPush ? 'Push' : (hit ? (side === 'o' ? 'Over hit' : 'Under hit') : (side === 'o' ? 'Over missed' : 'Under missed')),
+        extra: resStr + ' · ' + mins + (dvp ? ' · R:' + dvp.rank : ''),
+      });
     }
 
-    // Active Prop Target Line (drawn over bars for crispness)
     svg += '<line x1="' + padL + '" y1="' + ly.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ly.toFixed(1) + '" stroke="#f59e0b" stroke-width="2" stroke-dasharray="6 3"/>';
 
-    // Right-side Avg & Line badges (collision-avoided)
     if (state.showAvg) {
       let badgeAy = ay;
       if (Math.abs(badgeAy - ly) < 19) badgeAy = ay < ly ? ly - 20 : ly + 20;
@@ -859,7 +1040,13 @@
     svg += '<text x="' + (W - padR + 24) + '" y="' + (ly + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-size="10" font-weight="700">' + line + '</text>';
 
     svg += '</svg>';
-    return svg;
+    const legend = (state.showDvp && anyRank)
+      ? '<div class="zs-rank-legend"><b>R:#</b> = opponent\'s <u>current</u> 2026-27 season defensive rank vs ' + esc(pos) + ' (1 = allows the least, easiest for ' + (dvpKey === 'turnovers' ? 'turnovers' : 'overs') + '). It is today\'s rank, not the rank on that game\'s date.</div>'
+      : '';
+    return '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '" aria-valuenow="' + n + '">' +
+      svg +
+      '<div class="zs-scrub-line" hidden></div><div class="zs-scrub-read" hidden aria-live="polite"></div>' +
+      '</div>' + legend;
   }
 
   function buildAltLadder(games, propType, activeLine, side, mk) {
@@ -919,7 +1106,7 @@
     const side = state.pSide;
 
     const rawLog = getLog(pl.slug);
-    const filteredLog = applyQuickFilters(rawLog, state.filters);
+    const filteredLog = applyMateFilter(applyQuickFilters(rawLog, state.filters), pl);
     const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
     const winStats = calcStats(winGames, propType, line, side);
 
@@ -988,7 +1175,7 @@
       '<button class="nba-back-btn no-capture" id="nba-back-props">← Props</button>' +
       '<div class="nba-big-av" style="--ring-col:' + teamColor(pl.team) + '"><img src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
       '<div>' +
-      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span></div>' +
+      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span> ' + favBtnHtml(pl.slug, propType, 'zs-fav-head no-capture') + '</div>' +
       '<div class="nba-phead-meta">' +
       (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(pl.team) + '">' : '') +
       '<b>' + esc(pl.team) + '</b> ' + esc(gameLine) +
@@ -1019,6 +1206,22 @@
     qchips.forEach(c => {
       qfHtml += '<button class="nba-qchip' + (c.on ? ' on' : '') + '" data-qchip="' + c.id + '">' + esc(c.lbl) + ' <span>' + c.n + '</span></button>';
     });
+    // With/without teammate split (only teammates whose loaded logs cover these games)
+    const mateOpts = teammateOptions(pl, applyQuickFilters(rawLog, state.filters));
+    if (state.mate && !mateOpts.some(m => m.slug === state.mate)) state.mate = null;
+    if (mateOpts.length) {
+      const sel = mateOpts.find(m => m.slug === state.mate);
+      qfHtml += '<span class="zs-mate-ctl no-capture"><label for="nba-mate-sel">Teammate</label>' +
+        '<select id="nba-mate-sel" class="nba-sel" aria-label="With or without teammate">' +
+        '<option value="">Any teammate status</option>' +
+        mateOpts.map(m => '<option value="' + esc(m.slug) + '"' + (state.mate === m.slug ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') +
+        '</select>' +
+        (sel ? '<span class="nba-seg zs-mate-mode">' +
+          '<button type="button" data-mate-mode="with" class="' + (state.mateMode === 'with' ? 'on' : '') + '">With <span>' + sel.with + '</span></button>' +
+          '<button type="button" data-mate-mode="without" class="' + (state.mateMode === 'without' ? 'on' : '') + '">Without <span>' + sel.without + '</span></button>' +
+          '</span><span class="zs-mate-n">' + sel.covered + ' covered games · showing ' + filteredLog.length + '</span>' : '') +
+        '</span>';
+    }
     qfHtml += '</div>';
 
     // Bar Chart SVG
@@ -1034,7 +1237,7 @@
       { k: 'S25', l: '2025-26', gs: sl.s25 },
       { k: 'H2H', l: 'H2H ' + pl.opponent, gs: sl.h2h },
     ];
-    let stripHtml = '<div class="nba-hr-strip">';
+    let stripHtml = '<div class="nba-hr-strip zs-tabs">';
     stripDefs.forEach(td => {
       const st = calcStats(td.gs, propType, line, side);
       const c = hrStyle(st.pct);
@@ -1054,17 +1257,20 @@
 
     // Alt-Line Ladder
     const altLadder = buildAltLadder(winGames, propType, line, side, mk);
+    const hasPostedAlts = !!(mk && Array.isArray(mk.alt_lines) && mk.alt_lines.length > 1);
     let altHtml = '<div class="nba-alt-section"><div class="nba-alt-head">' +
-      '<b>Alternate Lines</b><span>' + (side === 'o' ? 'Over' : 'Under') + ' · ' + esc(state.window) + ' Hit Rate · Live / Fair Odds</span></div>' +
-      '<div class="nba-alt-ladder">';
-    altLadder.forEach(a => {
+      '<b>Alternate Lines</b><span>' + (side === 'o' ? 'Over' : 'Under') + ' · ' + esc(state.window) + ' Hit Rate · Live / Fair Odds</span>' +
+      (hasPostedAlts ? '<button type="button" class="zs-switch no-capture' + (state.showAlt ? ' on' : '') + '" id="nba-alt-switch" role="switch" aria-checked="' + state.showAlt + '"><i></i><span>Show Alt Lines</span></button>' : '') +
+      '</div>' +
+      (hasPostedAlts && !state.showAlt ? '' : '<div class="nba-alt-ladder">');
+    if (!(hasPostedAlts && !state.showAlt)) altLadder.forEach(a => {
       altHtml += '<button class="nba-alt-tile' + (a.active ? ' on' : '') + '" style="' + altTileStyle(a.pct) + '" data-alt-line="' + a.line + '">' +
         '<div class="nba-alt-line">' + a.line + '</div>' +
         '<div class="nba-alt-pct">' + (a.pct != null ? a.pct + '%' : '—') + '</div>' +
         '<div class="nba-alt-odds">' + esc(a.odds) + (a.isLive ? ' <span class="nba-alt-live">LIVE</span>' : '') + '</div>' +
         '</button>';
     });
-    altHtml += '</div></div>';
+    altHtml += (hasPostedAlts && !state.showAlt ? '' : '</div>') + '</div>';
 
     const leftChartCard = '<div class="nba-card">' +
       '<div class="nba-chart-head">' +
@@ -1113,10 +1319,32 @@
         '</div></div></div>';
     }
 
+    const alignedEdge = (mk && mk.edge != null && mk.edge_side === side) ? Number(mk.edge) : null;
+    const kpiScore = alignedEdge != null ? Math.min(99, Math.round(50 + alignedEdge * 2.2)) : null;
+    const kpiEdgeTxt = alignedEdge != null ? (alignedEdge >= 0 ? '+' : '') + alignedEdge.toFixed(1) + '%' : '—';
+    const hrTxt = winStats.pct != null ? winStats.pct + '%' : '—';
+    const winLbl = ({ L5: 'L5', L10: 'L10', L20: 'L20', S26: '2026-27', S25: '2025-26', H2H: 'H2H', ALL: 'All' })[state.window] || state.window;
+    const kpiHtml = '<div class="zs-kpi3">' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">Shark Edge</div>' +
+      '<div class="zs-kpi-v" style="color:' + (kpiScore == null ? '#94a3b8' : kpiScore >= 65 ? '#4ade80' : kpiScore >= 50 ? '#fbbf24' : '#f87171') + '">' +
+      (kpiScore != null ? '<span data-count="' + kpiScore + '">' + kpiScore + '</span>' : '—') + '</div>' +
+      '<div class="zs-meter"><i data-fill="' + (kpiScore != null ? kpiScore : 0) + '" style="width:' + (kpiScore != null ? kpiScore : 0) + '%"></i></div>' +
+      '<div class="zs-kpi-s">' + (alignedEdge != null ? 'Edge ' + kpiEdgeTxt + ' · ' + (side === 'o' ? 'Over' : 'Under') : 'No edge posted for this side') + '</div></div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(winLbl) + ' Hit Rate</div>' +
+      '<div class="zs-kpi-v" style="color:' + hrStyle(winStats.pct).fg + '">' + (winStats.pct != null ? '<span data-count="' + winStats.pct + '" data-suffix="%">' + winStats.pct + '%</span>' : '—') + '</div>' +
+      '<div class="zs-meter"><i data-fill="' + (winStats.pct != null ? winStats.pct : 0) + '" style="width:' + (winStats.pct != null ? winStats.pct : 0) + '%"></i></div>' +
+      '<div class="zs-kpi-s">' + (winStats.total ? winStats.hits + '/' + winStats.total + ' games' : 'No games') + ' · ' + (side === 'o' ? 'Over' : 'Under') + ' ' + esc(line) + '</div></div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">Graph Avg</div>' +
+      '<div class="zs-kpi-v" style="color:#22d3ee">' + (winStats.avg != null ? '<span data-count="' + winStats.avg.toFixed(1) + '" data-dec="1">' + fmtNum(winStats.avg) + '</span>' : '—') + '</div>' +
+      '<div class="zs-meter cyan"><i data-fill="' + (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0) + '" style="width:' + (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0) + '%"></i></div>' +
+      '<div class="zs-kpi-s">' + (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs line ' + line) : '—') + (avgMin != null ? ' · ' + fmtNum(avgMin) + ' min' : '') + '</div></div>' +
+      '</div>';
+
     return '<div class="nba-player-layout">' +
       railHtml +
       '<div id="nba-export-root" class="nba-export-wrap">' +
       headerHtml +
+      kpiHtml +
       '<div class="nba-main-grid">' + leftChartCard + rightSideStack + '</div>' +
       '</div></div>' + modalHtml;
   }
@@ -1371,9 +1599,230 @@
   }
 
   /* ===================== SHELL RENDER & EVENTS ===================== */
+  /* ===================== MOTION ===================== */
+  let prevTabRect = null;
+  function finishAnimations() {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('[data-count]').forEach(el => {
+      if (el._zsRaf) cancelAnimationFrame(el._zsRaf);
+      el._zsRaf = null;
+      el.textContent = el.dataset.final != null ? el.dataset.final : el.textContent;
+    });
+    rootEl.querySelectorAll('[data-fill]').forEach(el => { el.style.transition = 'none'; el.style.width = el.dataset.fill + '%'; });
+    rootEl.querySelectorAll('.zs-tab-ind').forEach(el => el.style.transition = 'none');
+    rootEl.querySelectorAll('.zs-tab-ghost').forEach(g => g.remove());
+    rootEl.querySelectorAll('.zs-tab-sliding').forEach(g => g.classList.remove('zs-tab-sliding'));
+    rootEl.querySelectorAll('.zs-chart-enter').forEach(c => { c.classList.remove('zs-chart-enter'); if (c.getAnimations) c.getAnimations({ subtree: true }).forEach(a => { try { a.finish(); } catch (e) {} }); });
+    rootEl.querySelectorAll('.zs-ov-panel *').forEach(el => { if (el.getAnimations) el.getAnimations().forEach(a => { if (a.effect && a.effect.getTiming && a.effect.getTiming().iterations !== Infinity) { try { a.finish(); } catch (e) {} } }); });
+  }
+  function animateCounts(scope) {
+    const reduce = REDUCED();
+    scope.querySelectorAll('[data-count]').forEach(el => {
+      const finalTxt = el.textContent;
+      el.dataset.final = finalTxt;
+      const target = Number(el.dataset.count);
+      if (reduce || !isFinite(target)) return;
+      const dec = Number(el.dataset.dec || 0);
+      const suffix = el.dataset.suffix || '';
+      const dur = 380, t0 = performance.now();
+      const tick = now => {
+        const k = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - k, 3);
+        if (k >= 1) { el.textContent = finalTxt; el._zsRaf = null; return; }
+        el.textContent = (target * eased).toFixed(dec) + suffix;
+        el._zsRaf = requestAnimationFrame(tick);
+      };
+      el._zsRaf = requestAnimationFrame(tick);
+    });
+    scope.querySelectorAll('[data-fill]').forEach(el => {
+      if (reduce) return;
+      el.style.transition = 'none';
+      el.style.width = '0%';
+      void el.offsetWidth;
+      el.style.transition = 'width 380ms cubic-bezier(.2,.7,.3,1)';
+      el.style.width = el.dataset.fill + '%';
+    });
+  }
+  function placeTabIndicator(strip, animate) {
+    if (!strip) return;
+    let ind = strip.querySelector('.zs-tab-ind');
+    if (!ind) { ind = document.createElement('span'); ind.className = 'zs-tab-ind'; ind.setAttribute('aria-hidden', 'true'); strip.appendChild(ind); }
+    const on = strip.querySelector('.on[data-win-tab], .on[data-range]');
+    if (!on) { ind.style.opacity = '0'; return; }
+    const r = { left: on.offsetLeft, top: on.offsetTop, width: on.offsetWidth, height: on.offsetHeight };
+    const from = animate && prevTabRect && !REDUCED() ? prevTabRect : null;
+    ind.style.transition = 'none';
+    const set = q => { ind.style.left = q.left + 'px'; ind.style.top = q.top + 'px'; ind.style.width = q.width + 'px'; ind.style.height = q.height + 'px'; ind.style.opacity = '1'; };
+    if (from) {
+      set(from);
+      void ind.offsetWidth;
+      ind.style.transition = 'left 260ms cubic-bezier(.2,.7,.3,1), top 260ms cubic-bezier(.2,.7,.3,1), width 260ms cubic-bezier(.2,.7,.3,1), height 260ms cubic-bezier(.2,.7,.3,1)';
+    }
+    set(r);
+    prevTabRect = r;
+  }
+  let tabJustChanged = false;
+
+  /* scrubber */
+  function bindScrub(scope) {
+    scope.querySelectorAll('.zs-scrub').forEach(box => {
+      let data = [];
+      try { data = JSON.parse(box.dataset.scrub || '[]'); } catch (e) {}
+      if (!data.length) return;
+      const lineEl = box.querySelector('.zs-scrub-line');
+      const readEl = box.querySelector('.zs-scrub-read');
+      const svg = box.querySelector('svg');
+      let cur = -1;
+      const show = idx => {
+        idx = Math.max(0, Math.min(data.length - 1, idx));
+        cur = idx;
+        const d = data[idx];
+        const boxR = box.getBoundingClientRect();
+        const svgR = svg.getBoundingClientRect();
+        const x = svgR.left - boxR.left + box.scrollLeft + svgR.width * d.cx / 100;
+        lineEl.hidden = false; readEl.hidden = false;
+        lineEl.style.left = x + 'px';
+        lineEl.className = 'zs-scrub-line ' + d.res;
+        readEl.className = 'zs-scrub-read ' + d.res;
+        readEl.innerHTML = '<div class="zs-sr-top">' + esc(d.date) + ' · ' + esc(d.opp) + '</div>' +
+          '<div class="zs-sr-val">' + esc(d.v) + '</div>' +
+          '<div class="zs-sr-ou">' + esc(d.ou) + ' · <b>' + esc(d.hitLbl) + '</b></div>' +
+          '<div class="zs-sr-x">' + esc(d.extra) + '</div>';
+        const rw = readEl.offsetWidth || 150;
+        let left = x + 12;
+        const visRight = box.scrollLeft + box.clientWidth;
+        if (left + rw > visRight - 4) left = x - rw - 12;
+        readEl.style.left = Math.max(box.scrollLeft + 2, left) + 'px';
+        box.setAttribute('aria-valuenow', String(idx + 1));
+        box.setAttribute('aria-valuetext', d.date + ' ' + d.opp + ', ' + d.v + ', ' + d.ou + ', ' + d.hitLbl);
+        svg.querySelectorAll('.nba-bar-g, .nfl-bar-g').forEach(g => g.classList.toggle('zs-scrub-on', Number(g.dataset.gidx != null ? g.dataset.gidx : g.dataset.barIdx) === idx));
+      };
+      const hide = () => {
+        lineEl.hidden = true; readEl.hidden = true; cur = -1;
+        svg.querySelectorAll('.zs-scrub-on').forEach(g => g.classList.remove('zs-scrub-on'));
+      };
+      const idxAt = clientX => {
+        const svgR = svg.getBoundingClientRect();
+        const pct = (clientX - svgR.left) / svgR.width * 100;
+        let best = 0, bd = Infinity;
+        data.forEach((d, i) => { const dd = Math.abs(d.cx - pct); if (dd < bd) { bd = dd; best = i; } });
+        return best;
+      };
+      let pid = null, sx = 0, sy = 0, axis = null;
+      box.addEventListener('pointerdown', ev => {
+        pid = ev.pointerId; sx = ev.clientX; sy = ev.clientY;
+        axis = ev.pointerType === 'mouse' ? 'x' : null;
+        if (ev.pointerType === 'mouse') show(idxAt(ev.clientX));
+      });
+      box.addEventListener('pointermove', ev => {
+        if (ev.pointerType === 'mouse') { show(idxAt(ev.clientX)); return; }
+        if (pid !== ev.pointerId) return;
+        if (axis == null) {
+          const dx = Math.abs(ev.clientX - sx), dy = Math.abs(ev.clientY - sy);
+          if (dx < 6 && dy < 6) return;
+          axis = dx > dy ? 'x' : 'y';
+          if (axis === 'x') { try { box.setPointerCapture(pid); } catch (e) {} }
+        }
+        if (axis === 'x') { ev.preventDefault(); show(idxAt(ev.clientX)); }
+      });
+      const end = ev => {
+        if (ev.pointerType !== 'mouse' && pid === ev.pointerId && axis == null) show(idxAt(ev.clientX)); // tap
+        pid = null; axis = null;
+      };
+      box.addEventListener('pointerup', end);
+      box.addEventListener('pointercancel', () => { pid = null; axis = null; });
+      box.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); });
+      box.addEventListener('keydown', ev => {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          const start = cur < 0 ? data.length - 1 : cur;
+          show(cur < 0 ? start : start + (ev.key === 'ArrowRight' ? 1 : -1));
+        } else if (ev.key === 'Home') { ev.preventDefault(); show(0); }
+        else if (ev.key === 'End') { ev.preventDefault(); show(data.length - 1); }
+        else if (ev.key === 'Escape' && cur >= 0) { hide(); }
+      });
+      box.addEventListener('focus', () => { if (cur < 0) show(data.length - 1); });
+    });
+  }
+
+  /* overlay keyboard: Esc + focus trap */
+  document.addEventListener('keydown', ev => {
+    if (!rootEl || state.view !== 'player') return;
+    const ov = rootEl.querySelector('.zs-ov-panel');
+    if (!ov) return;
+    if (ev.key === 'Escape') {
+      if (state.railModal) { state.railModal = false; render(); return; }
+      ev.preventDefault(); closeOverlay(); return;
+    }
+    if (ev.key === 'Tab') {
+      const f = Array.from(ov.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => el.offsetParent !== null && !el.disabled);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (ev.shiftKey && (document.activeElement === first || document.activeElement === ov)) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    }
+  });
+
+  function slideTabHighlight(strip, animate) {
+    const on = strip && strip.querySelector('.on[data-win-tab]');
+    if (on) {
+      const rect = { left: on.offsetLeft, top: on.offsetTop, width: on.offsetWidth, height: on.offsetHeight };
+      if (animate && prevTabRect && !REDUCED()) {
+        const dx = prevTabRect.left - rect.left, dy = prevTabRect.top - rect.top;
+        if (dx || dy) {
+          strip.querySelectorAll('.zs-tab-ghost').forEach(g => g.remove());
+          const ghost = document.createElement('span');
+          ghost.className = 'zs-tab-ghost';
+          ghost.setAttribute('aria-hidden', 'true');
+          ghost.style.left = rect.left + 'px'; ghost.style.top = rect.top + 'px';
+          ghost.style.width = rect.width + 'px'; ghost.style.height = rect.height + 'px';
+          strip.appendChild(ghost);
+          on.classList.add('zs-tab-sliding');
+          const anim = ghost.animate([
+            { transform: 'translate(' + dx + 'px,' + dy + 'px)', width: prevTabRect.width + 'px', height: prevTabRect.height + 'px' },
+            { transform: 'translate(0,0)' }
+          ], { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)' });
+          const done = () => { ghost.remove(); on.classList.remove('zs-tab-sliding'); };
+          anim.onfinish = done; anim.oncancel = done;
+        }
+      }
+      prevTabRect = rect;
+    }
+  }
+
+  function afterRenderMotion() {
+    if (!rootEl) return;
+    const ov = rootEl.querySelector('.zs-ov-panel');
+    if (!ov) { prevTabRect = null; return; }
+    animateCounts(ov);
+    slideTabHighlight(ov.querySelector('.zs-tabs'), tabJustChanged);
+    tabJustChanged = false;
+    const chart = ov.querySelector('.nba-svg-wrap');
+    if (chart && ov.dataset.tabAnim === '1' && !REDUCED()) {
+      chart.classList.remove('zs-chart-enter'); void chart.offsetWidth; chart.classList.add('zs-chart-enter');
+    }
+    bindScrub(ov);
+    if (prevPanelScroll) ov.scrollTop = prevPanelScroll;
+    const sc = ov.querySelector('#nba-chart-svg .zs-scrub');
+    if (sc && prevChartScroll) sc.scrollLeft = prevChartScroll;
+    if (sc && sc.scrollWidth > sc.clientWidth + 4 && (!prevPanelHad || chartScrollKey !== prevChartScrollKey)) sc.scrollLeft = sc.scrollWidth;
+    prevChartScrollKey = chartScrollKey;
+    if (focusKey) { const el = ov.querySelector(focusKey); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
+  }
+
+  let prevPanelScroll = 0, prevChartScroll = 0, focusKey = null;
+  let chartScrollKey = null, prevChartScrollKey = null, prevPanelHad = false;
   function render() {
     if (!rootEl) return;
     hideTooltip();
+    const prevPanel = rootEl.querySelector('.zs-ov-panel');
+    prevPanelScroll = prevPanel ? prevPanel.scrollTop : 0;
+    const prevChart = rootEl.querySelector('#nba-chart-svg .zs-scrub');
+    chartScrollKey = state.view === 'player' ? [state.playerSlug, state.propType, state.window].join('|') : null;
+    prevPanelHad = !!prevPanel;
+    prevChartScroll = prevChart ? prevChart.scrollLeft : 0;
+    const ae = document.activeElement;
+    focusKey = prevPanel && ae && prevPanel.contains(ae) ? (ae.id ? '#' + ae.id : (ae.dataset.winTab ? '[data-win-tab="' + ae.dataset.winTab + '"]' : (ae.dataset.statPill ? '[data-stat-pill="' + ae.dataset.statPill + '"]' : (ae.classList.contains('zs-scrub') ? '.zs-scrub' : null)))) : null;
 
     if (state.loading) {
       rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Loading NBA StatRankings slate...</div></div>';
@@ -1392,10 +1841,18 @@
     let bodyHtml = '';
     if (state.subtab === 'defensive') {
       bodyHtml = renderDefensiveMatchups();
-    } else if (state.view === 'player' && state.playerSlug) {
-      bodyHtml = renderPlayerResearch();
     } else {
       bodyHtml = renderPropsGrid();
+    }
+    const overlayOpen = state.subtab !== 'defensive' ? (state.view === 'player' && state.playerSlug) : (state.view === 'player' && state.playerSlug);
+    let overlayHtml = '';
+    if (overlayOpen) {
+      overlayHtml = '<div class="zs-ov" id="nba-ov">' +
+        '<div class="zs-ov-backdrop" data-zs-ov-close="1"></div>' +
+        '<div class="zs-ov-panel" role="dialog" aria-modal="true" aria-label="Player research" tabindex="-1" data-tab-anim="' + (tabJustChanged ? '1' : '0') + '">' +
+        '<button type="button" class="zs-ov-x no-capture" data-zs-ov-close="1" aria-label="Close player research" title="Close (Esc)">✕</button>' +
+        renderPlayerResearch() +
+        '</div></div>';
     }
 
     rootEl.innerHTML = '<div class="nba-shell">' +
@@ -1416,12 +1873,21 @@
       '<div class="nba-promo-foot">' +
       '<span>Zone Sharks NBA Research · Powered by live StatRankings projections, 3-season game logs &amp; 30-team DvP</span>' +
       '<span>Want full StatRankings access? <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">Use code WP for 20% off →</a></span>' +
-      '</div></div>';
+      '</div>' + overlayHtml + '</div>';
 
+    document.body.classList.toggle('zs-ov-lock', !!overlayOpen);
     bindInteractive();
+    afterRenderMotion();
+    if (state.restorePending && state.view !== 'player') setTimeout(restoreGridPosition, 0);
   }
 
   function bindInteractive() {
+    const mateSel = rootEl.querySelector('#nba-mate-sel');
+    if (mateSel) mateSel.addEventListener('change', ev => {
+      state.mate = ev.target.value || null;
+      if (state.mate) state.mateMode = 'without';
+      render();
+    });
     const gq = rootEl.querySelector('#nba-grid-q');
     if (gq) {
       gq.addEventListener('input', e => {
@@ -1469,9 +1935,9 @@
       });
     }
 
-    // Bar chart hover/tap tooltips
+    // Bar chart hover/tap tooltips (replaced by the drag/hover scrubber when present)
     const svgWrap = rootEl.querySelector('#nba-chart-svg');
-    if (svgWrap && state.view === 'player' && state.playerSlug) {
+    if (svgWrap && !svgWrap.querySelector('.zs-scrub') && state.view === 'player' && state.playerSlug) {
       const pl = state.data.players[state.playerSlug];
       const filteredLog = applyQuickFilters(getLog(pl.slug), state.filters);
       const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
@@ -1526,10 +1992,8 @@
     }
 
     // Back to Props Grid
-    if (t.closest('#nba-back-props')) {
-      state.view = 'grid';
-      updateHash();
-      render();
+    if (t.closest('#nba-back-props') || t.closest('[data-zs-ov-close]')) {
+      closeOverlay();
       return;
     }
 
@@ -1563,6 +2027,7 @@
       state.gameId = 'all';
       state.minHit = 0;
       state.hrQuick = 'all';
+      state.favOnly = false;
       state.minOdds = 'any';
       state.book = 'all';
       render();
@@ -1591,6 +2056,30 @@
       render();
       return;
     }
+
+    // Favorites
+    const favBtn = t.closest('[data-fav]');
+    if (favBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const on = toggleFav(favBtn.dataset.fav);
+      const id = favBtn.dataset.fav;
+      rootEl.querySelectorAll('[data-fav]').forEach(b => {
+        if (b.dataset.fav !== id) return;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+        b.title = on ? 'Remove from Favorites' : 'Add to Favorites';
+        b.innerHTML = heartSVG(on);
+      });
+      const ff = rootEl.querySelector('#nba-fav-filter');
+      if (ff) ff.innerHTML = heartSVG(state.favOnly) + ' Favorites <span>' + favs().size + '</span>';
+      if (state.favOnly && !on) render();
+      return;
+    }
+    if (t.closest('#nba-fav-filter')) { state.favOnly = !state.favOnly; render(); return; }
+    if (t.closest('#nba-alt-switch')) { state.showAlt = !state.showAlt; render(); return; }
+    const mm = t.closest('[data-mate-mode]');
+    if (mm) { state.mateMode = mm.dataset.mateMode; render(); return; }
 
     // Open Player Research from row
     const openRow = t.closest('[data-open-player]');
@@ -1628,7 +2117,7 @@
 
     // Hit-Rate Summary Strip window click
     const wtab = t.closest('[data-win-tab]');
-    if (wtab) { state.window = wtab.dataset.winTab; render(); return; }
+    if (wtab) { state.window = wtab.dataset.winTab; tabJustChanged = true; render(); return; }
 
     // Line stepper
     if (t.closest('#nba-line-dec') || t.closest('#nba-line-inc')) {
@@ -1713,6 +2202,7 @@
     // Copy Image
     const copyBtn = t.closest('#nba-copy-img');
     if (copyBtn) {
+      finishAnimations();
       const node = rootEl.querySelector('#nba-export-root');
       if (node && window.ZS_COPY && window.ZS_COPY.copyImage) {
         window.ZS_COPY.copyImage(node, copyBtn, Math.min(1180, Math.max(780, Math.round(node.getBoundingClientRect().width))));

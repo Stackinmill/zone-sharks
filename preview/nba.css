@@ -878,3 +878,4 @@ table.nba-tbl thead th .nba-sort-arrow.on {
 }
 .nba-rail-name { font-size: 8.5px; max-width: 58px; }
 .nba-rail-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.05; }
+.nba-rail-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

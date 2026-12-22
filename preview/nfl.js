@@ -14,7 +14,12 @@ const ST = {
   team: 'ALL',
   cat: 'ALL',           // 'ALL' | 'Passing' | 'Rushing' | 'Receiving' | 'Touchdowns' | 'Kicking' | 'Defense'
   hrFilter: 'ALL',
-  hr80: false,      // 'ALL' | 'l10_60' | 'l10_70' | 'l5_80' | 'h2h_60'
+  hr80: false,
+  favOnly: false,
+  underView: 'props',
+  overlayPushed: false,
+  mate: null,
+  mateMode: 'without',      // 'ALL' | 'l10_60' | 'l10_70' | 'l5_80' | 'h2h_60'
   sort: 'shark',        // 'shark' | 'edge' | 'l10' | 'l5' | 's26' | 's25' | 'h2h' | 'proj' | 'streak' | 'player'
   sortDir: 'desc',
   // Player research state
@@ -200,6 +205,140 @@ function calcSharkScore(prop, side){
   return Math.max(15, Math.min(98, Math.round(hrScore * 0.55 + matchScore * 0.30 + 7.5 + edgeBonus)));
 }
 
+/* ===================== FAVORITES (saved in this browser) ===================== */
+const FAV_KEY = 'zs_fav_nfl_v1';
+let favSet = null;
+function favs(){
+  if(favSet) return favSet;
+  favSet = new Set();
+  try { const a = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); if(Array.isArray(a)) a.forEach(x => favSet.add(String(x))); } catch(e){}
+  return favSet;
+}
+function favId(slug, m){ return slug + '|' + m; }
+function toggleFav(id){
+  const f = favs();
+  if(f.has(id)) f.delete(id); else f.add(id);
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(f))); } catch(e){}
+  return f.has(id);
+}
+function heartSVG(on){
+  return '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.1C1.4 8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.6 3.5 4.3 6.9-1.8 4.5-9.3 9.1-9.3 9.1z" fill="' + (on ? '#fb7185' : 'none') + '" stroke="' + (on ? '#fb7185' : 'currentColor') + '" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+}
+function favBtnHtml(slug, m, extra){
+  const on = favs().has(favId(slug, m));
+  return '<button type="button" class="zs-fav-btn' + (on ? ' on' : '') + (extra ? ' ' + extra : '') + '" data-fav="' + esc(favId(slug, m)) + '" aria-pressed="' + on + '" title="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '" aria-label="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '">' + heartSVG(on) + '</button>';
+}
+
+/* ===================== TEAMMATE WITH/WITHOUT SPLITS ===================== */
+// A teammate's log covers a game only if that game's date is within the span of the
+// teammate's own logged games for the same team. Outside that span a missing game is
+// "not covered", never "without".
+function teamGameDates(team){
+  const set = new Set();
+  Object.values(DATA.players || {}).forEach(tp => (tp.games || []).forEach(g => { if(g.team === team) set.add(g.date); }));
+  return set;
+}
+function teammateInfo(p, mateSlug){
+  const tp = DATA.players[mateSlug];
+  if(!tp) return null;
+  const dates = (tp.games || []).filter(g => g.team === p.team).map(g => g.date).sort();
+  if(!dates.length) return null;
+  return { played: new Set(dates), first: dates[0], last: dates[dates.length - 1], teamDates: teamGameDates(p.team) };
+}
+function mateStatus(info, g){
+  if(!info || !g.date) return null;
+  if(g.date < info.first || g.date > info.last) return null;
+  if(!info.teamDates.has(g.date)) return null;
+  return info.played.has(g.date) ? 'with' : 'without';
+}
+function teammateOptions(p, games){
+  const out = [];
+  Object.values(DATA.players || {}).forEach(tp => {
+    if(tp.slug === p.slug || tp.team !== p.team) return;
+    const info = teammateInfo(p, tp.slug);
+    if(!info) return;
+    let w = 0, wo = 0;
+    games.forEach(g => { const st = mateStatus(info, g); if(st === 'with') w++; else if(st === 'without') wo++; });
+    if(w + wo === 0) return;
+    out.push({ slug: tp.slug, name: tp.name, with: w, without: wo, covered: w + wo });
+  });
+  out.sort((a,b) => b.covered - a.covered || a.name.localeCompare(b.name));
+  return out;
+}
+function applyMateFilter(games, p){
+  if(!ST.mate) return games;
+  const info = teammateInfo(p, ST.mate);
+  if(!info) return games;
+  return games.filter(g => mateStatus(info, g) === ST.mateMode);
+}
+const REDUCED = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let overlayPushed = false, gridScrollY = 0, lastFocusEl = null, lastOpenedSlug = null, prevTabRect = null, tabJustChanged = false;
+let prevPanelScroll = 0, focusKey = null;
+
+function playerHash(){
+  const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
+  if(ST.line !== null) parts.push('l=' + ST.line);
+  parts.push('s=' + ST.pSide);
+  return '#nfl/' + parts.join('&');
+}
+function baseHash(){
+  if(ST.underView === 'touchdowns') return '#nfl/touchdowns';
+  if(ST.underView === 'roles') return '#nfl/roles';
+  return '#nfl';
+}
+let restorePending = false;
+function restoreGridPosition(){
+  if(!restorePending || ST.view === 'player') return;
+  restorePending = false;
+  window.scrollTo(0, gridScrollY || 0);
+  let lf = lastFocusEl;
+  if(!lf || !document.contains(lf) || lf === document.body){
+    lf = lastOpenedSlug ? document.querySelector('#panel-nfl [data-open-player="' + lastOpenedSlug + '"]') : null;
+    if(lf && !lf.hasAttribute('tabindex')) lf.setAttribute('tabindex', '-1');
+  }
+  if(lf && document.contains(lf)){ try { lf.focus({ preventScroll: true }); } catch(e){} }
+  lastFocusEl = null;
+}
+function finishCloseOverlay(){
+  ST.view = ST.underView || 'props';
+  overlayPushed = false;
+  restorePending = true;
+  render();
+}
+function closeOverlay(){
+  if(ST.view !== 'player') return;
+  if(overlayPushed){ history.back(); }
+  else { history.replaceState(null, '', baseHash()); finishCloseOverlay(); }
+}
+window.addEventListener('popstate', () => {
+  if(!DATA) return;
+  const h = decodeURIComponent(location.hash || '');
+  if(!(h === '#nfl' || h.startsWith('#nfl/'))) return;
+  const sub = h.startsWith('#nfl/') ? h.slice(5) : '';
+  const isPlayer = sub.startsWith('p=');
+  if(ST.view === 'player' && !isPlayer){ finishCloseOverlay(); return; }
+  if(isPlayer){
+    const wasOpen = ST.view === 'player';
+    parseSubHash(sub);
+    if(!wasOpen){ gridScrollY = window.scrollY || 0; overlayPushed = false; }
+    render();
+  }
+});
+document.addEventListener('keydown', ev => {
+  if(ST.view !== 'player') return;
+  const root = document.getElementById('panel-nfl');
+  const ov = root && root.querySelector('.zs-ov-panel');
+  if(!ov) return;
+  if(ev.key === 'Escape'){ ev.preventDefault(); closeOverlay(); return; }
+  if(ev.key === 'Tab'){
+    const f = Array.from(ov.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(el => el.offsetParent !== null && !el.disabled);
+    if(!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if(ev.shiftKey && (document.activeElement === first || document.activeElement === ov)){ ev.preventDefault(); last.focus(); }
+    else if(!ev.shiftKey && document.activeElement === last){ ev.preventDefault(); first.focus(); }
+  }
+});
+
 function syncHash(){
   let h = '#nfl';
   if(ST.view === 'touchdowns') h = '#nfl/touchdowns';
@@ -234,10 +373,20 @@ function parseSubHash(sub){
 }
 
 function openPlayer(slug, market, line, side){
+  const wasOpen = ST.view === 'player';
+  if(!wasOpen){
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles') ? ST.view : 'props';
+    gridScrollY = window.scrollY || window.pageYOffset || 0;
+    lastFocusEl = document.activeElement;
+    lastOpenedSlug = slug;
+    ST.mate = null; ST.mateMode = 'without';
+  }
   ST.slug = slug;
   const pProps = DATA.props.filter(x => x.slug === slug);
   if(market){
     ST.market = market;
+  } else if(wasOpen && ST.market) {
+    // keep current market when switching players from the rail if available
   } else if(pProps.length){
     const pref = pProps.find(x => !catOf(x.prop_type).startsWith('Touch')) || pProps[0];
     ST.market = pref.prop_type;
@@ -247,11 +396,15 @@ function openPlayer(slug, market, line, side){
   const match = pProps.find(x => x.prop_type === ST.market);
   ST.line = (line !== null && line !== undefined && !isNaN(line)) ? Number(line) : (match && match.line !== null ? match.line : 0.5);
   ST.pSide = side || 'o';
-  ST.locFilter = 'all';
+  if(!wasOpen) ST.locFilter = 'all';
   ST.view = 'player';
-  syncHash();
+  if(!wasOpen){ history.pushState({ zsNflOverlay: 1 }, '', playerHash()); overlayPushed = true; }
+  else history.replaceState(history.state, '', playerHash());
   render();
-  window.scrollTo(0, 0);
+  if(!wasOpen){
+    const panel = document.querySelector('#panel-nfl .zs-ov-panel');
+    if(panel){ panel.scrollTop = 0; try { panel.focus({ preventScroll: true }); } catch(e){ panel.focus(); } }
+  }
 }
 
 /* ==================== TOP BAR & GAME HEADER CARD ==================== */
@@ -344,6 +497,7 @@ function renderPropsGrid(){
   else if(ST.hrFilter === 'l10_70') rows = rows.filter(r => r.l10.pct !== null && r.l10.pct >= 70);
   else if(ST.hrFilter === 'l5_80') rows = rows.filter(r => r.l5.pct !== null && r.l5.pct >= 80);
   else if(ST.hrFilter === 'h2h_60') rows = rows.filter(r => r.h2h.total > 0 && r.h2h.pct !== null && r.h2h.pct >= 60);
+  if(ST.favOnly) rows = rows.filter(r => favs().has(favId(r.pr.slug, r.pr.prop_type)));
 
   if(ST.hr80) rows = rows.filter(r => r.l10.pct !== null && r.l10.pct >= 80);
 
@@ -413,10 +567,12 @@ function renderPropsGrid(){
       '</select>' +
       '<button type="button" class="nfl-sort-dir" id="nfl-sort-dir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (ST.sortDir === 'desc' ? '▼ Desc' : '▲ Asc') + '</button>' +
     '</div>' +
+    '<button type="button" class="nfl-chip-btn zs-fav-filter' + (ST.favOnly ? ' on' : '') + '" id="nfl-fav-filter" aria-pressed="' + ST.favOnly + '">' + heartSVG(ST.favOnly) + ' Favorites <span>' + favs().size + '</span></button>' +
     '<div class="nfl-count">Showing <b>' + rows.length + '</b> of ' + DATA.props.length + '</div>' +
   '</div>';
 
   html += '<div class="nfl-table-wrap"><table class="nfl-table"><thead><tr>' +
+    '<th class="c zs-fav-th" aria-label="Favorite"><span aria-hidden="true">♥</span></th>' +
     th('shark', 'Shark', 'c') +
     th('player', 'Player') +
     '<th>Prop</th>' +
@@ -432,7 +588,7 @@ function renderPropsGrid(){
   '</tr></thead><tbody>';
 
   if(!rows.length){
-    html += '<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--zs-dim)">No props match your active filters. Try clearing the search or hit-rate filter.</td></tr>';
+    html += '<tr><td colspan="13" style="text-align:center;padding:32px;color:var(--zs-dim)">No props match your active filters. Try clearing the search or hit-rate filter.</td></tr>';
   }
 
   for(const r of rows){
@@ -450,6 +606,7 @@ function renderPropsGrid(){
       : '';
 
     html += '<tr data-open-player="' + esc(pr.slug) + '" data-open-market="' + esc(pr.prop_type) + '" data-open-line="' + r.effLine + '">' +
+      '<td class="c zs-fav-td">' + favBtnHtml(pr.slug, pr.prop_type) + '</td>' +
       '<td class="c">' + renderGauge(r.shark) + '</td>' +
       '<td><div class="nfl-pcell">' +
         avatarHtml(p && p.headshot, pr.player) +
@@ -485,7 +642,13 @@ function renderPropsGrid(){
 /* ==================== 2. PLAYER RESEARCH VIEW ==================== */
 let LAST_CHART_GAMES = [];
 
-function renderBarChart(games, statKey, line, side, oppAbbr){
+function oppRankFor(opp, position){
+  const def = DATA.defense && DATA.defense[opp];
+  const fpa = def && def.fantasyPointsAllowed ? def.fantasyPointsAllowed[posGroup(position)] : null;
+  return fpa && fpa.rank != null ? fpa.rank : null;
+}
+
+function renderBarChart(games, statKey, line, side, oppAbbr, position){
   if(!games || !games.length){
     LAST_CHART_GAMES = [];
     return '<div class="nfl-chart-box"><div class="nfl-chart-empty">No games match this range/filter for this player. Try switching to Season, L10, All (24–26), or clearing Home/Away.</div></div>';
@@ -494,63 +657,93 @@ function renderBarChart(games, statKey, line, side, oppAbbr){
   LAST_CHART_GAMES = chronological;
   const vals = chronological.map(g => Number((g.stats && g.stats[statKey]) || 0));
   const avg = vals.reduce((a,b) => a + b, 0) / vals.length;
-  const maxV = Math.max(line * 1.25, ...vals, 1);
+  const maxV = Math.max(line * 1.25, ...vals, 1) * 1.06;
 
-  const barW = chronological.length > 14 ? 38 : Math.max(42, Math.floor(520 / Math.max(chronological.length, 5)));
-  const gap = 10;
-  const padL = 40, padR = 18, padT = 28, padB = 48;
-  const chartW = Math.max(540, padL + padR + chronological.length * (barW + gap));
-  const chartH = 242;
+  const n = chronological.length;
+  const barW = n > 14 ? 40 : Math.max(46, Math.floor(560 / Math.max(n, 5)));
+  const gap = n > 14 ? 8 : 10;
+  const padL = 40, padR = 18, padT = 30, padB = 48;
+  const chartW = Math.max(540, padL + padR + n * (barW + gap));
+  const chartH = 262;
   const plotH = chartH - padT - padB;
   const yOf = v => padT + plotH - (v / maxV) * plotH;
+  const yLine = Math.max(padT + 4, Math.min(padT + plotH - 4, yOf(line)));
 
   let svg = '<div class="nfl-chart-box" id="nfl-chart-box">' +
-    '<div class="nfl-tooltip" id="nfl-tooltip"></div>' +
-    '<div class="nfl-chart-scroll"><svg class="nfl-chart-svg" viewBox="0 0 ' + chartW + ' ' + chartH + '" style="min-width:' + Math.min(chartW, 540) + 'px">';
+    '<div class="zs-scrub" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '">';
+  let inner = '<svg class="nfl-chart-svg" viewBox="0 0 ' + chartW + ' ' + chartH + '" style="width:' + chartW + 'px;max-width:none;">';
 
-  // Gridlines
   for(let i = 0; i <= 4; i++){
     const gv = (maxV / 4) * i;
     const gy = yOf(gv);
-    svg += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + gy.toFixed(1) + '" stroke="#192232" stroke-width="1"/>';
-    svg += '<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="9.5">' + (maxV >= 10 ? Math.round(gv) : gv.toFixed(1)) + '</text>';
+    inner += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + gy.toFixed(1) + '" stroke="#192232" stroke-width="1"/>';
+    inner += '<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="9.5">' + (maxV >= 10 ? Math.round(gv) : gv.toFixed(1)) + '</text>';
   }
 
-  // Avg dashed line
   const yAvg = yOf(avg);
-  svg += '<line x1="' + padL + '" y1="' + yAvg.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yAvg.toFixed(1) + '" stroke="#2bc4ae" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.85"/>';
-  svg += '<text x="' + (chartW - padR) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">AVG ' + fmt1(avg) + '</text>';
+  inner += '<line x1="' + padL + '" y1="' + yAvg.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yAvg.toFixed(1) + '" stroke="#2bc4ae" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.85"/>';
+  inner += '<text x="' + (chartW - padR) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">AVG ' + fmt1(avg) + '</text>';
 
-  // Bars
+  let anyRank = false;
+  const scrub = [];
   chronological.forEach((g, idx) => {
     const v = vals[idx];
-    const hit = side === 'u' ? v < line : v > line;
-    const col = hit ? '#22c55e' : '#ef4444';
-    const colTxt = hit ? '#4ade80' : '#f87171';
+    const isPush = v === line;
+    const hit = !isPush && (side === 'u' ? v < line : v > line);
+    const col = isPush ? '#d97706' : (hit ? '#1f9d4d' : '#c9302c');
     const bx = padL + idx * (barW + gap) + gap / 2;
     const by = yOf(v);
     const bh = Math.max(4, padT + plotH - by);
     const dt = g.date ? g.date.slice(5).replace('-', '/') : ('W' + g.week);
     const isH2H = g.opp === oppAbbr;
+    const rk = oppRankFor(g.opp, position);
+    if(rk != null) anyRank = true;
 
-    svg += '<g class="nfl-bar-g" data-bar-idx="' + idx + '">';
-    svg += '<rect class="bar-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW + '" height="' + bh.toFixed(1) + '" rx="4" fill="' + col + '" opacity="' + (isH2H ? '1' : '0.88') + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
-    svg += '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (by - 6).toFixed(1) + '" text-anchor="middle" fill="' + colTxt + '" font-family="IBM Plex Mono,monospace" font-size="11" font-weight="700">' + v + '</text>';
-    svg += '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (padT + plotH + 15) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">' + (g.home ? 'vs ' : '@ ') + esc(g.opp) + '</text>';
-    svg += '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (padT + plotH + 27) + '" text-anchor="middle" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="8.5">' + esc(dt) + (g.season !== 2026 ? " '" + String(g.season).slice(2) : '') + '</text>';
-    svg += '<text x="' + (bx + barW / 2).toFixed(1) + '" y="' + (padT + plotH + 38) + '" text-anchor="middle" fill="#475569" font-family="IBM Plex Mono,monospace" font-size="8">' + (g.home ? 'HOME' : 'AWAY') + '</text>';
-    svg += '</g>';
+    inner += '<g class="nfl-bar-g" data-bar-idx="' + idx + '">';
+    inner += '<rect x="' + (bx - gap / 2).toFixed(1) + '" y="' + padT + '" width="' + (barW + gap) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
+    inner += '<rect class="bar-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + col + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
+    const cx = bx + barW / 2;
+    const inside = bh >= 24;
+    if(inside){
+      let vyIn = by + 17;
+      if(Math.abs((vyIn - 4) - yLine) < 8) vyIn = Math.min(padT + plotH - 5, yLine + 15);
+      inner += '<text x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-family="IBM Plex Mono,monospace" font-size="' + (barW >= 34 ? 13 : 11) + '" font-weight="800">' + v + '</text>';
+    } else {
+      let vy = by - 5;
+      if(vy > yLine - 9 && vy < yLine + 12) vy = yLine - 9; // keep the value clear of the line and its badge
+      inner += '<text x="' + cx.toFixed(1) + '" y="' + vy.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-family="IBM Plex Mono,monospace" font-size="11.5" font-weight="800">' + v + '</text>';
+    }
+    if(rk != null){
+      inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="800">R:' + rk + '</text>';
+    }
+    inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 15) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">' + (g.home ? 'vs ' : '@ ') + esc(g.opp) + '</text>';
+    inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 27) + '" text-anchor="middle" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="8.5">' + esc(dt) + (g.season !== 2026 ? " '" + String(g.season).slice(2) : '') + '</text>';
+    inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 38) + '" text-anchor="middle" fill="#475569" font-family="IBM Plex Mono,monospace" font-size="8">' + (g.home ? 'HOME' : 'AWAY') + '</text>';
+    inner += '</g>';
+
+    scrub.push({
+      cx: +(cx / chartW * 100).toFixed(3),
+      date: g.date || ('Week ' + g.week), opp: (g.home ? 'vs ' : '@ ') + g.opp, v: v,
+      res: isPush ? 'push' : (hit ? 'hit' : 'miss'),
+      ou: isPush ? 'Push · on the line' : (v > line ? 'Over ' + line : 'Under ' + line),
+      hitLbl: isPush ? 'Push' : (hit ? (side === 'o' ? 'Over hit' : 'Under hit') : (side === 'o' ? 'Over missed' : 'Under missed')),
+      extra: ((g.result || '') + ' ' + (g.score || '')).trim() + (g.snap_pct != null ? ' · Snap ' + g.snap_pct + '%' : '') + (rk != null ? ' · R:' + rk : ''),
+    });
   });
 
-  // Target Line horizontal dashed/solid marker + left pill badge
-  const yLine = Math.max(padT + 4, Math.min(padT + plotH - 4, yOf(line)));
-  svg += '<line x1="' + padL + '" y1="' + yLine.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yLine.toFixed(1) + '" stroke="#f8fafc" stroke-width="1.8" stroke-dasharray="6 3"/>';
+  inner += '<line x1="' + padL + '" y1="' + yLine.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yLine.toFixed(1) + '" stroke="#f8fafc" stroke-width="1.8" stroke-dasharray="6 3"/>';
   const badgeTxt = 'LINE ' + line;
   const badgeW = Math.max(58, badgeTxt.length * 6.4 + 12);
-  svg += '<rect x="' + padL + '" y="' + (yLine - 9).toFixed(1) + '" width="' + badgeW.toFixed(0) + '" height="18" rx="4" fill="#f8fafc"/>';
-  svg += '<text x="' + (padL + badgeW / 2).toFixed(1) + '" y="' + (yLine + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="700">' + badgeTxt + '</text>';
+  inner += '<rect x="' + padL + '" y="' + (yLine - 9).toFixed(1) + '" width="' + badgeW.toFixed(0) + '" height="18" rx="4" fill="#f8fafc"/>';
+  inner += '<text x="' + (padL + badgeW / 2).toFixed(1) + '" y="' + (yLine + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="700">' + badgeTxt + '</text>';
+  inner += '</svg>';
 
-  svg += '</svg></div></div>';
+  svg += '<div class="nfl-chart-scroll zs-scrub-scroll">' + inner + '</div>' +
+    '<div class="zs-scrub-line" hidden></div><div class="zs-scrub-read" hidden aria-live="polite"></div></div></div>';
+  svg = svg.replace('<div class="zs-scrub" ', '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" ');
+  if(anyRank){
+    svg += '<div class="zs-rank-legend"><b>R:#</b> = that opponent\'s <u>current</u> 2026 fantasy-points-allowed rank vs ' + esc(posGroup(position)) + ' (higher = more allowed). Only NE and KC defensive ranks are in the loaded data, so other opponents have no label. It is the current rank, not the rank on that game\'s date.</div>';
+  }
   return svg;
 }
 
@@ -866,7 +1059,10 @@ function renderPlayerView(){
   const side = ST.pSide;
 
   const allGamesRaw = p.games || [];
-  const locGames = ST.locFilter === 'home' ? allGamesRaw.filter(g => g.home) : (ST.locFilter === 'away' ? allGamesRaw.filter(g => !g.home) : allGamesRaw);
+  const locBase = ST.locFilter === 'home' ? allGamesRaw.filter(g => g.home) : (ST.locFilter === 'away' ? allGamesRaw.filter(g => !g.home) : allGamesRaw);
+  const mateOpts = teammateOptions(p, locBase);
+  if(ST.mate && !mateOpts.some(m => m.slug === ST.mate)) ST.mate = null;
+  const locGames = applyMateFilter(locBase, p);
   const g26 = locGames.filter(g => g.season === 2026);
   const g25 = locGames.filter(g => g.season === 2025);
   const gH2H = locGames.filter(g => g.opp === p.opponent);
@@ -926,7 +1122,7 @@ function renderPlayerView(){
     ['h2h', 'H2H vs ' + p.opponent, sliceMap.h2h],
     ['all', 'All 24–26', sliceMap.all],
   ];
-  const stripHtml = '<div class="nfl-hr-strip">' +
+  const stripHtml = '<div class="nfl-hr-strip zs-tabs">' +
     ranges.map(([k, lbl, gs]) => {
       const sl = calcSlice(gs, ST.market, line, side);
       return '<button class="nfl-split-card ' + (ST.range === k ? 'on' : '') + '" data-range="' + k + '">' +
@@ -959,10 +1155,10 @@ function renderPlayerView(){
   const mainHtml = '<div class="nfl-main-card" id="nfl-export-card">' +
     '<div class="nfl-phead">' +
       '<div class="nfl-phead-l">' +
-        '<button class="nfl-back-btn" data-nfl-nav="props">← Props</button>' +
+        '<button class="nfl-back-btn" data-zs-ov-close="1">← Props</button>' +
         avatarHtml(p.headshot, p.name, 'nfl-phead-ava') +
         '<div>' +
-          '<div class="nfl-phead-name">' + esc(p.name) + ' <span class="nfl-role-tag">' + esc(p.depthRole || p.position) + '</span>' + (p.jersey ? '<span style="font-size:13px;color:var(--zs-faint);font-family:var(--zs-font-num)">#' + esc(p.jersey) + '</span>' : '') + '</div>' +
+          '<div class="nfl-phead-name">' + esc(p.name) + ' ' + favBtnHtml(p.slug, ST.market, 'zs-fav-head') + ' <span class="nfl-role-tag">' + esc(p.depthRole || p.position) + '</span>' + (p.jersey ? '<span style="font-size:13px;color:var(--zs-faint);font-family:var(--zs-font-num)">#' + esc(p.jersey) + '</span>' : '') + '</div>' +
           '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · Implied ' + teamImp + ' · ' + esc(DATA.game.kickoff_display) + ' · O/U ' + DATA.game.total.value + '</div>' +
         '</div>' +
       '</div>' +
@@ -972,13 +1168,26 @@ function renderPlayerView(){
       '</div>' +
     '</div>' +
 
-    '<div class="nfl-kpi-strip">' +
-      '<div class="nfl-kpi"><div class="k">Shark Edge</div><div class="v" style="color:' + gaugeColor(shark) + '">' + shark + '</div><div class="s">' + (curProp.edge !== null && curProp.edge !== undefined ? 'SR Edge ' + fmt1(curProp.edge) + '%' : 'Composite') + '</div></div>' +
-      '<div class="nfl-kpi"><div class="k">Graph Avg</div><div class="v" style="color:var(--zs-accent)">' + fmt1(chartStats.avg) + '</div><div class="s">' + chartStats.hits + '/' + chartStats.total + ' (' + (chartStats.pct !== null ? Math.round(chartStats.pct) + '%' : '—') + ')</div></div>' +
-      '<div class="nfl-kpi"><div class="k">' + shareLabel + '</div><div class="v">' + esc(shareVal) + '</div><div class="s">Snap ' + esc((p.usage && p.usage.snap_rate && p.usage.snap_rate.display) || '—') + '</div></div>' +
-      '<div class="nfl-kpi"><div class="k">Opp Matchup</div><div class="v" style="color:' + (fpa && fpa.rank >= 22 ? 'var(--zs-green-hi)' : fpa && fpa.rank <= 11 ? 'var(--zs-red-hi)' : 'var(--zs-amber-hi)') + '">#' + (fpa ? fpa.rank : '—') + '</div><div class="s">' + esc(p.opponent) + ' vs ' + posGroup(p.position) + '</div></div>' +
+    '<div class="zs-kpi3">' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">Shark Edge</div><div class="zs-kpi-v" style="color:' + gaugeColor(shark) + '"><span data-count="' + shark + '">' + shark + '</span></div>' +
+        '<div class="zs-meter"><i data-fill="' + shark + '" style="width:' + shark + '%"></i></div>' +
+        '<div class="zs-kpi-s">' + (curProp.edge !== null && curProp.edge !== undefined ? 'SR Edge ' + fmt1(curProp.edge) + '% (' + (curProp.edge_side === 'u' ? 'U' : 'O') + ')' : 'Composite score') + '</div></div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(({l5:'L5', l10:'L10', s26:"'26 Season", s25:"'25 Season", h2h:'H2H', all:'All'})[ST.range] || ST.range) + ' Hit Rate</div>' +
+        '<div class="zs-kpi-v ' + hrClass(chartStats.pct) + '">' + (chartStats.pct !== null ? '<span data-count="' + Math.round(chartStats.pct) + '" data-suffix="%">' + Math.round(chartStats.pct) + '%</span>' : '—') + '</div>' +
+        '<div class="zs-meter"><i data-fill="' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '" style="width:' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '%"></i></div>' +
+        '<div class="zs-kpi-s">' + chartStats.hits + '/' + chartStats.total + ' games · ' + (side === 'u' ? 'Under' : 'Over') + ' ' + line + '</div></div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">Graph Avg</div><div class="zs-kpi-v" style="color:var(--zs-accent)">' + (chartStats.avg !== null ? '<span data-count="' + fmt1(chartStats.avg) + '" data-dec="1">' + fmt1(chartStats.avg) + '</span>' : '—') + '</div>' +
+        '<div class="zs-meter cyan"><i data-fill="' + (chartStats.avg !== null ? Math.max(0, Math.min(100, chartStats.avg / Math.max(line * 1.5, 1) * 100)) : 0).toFixed(0) + '" style="width:' + (chartStats.avg !== null ? Math.max(0, Math.min(100, chartStats.avg / Math.max(line * 1.5, 1) * 100)) : 0).toFixed(0) + '%"></i></div>' +
+        '<div class="zs-kpi-s">' + (chartStats.avg !== null ? ((chartStats.avg - line >= 0 ? '+' : '') + (chartStats.avg - line).toFixed(1) + ' vs line ' + line) : '—') + ' · ' + esc(shareLabel) + ' ' + esc(shareVal) + '</div></div>' +
     '</div>' +
 
+    (function(){
+      const inj = (DATA.game.injuries && DATA.game.injuries[p.team]) || [];
+      const list = inj.filter(x => x.designation === 'Out' || x.designation === 'Questionable' || x.designation === 'Doubtful');
+      if(!list.length) return '';
+      return '<div class="zs-inj-line"><b>' + esc(p.team) + ' injury report</b> <span class="zs-inj-asof">(current, as of ' + esc((DATA.game.injuries.as_of || '').slice(0, 10)) + ')</span> ' +
+        list.map(x => '<span class="nfl-inj-chip"><span class="nfl-inj-st ' + (x.designation === 'Out' ? 'out' : 'q') + '">' + esc(x.designation === 'Out' ? 'OUT' : (x.designation === 'Doubtful' ? 'D' : 'Q')) + '</span><b>' + esc(x.name) + '</b> <span style="color:var(--zs-dim)">' + esc(x.position || '') + (x.injury ? ' · ' + esc(x.injury) : '') + '</span></span>').join('') + '</div>';
+    })() +
     '<div class="nfl-stat-pills">' + pillsHtml + '</div>' +
 
     '<div class="nfl-line-bar">' +
@@ -1000,12 +1209,21 @@ function renderPlayerView(){
             '<button data-loc="' + k + '" class="' + (ST.locFilter === k ? 'on' : '') + '">' + lbl + '</button>'
           ).join('') +
         '</div>' +
+        (mateOpts.length ? '<span class="zs-mate-ctl"><label for="nfl-mate-sel">Teammate</label>' +
+          '<select id="nfl-mate-sel" class="nfl-sel" aria-label="With or without teammate"><option value="">Any teammate status</option>' +
+          mateOpts.map(m => '<option value="' + esc(m.slug) + '"' + (ST.mate === m.slug ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') +
+          '</select>' +
+          (ST.mate ? (function(){ const sel = mateOpts.find(m => m.slug === ST.mate); return '<span class="nfl-seg zs-mate-mode">' +
+            '<button type="button" data-mate-mode="with" class="' + (ST.mateMode === 'with' ? 'on' : '') + '">With <span>' + sel.with + '</span></button>' +
+            '<button type="button" data-mate-mode="without" class="' + (ST.mateMode === 'without' ? 'on' : '') + '">Without <span>' + sel.without + '</span></button>' +
+            '</span><span class="zs-mate-n">' + sel.covered + ' covered games · showing ' + locGames.length + '</span>'; })() : '') +
+          '</span>' : '') +
         '<span class="nfl-odds-pill">O ' + oPrice + (oBook ? ' <span class="bk">' + esc(oBook) + '</span>' : '') + '</span>' +
         '<span class="nfl-odds-pill">U ' + uPrice + (uBook ? ' <span class="bk">' + esc(uBook) + '</span>' : '') + '</span>' +
       '</div>' +
     '</div>' +
 
-    renderBarChart(chartGames, ST.market, line, side, p.opponent) +
+    renderBarChart(chartGames, ST.market, line, side, p.opponent, p.position) +
     stripHtml +
     altHtml +
   '</div>';
@@ -1311,15 +1529,34 @@ function render(){
     return;
   }
 
+  const overlayOpen = ST.view === 'player';
+  const under = overlayOpen ? (ST.underView || 'props') : ST.view;
   let body = '';
-  if(ST.view === 'props') body = renderPropsGrid();
-  else if(ST.view === 'player') body = renderPlayerView();
-  else if(ST.view === 'touchdowns') body = renderTouchdowns();
-  else if(ST.view === 'roles') body = renderRoleMatchups();
+  if(under === 'touchdowns') body = renderTouchdowns();
+  else if(under === 'roles') body = renderRoleMatchups();
+  else body = renderPropsGrid();
+
+  const prevPanel = document.querySelector('#panel-nfl .zs-ov-panel');
+  prevPanelScroll = prevPanel ? prevPanel.scrollTop : 0;
+  prevPanelHad = !!prevPanel;
+  const prevNsc = document.querySelector('#panel-nfl .nfl-chart-scroll');
+  prevChartScroll = prevNsc ? prevNsc.scrollLeft : 0;
+  const ae = document.activeElement;
+  focusKey = prevPanel && ae && prevPanel.contains(ae) ? (ae.id ? '#' + ae.id : (ae.dataset.range ? '[data-range="' + ae.dataset.range + '"]' : (ae.dataset.market ? '[data-market="' + ae.dataset.market + '"]' : (ae.classList.contains('zs-scrub') ? '.zs-scrub' : null)))) : null;
+
+  let overlayHtml = '';
+  if(overlayOpen){
+    overlayHtml = '<div class="zs-ov" id="nfl-ov">' +
+      '<div class="zs-ov-backdrop" data-zs-ov-close="1"></div>' +
+      '<div class="zs-ov-panel" role="dialog" aria-modal="true" aria-label="Player research" tabindex="-1" data-tab-anim="' + (tabJustChanged ? '1' : '0') + '">' +
+      '<button type="button" class="zs-ov-x" data-zs-ov-close="1" aria-label="Close player research" title="Close (Esc)">✕</button>' +
+      renderPlayerView() +
+      '</div></div>';
+  }
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    body +
+    body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
       '<span>ZONE SHARKS · Week ' + esc(DATA.meta.week) + ' · ' + esc(DATA.game.away) + ' @ ' + esc(DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
@@ -1327,6 +1564,9 @@ function render(){
   '</div>';
 
   bindEvents(root);
+  document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
+  afterRenderMotion(root);
+  if(restorePending && ST.view !== 'player') setTimeout(restoreGridPosition, 0);
 }
 
 function bindChartTooltips(root){
@@ -1382,7 +1622,194 @@ function bindChartTooltips(root){
   });
 }
 
+function finishAnimations(root){
+  root.querySelectorAll('[data-count]').forEach(el => {
+    if(el._zsRaf) cancelAnimationFrame(el._zsRaf);
+    el._zsRaf = null;
+    if(el.dataset.final != null) el.textContent = el.dataset.final;
+  });
+  root.querySelectorAll('[data-fill]').forEach(el => { el.style.transition = 'none'; el.style.width = el.dataset.fill + '%'; });
+  root.querySelectorAll('.zs-tab-ghost').forEach(g => g.remove());
+  root.querySelectorAll('.zs-tab-sliding').forEach(g => g.classList.remove('zs-tab-sliding'));
+  root.querySelectorAll('.zs-chart-enter').forEach(c => c.classList.remove('zs-chart-enter'));
+  root.querySelectorAll('.zs-ov-panel *').forEach(el => { if(el.getAnimations) el.getAnimations().forEach(a => { if(a.effect && a.effect.getTiming && a.effect.getTiming().iterations !== Infinity){ try { a.finish(); } catch(e){} } }); });
+}
+function animateCounts(scope){
+  const reduce = REDUCED();
+  scope.querySelectorAll('[data-count]').forEach(el => {
+    const finalTxt = el.textContent;
+    el.dataset.final = finalTxt;
+    const target = Number(el.dataset.count);
+    if(reduce || !isFinite(target)) return;
+    const dec = Number(el.dataset.dec || 0);
+    const suffix = el.dataset.suffix || '';
+    const dur = 380, t0 = performance.now();
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - k, 3);
+      if(k >= 1){ el.textContent = finalTxt; el._zsRaf = null; return; }
+      el.textContent = (target * eased).toFixed(dec) + suffix;
+      el._zsRaf = requestAnimationFrame(tick);
+    };
+    el._zsRaf = requestAnimationFrame(tick);
+  });
+  scope.querySelectorAll('[data-fill]').forEach(el => {
+    if(reduce) return;
+    el.style.transition = 'none';
+    el.style.width = '0%';
+    void el.offsetWidth;
+    el.style.transition = 'width 380ms cubic-bezier(.2,.7,.3,1)';
+    el.style.width = el.dataset.fill + '%';
+  });
+}
+function slideTabHighlight(strip, animate){
+  const on = strip && strip.querySelector('.on[data-range]');
+  if(!on) return;
+  const rect = { left: on.offsetLeft, top: on.offsetTop, width: on.offsetWidth, height: on.offsetHeight };
+  if(animate && prevTabRect && !REDUCED()){
+    const dx = prevTabRect.left - rect.left, dy = prevTabRect.top - rect.top;
+    if(dx || dy){
+      strip.querySelectorAll('.zs-tab-ghost').forEach(g => g.remove());
+      const ghost = document.createElement('span');
+      ghost.className = 'zs-tab-ghost';
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.style.left = rect.left + 'px'; ghost.style.top = rect.top + 'px';
+      ghost.style.width = rect.width + 'px'; ghost.style.height = rect.height + 'px';
+      strip.appendChild(ghost);
+      on.classList.add('zs-tab-sliding');
+      const anim = ghost.animate([
+        { transform: 'translate(' + dx + 'px,' + dy + 'px)', width: prevTabRect.width + 'px', height: prevTabRect.height + 'px' },
+        { transform: 'translate(0,0)' }
+      ], { duration: 260, easing: 'cubic-bezier(.2,.7,.3,1)' });
+      const done = () => { ghost.remove(); on.classList.remove('zs-tab-sliding'); };
+      anim.onfinish = done; anim.oncancel = done;
+    }
+  }
+  prevTabRect = rect;
+}
+function bindScrub(scope){
+  scope.querySelectorAll('.zs-scrub').forEach(box => {
+    let data = [];
+    try { data = JSON.parse(box.dataset.scrub || '[]'); } catch(e){}
+    if(!data.length) return;
+    const lineEl = box.querySelector('.zs-scrub-line');
+    const readEl = box.querySelector('.zs-scrub-read');
+    const svg = box.querySelector('svg');
+    let cur = -1;
+    const show = idx => {
+      idx = Math.max(0, Math.min(data.length - 1, idx));
+      cur = idx;
+      const d = data[idx];
+      const boxR = box.getBoundingClientRect();
+      const svgR = svg.getBoundingClientRect();
+      const x = svgR.left - boxR.left + svgR.width * d.cx / 100;
+      lineEl.hidden = false; readEl.hidden = false;
+      lineEl.style.left = x + 'px';
+      lineEl.className = 'zs-scrub-line ' + d.res;
+      readEl.className = 'zs-scrub-read ' + d.res;
+      readEl.innerHTML = '<div class="zs-sr-top">' + esc(d.date) + ' · ' + esc(d.opp) + '</div>' +
+        '<div class="zs-sr-val">' + esc(d.v) + '</div>' +
+        '<div class="zs-sr-ou">' + esc(d.ou) + ' · <b>' + esc(d.hitLbl) + '</b></div>' +
+        '<div class="zs-sr-x">' + esc(d.extra) + '</div>';
+      const rw = readEl.offsetWidth || 150;
+      let left = x + 12;
+      if(left + rw > box.clientWidth - 4) left = x - rw - 12;
+      readEl.style.left = Math.max(2, left) + 'px';
+      box.setAttribute('aria-valuenow', String(idx + 1));
+      box.setAttribute('aria-valuetext', d.date + ' ' + d.opp + ', ' + d.v + ', ' + d.ou + ', ' + d.hitLbl);
+      svg.querySelectorAll('.nfl-bar-g').forEach(g => g.classList.toggle('zs-scrub-on', Number(g.dataset.barIdx) === idx));
+    };
+    const hide = () => {
+      lineEl.hidden = true; readEl.hidden = true; cur = -1;
+      svg.querySelectorAll('.zs-scrub-on').forEach(g => g.classList.remove('zs-scrub-on'));
+    };
+    const idxAt = clientX => {
+      const svgR = svg.getBoundingClientRect();
+      const pct = (clientX - svgR.left) / svgR.width * 100;
+      let best = 0, bd = Infinity;
+      data.forEach((d, i) => { const dd = Math.abs(d.cx - pct); if(dd < bd){ bd = dd; best = i; } });
+      return best;
+    };
+    let pid = null, sx = 0, sy = 0, axis = null;
+    box.addEventListener('pointerdown', ev => {
+      pid = ev.pointerId; sx = ev.clientX; sy = ev.clientY;
+      axis = ev.pointerType === 'mouse' ? 'x' : null;
+      if(ev.pointerType === 'mouse') show(idxAt(ev.clientX));
+    });
+    box.addEventListener('pointermove', ev => {
+      if(ev.pointerType === 'mouse'){ show(idxAt(ev.clientX)); return; }
+      if(pid !== ev.pointerId) return;
+      if(axis == null){
+        const dx = Math.abs(ev.clientX - sx), dy = Math.abs(ev.clientY - sy);
+        if(dx < 6 && dy < 6) return;
+        axis = dx > dy ? 'x' : 'y';
+        if(axis === 'x'){ try { box.setPointerCapture(pid); } catch(e){} }
+      }
+      if(axis === 'x'){ ev.preventDefault(); show(idxAt(ev.clientX)); }
+    });
+    box.addEventListener('pointerup', ev => {
+      if(ev.pointerType !== 'mouse' && pid === ev.pointerId && axis == null) show(idxAt(ev.clientX));
+      pid = null; axis = null;
+    });
+    box.addEventListener('pointercancel', () => { pid = null; axis = null; });
+    box.addEventListener('pointerleave', ev => { if(ev.pointerType === 'mouse') hide(); });
+    box.addEventListener('keydown', ev => {
+      if(ev.key === 'ArrowLeft' || ev.key === 'ArrowRight'){
+        ev.preventDefault();
+        if(cur < 0) show(data.length - 1);
+        else show(cur + (ev.key === 'ArrowRight' ? 1 : -1));
+      } else if(ev.key === 'Home'){ ev.preventDefault(); show(0); }
+      else if(ev.key === 'End'){ ev.preventDefault(); show(data.length - 1); }
+    });
+    box.addEventListener('focus', () => { if(cur < 0) show(data.length - 1); });
+  });
+}
+let prevChartScroll = 0, prevChartKey = null, prevPanelHad = false;
+function afterRenderMotion(root){
+  const ov = root.querySelector('.zs-ov-panel');
+  if(!ov){ prevTabRect = null; return; }
+  animateCounts(ov);
+  slideTabHighlight(ov.querySelector('.zs-tabs'), tabJustChanged);
+  const chart = ov.querySelector('#nfl-chart-box');
+  if(chart && ov.dataset.tabAnim === '1' && !REDUCED()){
+    chart.classList.remove('zs-chart-enter'); void chart.offsetWidth; chart.classList.add('zs-chart-enter');
+  }
+  tabJustChanged = false;
+  bindScrub(ov);
+  if(prevPanelScroll) ov.scrollTop = prevPanelScroll;
+  const nsc = ov.querySelector('.nfl-chart-scroll');
+  if(nsc && prevChartScroll) nsc.scrollLeft = prevChartScroll;
+  const nkey = [ST.slug, ST.market, ST.range].join('|');
+  if(nsc && nsc.scrollWidth > nsc.clientWidth + 4 && (!prevPanelHad || nkey !== prevChartKey)) nsc.scrollLeft = nsc.scrollWidth;
+  prevChartKey = nkey;
+  if(focusKey){ const el = ov.querySelector(focusKey); if(el){ try { el.focus({ preventScroll: true }); } catch(e){} } }
+}
+
 function bindEvents(root){
+  root.querySelectorAll('[data-zs-ov-close]').forEach(b => b.addEventListener('click', () => closeOverlay()));
+
+  // Favorites
+  root.querySelectorAll('[data-fav]').forEach(b => b.addEventListener('click', ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    const id = b.dataset.fav;
+    const on = toggleFav(id);
+    root.querySelectorAll('[data-fav]').forEach(x => {
+      if(x.dataset.fav !== id) return;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', String(on));
+      x.title = on ? 'Remove from Favorites' : 'Add to Favorites';
+      x.innerHTML = heartSVG(on);
+    });
+    const ff = root.querySelector('#nfl-fav-filter');
+    if(ff) ff.innerHTML = heartSVG(ST.favOnly) + ' Favorites <span>' + favs().size + '</span>';
+    if(ST.favOnly && !on) render();
+  }));
+  const favFilter = root.querySelector('#nfl-fav-filter');
+  if(favFilter) favFilter.addEventListener('click', () => { ST.favOnly = !ST.favOnly; render(); });
+  const mateSel = root.querySelector('#nfl-mate-sel');
+  if(mateSel) mateSel.addEventListener('change', ev => { ST.mate = ev.target.value || null; if(ST.mate) ST.mateMode = 'without'; render(); });
+  root.querySelectorAll('[data-mate-mode]').forEach(b => b.addEventListener('click', () => { ST.mateMode = b.dataset.mateMode; render(); }));
+
   root.querySelectorAll('[data-nfl-nav]').forEach(b => b.addEventListener('click', () => {
     ST.view = b.dataset.nflNav;
     syncHash();
@@ -1461,6 +1888,7 @@ function bindEvents(root){
   }));
   root.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
     ST.range = b.dataset.range;
+    tabJustChanged = true;
     render();
   }));
   root.querySelectorAll('[data-side-tab]').forEach(b => b.addEventListener('click', () => {
@@ -1472,11 +1900,12 @@ function bindEvents(root){
     render();
   }));
 
-  bindChartTooltips(root);
+  if(!root.querySelector('.zs-scrub')) bindChartTooltips(root);
 
   // Copy Image & Share Link
   const copyBtn = root.querySelector('#nfl-copy-btn');
   if(copyBtn) copyBtn.addEventListener('click', () => {
+    finishAnimations(root);
     const card = document.getElementById('nfl-export-card');
     if(card && window.ZS_COPY) window.ZS_COPY.copyImage(card, copyBtn, 860);
   });
