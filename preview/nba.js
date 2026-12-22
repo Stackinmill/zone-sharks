@@ -1637,19 +1637,64 @@
       playersByTeamPos[k].push(pl);
     });
 
+    // Fallback for a team/position spot with nobody at that primary position: the slate roster from
+    // StatRankings daily projections (d.def_roster) lists every position a player can fill.
+    const roster = Array.isArray(d.def_roster) ? d.def_roster : [];
+    const isOut = rp => ['OUT', 'O'].includes(String(rp.injury_status || '').toUpperCase());
+    const fillPlayer = rp => {
+      const known = d.players[rp.slug];
+      if (known) return known;
+      const gm = (d.games || []).find(g => g.away === rp.team || g.home === rp.team);
+      return {
+        slug: rp.slug, name: rp.name, team: rp.team, position: rp.positions[0],
+        opponent: rp.opponent || (gm ? (gm.away === rp.team ? gm.home : gm.away) : null),
+        headshot: rp.headshot, markets: {}, defFillOnly: true,
+      };
+    };
+    // Spots are filled per offensive team: primary-position players first (unchanged), then empty spots.
+    const oppPickByTeam = {};
+    const pickForTeam = offTeam => {
+      if (oppPickByTeam[offTeam]) return oppPickByTeam[offTeam];
+      const picks = {};
+      ['PG', 'SG', 'SF', 'PF', 'C'].forEach(pos => {
+        const candidates = (playersByTeamPos[offTeam + '|' + pos] || []).slice().sort((a, b) => {
+          // Players with a posted line for the selected stat always come first; points line only ranks players without one
+          const lineOf = (pl, m) => (pl.markets[m] && pl.markets[m].line != null) ? Number(pl.markets[m].line) : null;
+          const al = lineOf(a, activeProp), bl = lineOf(b, activeProp);
+          if ((al != null) !== (bl != null)) return al != null ? -1 : 1;
+          if (al != null) return bl - al;
+          return (lineOf(b, 'player_points') || 0) - (lineOf(a, 'player_points') || 0);
+        });
+        if (candidates[0]) picks[pos] = candidates[0];
+      });
+      ['PG', 'SG', 'SF', 'PF', 'C'].forEach(pos => {
+        if (picks[pos] || !roster.length) return;
+        const used = new Set(Object.values(picks).map(pl => pl.slug));
+        const eligible = roster.filter(rp => rp.team === offTeam && !isOut(rp) &&
+          (rp.positions || []).includes(pos));
+        if (!eligible.length) return;
+        const score = rp => {
+          const known = d.players[rp.slug];
+          const hasLine = !!(known && known.markets && known.markets[activeProp] && known.markets[activeProp].line != null);
+          return [used.has(rp.slug) ? 1 : 0, Number(rp.minutes) > 0 ? 0 : 1, hasLine ? 0 : 1,
+            -(Number(rp.minutes) || 0), -(Number(rp.points) || 0)];
+        };
+        eligible.sort((a, b) => {
+          const sa = score(a), sb = score(b);
+          for (let i = 0; i < sa.length; i++) if (sa[i] !== sb[i]) return sa[i] - sb[i];
+          return String(a.name).localeCompare(String(b.name));
+        });
+        picks[pos] = fillPlayer(eligible[0]);
+      });
+      oppPickByTeam[offTeam] = picks;
+      return picks;
+    };
+
     const rows = [];
     games.forEach(g => {
       [[g.home, g.away], [g.away, g.home]].forEach(([defTeam, offTeam]) => {
         positions.forEach(pos => {
-          const candidates = (playersByTeamPos[offTeam + '|' + pos] || []).slice().sort((a, b) => {
-            // Players with a posted line for the selected stat always come first; points line only ranks players without one
-            const lineOf = (pl, m) => (pl.markets[m] && pl.markets[m].line != null) ? Number(pl.markets[m].line) : null;
-            const al = lineOf(a, activeProp), bl = lineOf(b, activeProp);
-            if ((al != null) !== (bl != null)) return al != null ? -1 : 1;
-            if (al != null) return bl - al;
-            return (lineOf(b, 'player_points') || 0) - (lineOf(a, 'player_points') || 0);
-          });
-          const oppPlayer = candidates[0] || null;
+          const oppPlayer = pickForTeam(offTeam)[pos] || null;
           const mk = oppPlayer && oppPlayer.markets[activeProp];
           if (state.defOnlyLines && (!oppPlayer || !mk || mk.line == null)) return;
 
@@ -1713,7 +1758,7 @@
       rows.forEach(r => {
         const defTm = d.teams[r.defTeam] || {};
         const offTm = d.teams[r.offTeam] || {};
-        const clickAttrs = r.oppPlayer
+        const clickAttrs = r.oppPlayer && !r.oppPlayer.defFillOnly
           ? ' data-open-player="' + esc(r.oppPlayer.slug) + '" data-open-prop="' + esc(activeProp) + '"' + (r.line != null ? ' data-open-line="' + r.line + '"' : '')
           : '';
         const hi = v => (v != null && r.line != null && v > r.line) ? ' class="nba-def-avg-hi"' : '';
