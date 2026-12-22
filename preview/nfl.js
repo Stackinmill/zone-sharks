@@ -896,7 +896,7 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     '<div class="zs-scrub-line" hidden></div><div class="zs-scrub-read" hidden aria-live="polite"></div></div></div>';
   svg = svg.replace('<div class="zs-scrub" ', '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" ');
   if(anyRank){
-    svg += '<div class="zs-rank-legend"><b>R:#</b> = that opponent\'s <u>current</u> 2026 fantasy-points-allowed rank vs ' + esc(posGroup(position)) + ' (higher = more allowed). Only NE and KC defensive ranks are in the loaded data, so other opponents have no label. It is the current rank, not the rank on that game\'s date.</div>';
+    svg += '<div class="zs-rank-legend"><b>R:#</b> = that opponent\'s <u>current</u> 2026 fantasy-points-allowed rank vs ' + esc(posGroup(position)) + ' (higher = more allowed). Defensive ranks are loaded for all 32 teams, so every opponent gets a label. It is the current rank, not the rank on that game\'s date.</div>';
   }
   return svg;
 }
