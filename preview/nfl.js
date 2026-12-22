@@ -1151,6 +1151,14 @@ function renderSidePanel(p){
     '</div>' + body + '</div>';
 }
 
+function injAsOfLabel(inj){
+  const raw = inj && typeof inj.as_of === 'string' ? inj.as_of.trim() : '';
+  const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(!m) return '(current)';
+  const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2] - 1];
+  if(!mon) return '(current)';
+  return '(current, as of ' + mon + ' ' + (+m[3]) + ')';
+}
 function renderPlayerView(){
   const p = DATA.players[ST.slug] || Object.values(DATA.players)[0];
   const pProps = DATA.props.filter(x => x.slug === p.slug);
@@ -1287,7 +1295,7 @@ function renderPlayerView(){
       const inj = (PG.injuries && PG.injuries[p.team]) || [];
       const list = inj.filter(x => x.designation === 'Out' || x.designation === 'Questionable' || x.designation === 'Doubtful');
       if(!list.length) return '';
-      return '<div class="zs-inj-line"><b>' + esc(p.team) + ' injury report</b> <span class="zs-inj-asof">(current, as of ' + esc(((PG.injuries && PG.injuries.as_of) || '').slice(0, 10)) + ')</span> ' +
+      return '<div class="zs-inj-line"><b>' + esc(p.team) + ' injury report</b> <span class="zs-inj-asof">' + injAsOfLabel(PG.injuries) + '</span> ' +
         list.map(x => '<span class="nfl-inj-chip"><span class="nfl-inj-st ' + (x.designation === 'Out' ? 'out' : 'q') + '">' + esc(x.designation === 'Out' ? 'OUT' : (x.designation === 'Doubtful' ? 'D' : 'Q')) + '</span><b>' + esc(x.name) + '</b> <span style="color:var(--zs-dim)">' + esc(x.position || '') + (x.injury ? ' · ' + esc(x.injury) : '') + '</span></span>').join('') + '</div>';
     })() +
     '<div class="nfl-stat-pills">' + pillsHtml + '</div>' +

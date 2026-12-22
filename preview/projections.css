@@ -87,3 +87,8 @@ th.zsp-pcol { z-index: 4; background: #0f1622; }
   .zsp-player { min-width: 128px; gap: 6px; }
   .zsp-tbl td.l.zsp-market { white-space: normal; min-width: 70px; }
 }
+
+/* ZS23: column titles stay visible while scrolling down (same as the NBA props table). */
+.zsp-scroll { max-height: 80vh; overflow-y: auto; scrollbar-width: thin; }
+.zsp-tbl th { z-index: 3; }
+.zsp-tbl th.zsp-pcol { z-index: 5; }

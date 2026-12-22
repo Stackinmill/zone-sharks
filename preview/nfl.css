@@ -1523,3 +1523,44 @@
   #panel-nfl .nfl-controls .nfl-seg::-webkit-scrollbar { display: none; }
   #panel-nfl .nfl-controls .nfl-seg button { flex-shrink: 0; }
 }
+
+/* ZS23: phones — keep the Player name in view while swiping sideways (props: heart + Shark scroll away). */
+@media (max-width: 760px) {
+  #panel-nfl .nfl-table:has(th.zs-fav-th) tbody td:nth-child(1),
+  #panel-nfl .nfl-table:has(th.zs-fav-th) tbody td:nth-child(2) {
+    position: static; left: auto; box-shadow: none;
+  }
+  /* header cells of the first two columns still stick to the top while scrolling down */
+  #panel-nfl .nfl-table:has(th.zs-fav-th) thead th:nth-child(1), #panel-nfl .nfl-table:has(th.zs-fav-th) thead th:nth-child(2) {
+    position: sticky; top: 0; left: auto; box-shadow: none; z-index: 7; background: #0e131d;
+  }
+  #panel-nfl .nfl-table:has(th.zs-fav-th) thead th:nth-child(3),
+  #panel-nfl .nfl-table:has(th.zs-fav-th) tbody td:nth-child(3) {
+    position: sticky; left: 0; z-index: 5; background: #0d121b;
+    box-shadow: 2px 0 6px rgba(0,0,0,.45);
+  }
+  #panel-nfl .nfl-table:has(th.zs-fav-th) thead th:nth-child(3) { z-index: 8; background: #0e131d; }
+  #panel-nfl .nfl-table:has(th.zs-fav-th) tbody tr:hover td:nth-child(3) { background: #121826; }
+  /* Touchdowns: Player is the first column — keep it pinned. */
+  #panel-nfl .nfl-table:not(:has(th.zs-fav-th)) tbody td:nth-child(2) {
+    position: static; left: auto; box-shadow: none;
+  }
+  #panel-nfl .nfl-table:not(:has(th.zs-fav-th)) thead th:nth-child(2) {
+    position: sticky; top: 0; left: auto; box-shadow: none; z-index: 7;
+  }
+}
+
+/* ZS23: column titles stay visible while scrolling down (same as the NBA props table). */
+.nfl-table-wrap { max-height: 80vh; overflow-y: auto; scrollbar-width: thin; }
+
+/* ZS23: phones — shorter NFL game cards, two per row, so the props start sooner. */
+@media (max-width: 560px) {
+  #panel-nfl .nfl-slate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px !important; }
+  #panel-nfl .nfl-slate-card { padding: 6px 8px !important; gap: 2px !important; border-radius: 8px !important; }
+  #panel-nfl .nfl-slate-when { font-size: 9.5px !important; }
+  #panel-nfl .nfl-slate-row { font-size: 11px !important; gap: 4px !important; }
+  #panel-nfl .nfl-slate-row img { width: 15px !important; height: 15px !important; }
+  #panel-nfl .nfl-slate-row span { font-size: 10px !important; }
+  #panel-nfl .nfl-slate-row i { min-width: 0 !important; font-size: 10px !important; }
+  #panel-nfl .nfl-slate-foot { font-size: 9.5px !important; }
+}

@@ -454,3 +454,12 @@ body.zs-ov-lock { overflow: hidden; }
 .zs-ov-panel { padding-top: 44px; }
 .zs-ov-x { position: absolute; top: 8px; right: 10px; float: none; margin: 0; }
 @media (max-width: 760px) { .zs-ov-panel { padding-top: 48px; } }
+
+/* ZS23: brighter faint gray so small labels, dashes and book names are readable (about 5:1 contrast). */
+:root { --pf-faint: #7c8a9e; }
+.zsp-arrow { color: #7c8a9e; }
+
+/* ZS23: buttons press down slightly when clicked. */
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active, [role="button"]:active, .card-copy:active { transform: scale(.96); }
+}
