@@ -967,26 +967,53 @@
     return sl.all;
   }
 
+
+  // ZS26: on phones the game chart is laid out to the card's width so every game is visible without sideways scrolling.
+  function zsFitPhoneW(kind){
+    const iw = window.innerWidth || document.documentElement.clientWidth || 0;
+    if(!iw || iw > 760) return 0;
+    let m = 0;
+    try {
+      const el = document.querySelector(kind === 'nfl' ? '#panel-nfl .nfl-chart-scroll' : '#nba-chart-svg .zs-scrub');
+      if(el && el.clientWidth > 120) m = el.clientWidth;
+    } catch(e){}
+    if(!m) m = iw - (kind === 'nfl' ? 68 : 48);
+    return Math.max(220, Math.floor(m));
+  }
+  function zsRotLabel(cx, y, txt, fill, size, weight, family){
+    const c = cx.toFixed(1), yy = y.toFixed(1);
+    return '<text transform="rotate(-90 ' + c + ' ' + yy + ')" x="' + c + '" y="' + yy + '" text-anchor="end" dominant-baseline="central" fill="' + fill + '"' + (family ? ' font-family="' + family + '"' : '') + ' font-size="' + size + '" font-weight="' + weight + '">' + txt + '</text>';
+  }
+
   function renderYesNoChartSVG(games, propType, side) {
     const f = state.fieldIdx;
     const n = games.length;
     const minBarSlot = n > 24 ? 34 : n > 14 ? 46 : 64;
-    const padL = 40, padR = 16, padT = 30, padB = 54;
-    const plotW = Math.max(580, n * minBarSlot);
-    const W = padL + plotW + padR;
-    const H = 300;
-    const plotH = H - padT - padB;
-    const baseY = padT + plotH;
-    const yYes = padT + plotH * 0.18;
-    const hYes = baseY - yYes;
-    const hNo = Math.round(plotH * 0.16);
-    let svg = '<svg class="nba-yn-chart" viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Yes or no by game chart">';
+    let padL = 40, padR = 16, padT = 30, padB = 54;
+    let plotW = Math.max(580, n * minBarSlot);
+    let W = padL + plotW + padR;
+    let H = 300;
+    const fitW = zsFitPhoneW('nba');
+    const fit = fitW > 0;
+    if (fit) { padL = 30; padR = 8; W = fitW; plotW = W - padL - padR; }
+    let plotH = H - padT - padB;
+    let baseY = padT + plotH;
+    let yYes = padT + plotH * 0.18;
+    let hYes = baseY - yYes;
+    let hNo = Math.round(plotH * 0.16);
+    const slot = plotW / n;
+    const barW = fit ? Math.max(3, Math.min(64, slot * 0.8)) : Math.max(14, Math.min(64, slot * 0.8));
+    const rot = fit && slot < 30;
+    const labStep = rot ? Math.max(1, Math.ceil(11.5 / slot)) : 1;
+    const dateStep = rot ? Math.max(labStep, Math.ceil(12 / slot)) : 1;
+    const showVals = !fit || slot >= 7;
+    if (rot) { padB = 66; H = 312; }
+    plotH = H - padT - padB; baseY = padT + plotH; yYes = padT + plotH * 0.18; hYes = baseY - yYes; hNo = Math.round(plotH * 0.16);
+    let svg = '<svg class="nba-yn-chart" viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (!fit && n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Yes or no by game chart">';
     svg += '<line x1="' + padL + '" y1="' + yYes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yYes.toFixed(1) + '" stroke="rgba(46,58,82,.42)" stroke-width="1"/>';
     svg += '<text x="' + (padL - 6) + '" y="' + (yYes + 3.5).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="700">Yes</text>';
     svg += '<line x1="' + padL + '" y1="' + baseY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + baseY.toFixed(1) + '" stroke="rgba(148,163,184,.55)" stroke-width="1.2"/>';
     svg += '<text x="' + (padL - 6) + '" y="' + (baseY + 3.5).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="700">No</text>';
-    const slot = plotW / n;
-    const barW = Math.max(14, Math.min(64, slot * 0.8));
     const scrub = [];
     let yesN = 0, known = 0;
     for (let i = 0; i < n; i++) {
@@ -1014,17 +1041,33 @@
       svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
       svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
       const lbl = knownG ? (yes ? 'Yes' : 'No') : '—';
-      if (yes && bh >= 24) {
-        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y + 16).toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + (barW >= 30 ? 13 : 11) + '" font-weight="800">' + lbl + '</text>';
+      const vfs = fit ? (slot >= 22 ? 11 : slot >= 15 ? 9 : 7.5) : (barW >= 30 ? 13 : 11);
+      if (!showVals) {
+        // too narrow for a label on every bar
+      } else if (rot && lbl.length > 2) {
+        svg += zsRotLabel(cx, y - 4 - 11, lbl, '#f8fafc', 8, 800);
+      } else if (yes && bh >= 24 && !(fit && barW < 22)) {
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y + 16).toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + vfs + '" font-weight="800">' + lbl + '</text>';
       } else {
-        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800">' + lbl + '</text>';
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="' + (fit ? vfs : 11.5) + '" font-weight="800">' + lbl + '</text>';
       }
       const cats = DD_CATS.map(k => g[f[k]] != null ? Number(g[f[k]]) : 0);
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">' + cats.join('-') + '</text>';
+      if (fit && slot < 24) {
+        if (i % labStep === 0) svg += zsRotLabel(cx, padT - 4 - 24, cats.join('-'), '#94a3b8', 7.5, 700);
+      } else {
+        svg += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">' + cats.join('-') + '</text>';
+      }
       const prefix = g[f.home] ? 'vs ' : '@ ';
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">' + (n <= 16 ? prefix : '') + esc(opp) + '</text>';
+      if (rot) {
+        if (i % labStep === 0) {
+          svg += zsRotLabel(cx, baseY + 6, esc(opp), '#cbd5e1', 8.5, 600);
+          if (i % dateStep === 0) svg += zsRotLabel(cx, baseY + 32, esc(fmtDateShort(g[f.date])), '#64748b', 8, 400);
+        }
+      } else {
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
+      }
       svg += '</g>';
       const resStr = (g[f.win] ? 'W' : 'L') + ' ' + g[f.team_score] + '-' + g[f.opp_score];
       scrub.push({
@@ -1066,17 +1109,29 @@
 
     const n = games.length;
     const minBarSlot = n > 24 ? 34 : n > 14 ? 46 : 64;
-    const padL = 34, padR = 48, padT = 30, padB = 54;
-    const plotW = Math.max(580, n * minBarSlot);
-    const W = padL + plotW + padR;
-    const H = 300;
-    const plotH = H - padT - padB;
+    let padL = 34, padR = 48, padT = 30, padB = 54;
+    let plotW = Math.max(580, n * minBarSlot);
+    let W = padL + plotW + padR;
+    let H = 300;
+    const fitW = zsFitPhoneW('nba');
+    const fit = fitW > 0;
+    if (fit) { padL = 26; padR = 46; W = fitW; plotW = W - padL - padR; }
+    const slot = plotW / n;
+    const barW = fit ? Math.max(3, Math.min(64, slot * 0.8)) : Math.max(14, Math.min(64, slot * 0.8)); // wide flat bars
+    const rot = fit && slot < 30;
+    const labStep = rot ? Math.max(1, Math.ceil(11.5 / slot)) : 1;
+    const dateStep = rot ? Math.max(labStep, Math.ceil(12 / slot)) : 1;
+    const rankStep = rot ? Math.max(1, Math.ceil(8 / slot)) : 1;
+    const showVals = !fit || slot >= 7;
+    const maxLbl = Math.max.apply(null, vals.map(v => String(v).length));
+    if (rot) { padB = 66; H = 312; if (maxLbl >= 3) padT = 44; else if (fit && slot < 16) padT = 36; }
+    let plotH = H - padT - padB;
 
     const yOf = v => padT + plotH - (Math.max(0, v) / maxVal) * plotH;
     const ly = yOf(line);
     const ay = yOf(avg);
 
-    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (!fit && n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Game log chart">';
 
     const ticks = 4;
     for (let i = 0; i <= ticks; i++) {
@@ -1090,8 +1145,6 @@
       svg += '<line x1="' + padL + '" y1="' + ay.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ay.toFixed(1) + '" stroke="#22d3ee" stroke-width="1.4" stroke-dasharray="4 4" stroke-opacity="0.8"/>';
     }
 
-    const slot = plotW / n;
-    const barW = Math.max(14, Math.min(64, slot * 0.8)); // wide flat bars
     const baseY = padT + plotH;
     let anyRank = false;
     const scrub = [];
@@ -1126,26 +1179,43 @@
       svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
 
       // Value printed inside the bar when it fits, otherwise just above it
-      const inside = bh >= 24;
-      if (inside) {
+      const inside = bh >= 24 && !(fit && barW < 20);
+      const vfs = fit ? (slot >= 22 ? 11 : slot >= 15 ? 9 : 7.5) : (barW >= 30 ? 13 : 11);
+      const vstr = String(v);
+      if (!showVals) {
+        // too narrow for a value on every bar; the scrub readout shows it
+      } else if (fit && vstr.length * vfs * 0.62 > barW + 1 && slot < 20) {
+        svg += zsRotLabel(cx, y - 3 - vstr.length * 7.5 * 0.62 / 2 - 1, vstr, '#f8fafc', 7.5, 800);
+      } else if (inside) {
         let vyIn = y + 16;
         if (Math.abs((vyIn - 4) - ly) < 8) vyIn = Math.min(baseY - 5, ly + 15); // keep the value clear of the line
-        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + (barW >= 30 ? 13 : 11) + '" font-weight="800">' + v + '</text>';
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + vfs + '" font-weight="800">' + v + '</text>';
       } else {
         let valY = y - 5;
         if (valY > ly - 9 && valY < ly + 12) valY = ly - 9; // keep the value clear of the line and its badge
-        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800">' + v + '</text>';
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + valY.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="' + (fit ? vfs : 11.5) + '" font-weight="800">' + v + '</text>';
       }
 
       // Opponent defensive rank (current season) above the bar, yellow R:#
       if (state.showDvp && dvp) {
-        svg += '<text class="zs-bar-rank" x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-size="10" font-weight="800">R:' + dvp.rank + '</text>';
+        if (fit && slot < 24) {
+          if (i % rankStep === 0) svg += zsRotLabel(cx, padT - 4 - 10, 'R:' + dvp.rank, '#facc15', 8, 800);
+        } else {
+          svg += '<text class="zs-bar-rank" x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-size="10" font-weight="800">R:' + dvp.rank + '</text>';
+        }
       }
 
       const prefix = g[f.home] ? 'vs ' : '@ ';
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">' + (n <= 16 ? prefix : '') + esc(opp) + '</text>';
+      if (rot) {
+        if (i % labStep === 0) {
+          svg += zsRotLabel(cx, baseY + 6, esc(opp), '#cbd5e1', 8.5, 600);
+          if (i % dateStep === 0) svg += zsRotLabel(cx, baseY + 32, esc(fmtDateShort(g[f.date])), '#64748b', 8, 400);
+        }
+      } else {
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
+      }
       svg += '</g>';
 
       const resStr = (g[f.win] ? 'W' : 'L') + ' ' + g[f.team_score] + '-' + g[f.opp_score];
@@ -2560,4 +2630,21 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+
+  // ZS26: phones lay the game chart out to the card width, so redraw it when that width changes (rotation).
+  (function(){
+    let lastW = window.innerWidth, tmr = 0;
+    window.addEventListener('resize', function(){
+      const w = window.innerWidth;
+      if (w === lastW) return;
+      lastW = w;
+      clearTimeout(tmr);
+      tmr = setTimeout(function(){
+        try {
+          const sc = document.querySelector('#nba-chart-svg .zs-scrub');
+          if (sc && sc.offsetParent) { const svg = sc.querySelector('svg'); const fitted = svg && Math.abs(svg.viewBox.baseVal.width - sc.clientWidth) < 2; if (w <= 760 || fitted) render(); }
+        } catch(e){}
+      }, 150);
+    });
+  })();
 })();

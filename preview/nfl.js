@@ -748,6 +748,24 @@ function oppRankFor(opp, position){
   return fpa && fpa.rank != null ? fpa.rank : null;
 }
 
+
+// ZS26: on phones the game chart is laid out to the card's width so every game is visible without sideways scrolling.
+function zsFitPhoneW(){
+  const iw = window.innerWidth || document.documentElement.clientWidth || 0;
+  if(!iw || iw > 760) return 0;
+  let m = 0;
+  try {
+    const el = document.querySelector('#panel-nfl .nfl-chart-scroll');
+    if(el && el.clientWidth > 120) m = el.clientWidth;
+  } catch(e){}
+  if(!m) m = iw - 68;
+  return Math.max(220, Math.floor(m));
+}
+function zsRotLabel(cx, y, txt, fill, size, weight){
+  const c = cx.toFixed(1), yy = y.toFixed(1);
+  return '<text transform="rotate(-90 ' + c + ' ' + yy + ')" x="' + c + '" y="' + yy + '" text-anchor="end" dominant-baseline="central" fill="' + fill + '" font-family="IBM Plex Mono,monospace" font-size="' + size + '" font-weight="' + weight + '">' + txt + '</text>';
+}
+
 function renderBarChart(games, statKey, line, side, oppAbbr, position){
   if(!games || !games.length){
     LAST_CHART_GAMES = [];
@@ -760,18 +778,36 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
   const maxV = Math.max(line * 1.25, ...vals, 1) * 1.06;
 
   const n = chronological.length;
-  const barW = n > 14 ? 40 : Math.max(46, Math.floor(560 / Math.max(n, 5)));
-  const gap = n > 14 ? 8 : 10;
-  const padL = 40, padR = 18, padT = 30, padB = 48;
-  const chartW = Math.max(540, padL + padR + n * (barW + gap));
-  const chartH = 262;
+  let barW = n > 14 ? 40 : Math.max(46, Math.floor(560 / Math.max(n, 5)));
+  let gap = n > 14 ? 8 : 10;
+  let padL = 40, padR = 18, padT = 30, padB = 48;
+  let chartW = Math.max(540, padL + padR + n * (barW + gap));
+  let chartH = 262;
+  const fitW = zsFitPhoneW();
+  const fit = fitW > 0;
+  if(fit){
+    padL = 28; padR = 6;
+    const sl = (fitW - padL - padR) / n;
+    gap = Math.max(0.6, Math.min(gap, sl * 0.2));
+    barW = Math.max(1, sl - gap);
+    chartW = fitW;
+  }
+  const slot = barW + gap;
+  const rot = fit && slot < 30;
+  const labStep = rot ? Math.max(1, Math.ceil(11.5 / slot)) : 1;
+  const dateStep = rot ? Math.max(labStep, Math.ceil(12 / slot)) : 1;
+  const rankStep = rot ? Math.max(1, Math.ceil(12 / slot)) : 1;
+  const showVals = !fit || slot >= 7;
+  const maxLbl = Math.max.apply(null, vals.map(v => String(v).length));
+  if(rot){ padB = 78; chartH = 292; if(maxLbl >= 3) padT = 44; else if(slot < 16) padT = 36; }
+  else if(fit && maxLbl >= 3 && slot < 40){ padT = 40; }
   const plotH = chartH - padT - padB;
   const yOf = v => padT + plotH - (v / maxV) * plotH;
   const yLine = Math.max(padT + 4, Math.min(padT + plotH - 4, yOf(line)));
 
   let svg = '<div class="nfl-chart-box" id="nfl-chart-box">' +
     '<div class="zs-scrub" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '">';
-  let inner = '<svg class="nfl-chart-svg" viewBox="0 0 ' + chartW + ' ' + chartH + '" style="width:' + chartW + 'px;max-width:none;">';
+  let inner = '<svg class="nfl-chart-svg" viewBox="0 0 ' + chartW + ' ' + chartH + '" style="' + (fit ? 'width:100%;' : 'width:' + chartW + 'px;max-width:none;') + '">';
 
   for(let i = 0; i <= 4; i++){
     const gv = (maxV / 4) * i;
@@ -782,7 +818,7 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
 
   const yAvg = yOf(avg);
   inner += '<line x1="' + padL + '" y1="' + yAvg.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yAvg.toFixed(1) + '" stroke="#2bc4ae" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.85"/>';
-  inner += '<text x="' + (chartW - padR) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">AVG ' + fmt1(avg) + '</text>';
+  if(!(fit && slot < 34)) inner += '<text x="' + (chartW - padR) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">AVG ' + fmt1(avg) + '</text>';
 
   let anyRank = false;
   const scrub = [];
@@ -803,22 +839,40 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     inner += '<rect x="' + (bx - gap / 2).toFixed(1) + '" y="' + padT + '" width="' + (barW + gap) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
     inner += '<rect class="bar-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + col + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
     const cx = bx + barW / 2;
-    const inside = bh >= 24;
-    if(inside){
+    const inside = bh >= 24 && !(fit && barW < 20);
+    const vfs = fit ? (slot >= 22 ? 11 : slot >= 15 ? 9 : 7.5) : (barW >= 34 ? 13 : 11);
+    const vstr = String(v);
+    if(!showVals){
+      // too narrow for a value on every bar; the scrub readout shows it
+    } else if(fit && vstr.length * vfs * 0.62 > barW + 1 && slot < 20){
+      inner += zsRotLabel(cx, by - 3 - vstr.length * 7.5 * 0.62 / 2 - 1, vstr, '#f8fafc', 7.5, 800);
+    } else if(inside){
       let vyIn = by + 17;
       if(Math.abs((vyIn - 4) - yLine) < 8) vyIn = Math.min(padT + plotH - 5, yLine + 15);
-      inner += '<text x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-family="IBM Plex Mono,monospace" font-size="' + (barW >= 34 ? 13 : 11) + '" font-weight="800">' + v + '</text>';
+      inner += '<text x="' + cx.toFixed(1) + '" y="' + vyIn.toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-family="IBM Plex Mono,monospace" font-size="' + vfs + '" font-weight="800">' + v + '</text>';
     } else {
       let vy = by - 5;
       if(vy > yLine - 9 && vy < yLine + 12) vy = yLine - 9; // keep the value clear of the line and its badge
-      inner += '<text x="' + cx.toFixed(1) + '" y="' + vy.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-family="IBM Plex Mono,monospace" font-size="11.5" font-weight="800">' + v + '</text>';
+      inner += '<text x="' + cx.toFixed(1) + '" y="' + vy.toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-family="IBM Plex Mono,monospace" font-size="' + (fit ? vfs : 11.5) + '" font-weight="800">' + v + '</text>';
     }
     if(rk != null){
-      inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="800">R:' + rk + '</text>';
+      if(fit && slot < 24){
+        if(idx % rankStep === 0) inner += zsRotLabel(cx, padT - 4 - 10, 'R:' + rk, '#facc15', 8, 800);
+      } else {
+        inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#facc15" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="800">R:' + rk + '</text>';
+      }
     }
-    inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 15) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">' + (g.home ? 'vs ' : '@ ') + esc(g.opp) + '</text>';
+    const baseY = padT + plotH;
+    if(rot){
+      if(idx % labStep === 0){
+        inner += zsRotLabel(cx, baseY + 6, esc(g.opp), isH2H ? '#fbbf24' : '#cbd5e1', 8.5, 600);
+        if(idx % dateStep === 0) inner += zsRotLabel(cx, baseY + 32, esc(dt) + (g.season !== 2026 ? " '" + String(g.season).slice(2) : ''), '#64748b', 8, 400);
+      }
+    } else {
+    inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 15) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">' + (fit && slot < 40 ? '' : (g.home ? 'vs ' : '@ ')) + esc(g.opp) + '</text>';
     inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 27) + '" text-anchor="middle" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="8.5">' + esc(dt) + (g.season !== 2026 ? " '" + String(g.season).slice(2) : '') + '</text>';
     inner += '<text x="' + cx.toFixed(1) + '" y="' + (padT + plotH + 38) + '" text-anchor="middle" fill="#475569" font-family="IBM Plex Mono,monospace" font-size="8">' + (g.home ? 'HOME' : 'AWAY') + '</text>';
+    }
     inner += '</g>';
 
     scrub.push({
@@ -2146,4 +2200,21 @@ window.ZS_NFL = {
     loadData(subHash || '');
   }
 };
+
+// ZS26: phones lay the game chart out to the card width, so redraw it when that width changes (rotation).
+(function(){
+  let lastW = window.innerWidth, tmr = 0;
+  window.addEventListener('resize', function(){
+    const w = window.innerWidth;
+    if(w === lastW) return;
+    lastW = w;
+    clearTimeout(tmr);
+    tmr = setTimeout(function(){
+      try {
+        const sc = document.querySelector('#panel-nfl .nfl-chart-scroll');
+        if(sc && sc.offsetParent){ const svg = sc.querySelector('svg'); const fitted = svg && Math.abs(svg.viewBox.baseVal.width - sc.clientWidth) < 2; if(w <= 760 || fitted) render(); }
+      } catch(e){}
+    }, 150);
+  });
+})();
 })();
