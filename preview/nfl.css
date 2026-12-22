@@ -1511,3 +1511,15 @@
   .nfl-table thead th:nth-child(2), .nfl-table tbody td:nth-child(2) { position: sticky; left: 70px; z-index: 4; background: #0d121b; box-shadow: 2px 0 6px rgba(0,0,0,.45); }
   .nfl-table thead th:nth-child(1), .nfl-table thead th:nth-child(2) { z-index: 7; }
 }
+
+/* Mobile: the team filter strip (All + 12 teams) scrolls inside its own row instead of widening the page. */
+@media (max-width: 760px) {
+  #panel-nfl .nfl-controls .nfl-seg {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  #panel-nfl .nfl-controls .nfl-seg::-webkit-scrollbar { display: none; }
+  #panel-nfl .nfl-controls .nfl-seg button { flex-shrink: 0; }
+}

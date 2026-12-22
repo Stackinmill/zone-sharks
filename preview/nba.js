@@ -233,6 +233,8 @@
     { key: 'player_triple_double', short: 'TD', label: 'Triple-Double' },
     { key: 'player_first_field_goal', short: '1st FG', label: 'First Field Goal' },
     { key: 'player_first_basket', short: '1st Bsk', label: 'First Basket' },
+    { key: 'player_points_10plus', short: 'PTS', label: '10+ Points' },
+    { key: 'player_points_15plus', short: 'PTS', label: '15+ Points' },
   ];
   function isDDMarket(k) { return Object.prototype.hasOwnProperty.call(DD_MARKETS, k); }
   function isNoHistoryMarket(k) { return NO_HISTORY_MARKETS.has(k); }
@@ -256,6 +258,11 @@
       return seen ? (cats >= DD_MARKETS[propType] ? 1 : 0) : null;
     }
     if (isNoHistoryMarket(propType)) return null;
+    // Milestone markets (e.g. player_points_15plus, line 14.5) use the logged base stat.
+    const ms = /^(.*)_\d+plus$/.exec(propType);
+    if (ms && state.fieldIdx[propType] == null && state.fieldIdx[ms[1]] != null) {
+      return row[state.fieldIdx[ms[1]]];
+    }
     const idx = state.fieldIdx[propType];
     return idx != null ? row[idx] : null;
   }

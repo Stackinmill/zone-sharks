@@ -435,9 +435,9 @@
     if (st.mode === 'edges') {
       h += '<select class="zsp-sel" data-zsp-stat aria-label="Stat"><option value="all">All stats</option>' +
         markets(st).map(function (m) { return '<option value="' + esc(m[0]) + '"' + (st.stat === m[0] ? ' selected' : '') + '>' + esc(m[1]) + '</option>'; }).join('') + '</select>' +
-        '<div class="zsp-sides">' +
+        (posted(st) ? '<div class="zsp-sides">' +
         [['all', 'All'], ['o', 'Over'], ['u', 'Under']].map(function (s) { return '<button type="button" class="zsp-sidebtn' + (st.side === s[0] ? ' on' : '') + '" data-zsp-side-f="' + s[0] + '">' + s[1] + '</button>'; }).join('') +
-        '</div>';
+        '</div>' : '');
     }
     h += '<select class="zsp-sel zsp-game-sel" data-zsp-game-sel aria-label="Game"><option value="all">All games</option>' +
       (st.data.games || []).map(function (g) { return '<option value="' + esc(g.id) + '"' + (st.game === g.id ? ' selected' : '') + '>' + esc(g.away) + ' @ ' + esc(g.home) + '</option>'; }).join('') + '</select>';
