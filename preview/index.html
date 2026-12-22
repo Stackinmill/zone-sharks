@@ -321,10 +321,10 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
 .zs-toast.on{opacity:1;}
 </style>
-<link rel="stylesheet" href="pf-theme.css?v=20261222j">
-<link rel="stylesheet" href="nba.css?v=20261222j">
-<link rel="stylesheet" href="nfl.css?v=20261222j">
-<link rel="stylesheet" href="projections.css?v=20261222j">
+<link rel="stylesheet" href="pf-theme.css?v=20261222k">
+<link rel="stylesheet" href="nba.css?v=20261222k">
+<link rel="stylesheet" href="nfl.css?v=20261222k">
+<link rel="stylesheet" href="projections.css?v=20261222k">
 </head>
 <body>
 <header class="top">
@@ -338,23 +338,22 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
     </a>
     <span class="pv-badge">Preview</span>
     <nav class="topnav" id="topnav" aria-label="Zone Sharks sections">
-      <div class="zs-nav-group zs-nav-mlb" role="group" aria-label="MLB">
-        <span class="zs-nav-label" aria-hidden="true">MLB</span>
-        <button data-tab="leaderboard" class="on">Leaderboard</button>
-        <button data-tab="sonar">Shark Sonar</button>
-        <button data-tab="track">Track Record</button>
-      </div>
-      <span class="zs-nav-sep" aria-hidden="true"></span>
+      <button data-tab="mlb" class="on">MLB</button>
       <button data-tab="nba">NBA</button>
       <button data-tab="nfl">NFL</button>
-      <span class="zs-nav-sep" aria-hidden="true"></span>
-      <button data-tab="lookup">Lookup</button>
     </nav>
     <div class="updated" id="updated">Loading…</div>
   </div>
 </header>
 
 <main class="wrap">
+  <!-- ZS23: MLB sub-tabs (same look as the NBA / NFL sub-tabs); shown only while MLB is selected -->
+  <div class="mlb-subnav" id="mlb-subnav" role="tablist" aria-label="MLB sections">
+    <button data-mlb="leaderboard" class="on">Leaderboard</button>
+    <button data-mlb="sonar">Shark Sonar</button>
+    <button data-mlb="track">Track Record</button>
+    <button data-mlb="lookup">Lookup</button>
+  </div>
   <!-- LEADERBOARD -->
   <section class="panel on" id="panel-leaderboard">
     <div class="slate">
@@ -477,10 +476,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </main>
 
 <nav class="bottom" id="bottom">
-  <button data-tab="leaderboard" class="on"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Leaderboard</button>
-  <button data-tab="sonar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/><path d="M12 12l6-6"/></svg>Sonar</button>
-  <button data-tab="track"><svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg>Track Record</button>
-  <button data-tab="lookup"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21M7.5 10h5M10 7.5v5"/></svg>Lookup</button>
+  <button data-tab="mlb" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6.2 5.2c2 2 2 11.6 0 13.6M17.8 5.2c-2 2-2 11.6 0 13.6"/></svg>MLB</button>
   <button data-tab="nba"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3.5v17M6.5 6.5c3 3 3 8 0 11M17.5 6.5c-3 3-3 8 0 11"/></svg>NBA</button>
   <button data-tab="nfl"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="5.5" transform="rotate(-35 12 12)"/><path d="M9.5 14.5l5-5M10 11l3 3M11.5 9.5l3 3"/></svg>NFL</button>
 </nav>
@@ -502,9 +498,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </div>
 
 <script src="vendor/html-to-image.js"></script>
-<script src="nba.js?v=20261222j"></script>
-<script src="projections.js?v=20261222j"></script>
-<script src="nfl.js?v=20261222j"></script>
+<script src="nba.js?v=20261222k"></script>
+<script src="projections.js?v=20261222k"></script>
+<script src="nfl.js?v=20261222k"></script>
 <script>
 (function(){
 'use strict';
@@ -1307,7 +1303,13 @@ function switchTab(tab, subHash){
   const mainEl = document.querySelector('main.wrap');
   if(mainEl) mainEl.classList.toggle('nba-wide', tab === 'nba' || tab === 'nfl');
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
-  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const isMlb = ['leaderboard','sonar','track','lookup'].includes(tab);
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab || (b.dataset.tab === 'mlb' && isMlb)));
+  const mlbNav = document.getElementById('mlb-subnav');
+  if(mlbNav){
+    mlbNav.hidden = !isMlb;
+    mlbNav.querySelectorAll('[data-mlb]').forEach(b => b.classList.toggle('on', b.dataset.mlb === tab));
+  }
   if(tab === 'nba' && window.ZS_NBA) window.ZS_NBA.onShow(subHash);
   if(tab === 'nfl' && window.ZS_NFL) window.ZS_NFL.onShow(subHash);
   renderHeader();
@@ -1322,15 +1324,23 @@ function applyHash(){
     switchTab('nba', h.startsWith('#nba/') ? h.slice(5) : '');
   } else if(h === '#nfl' || h.startsWith('#nfl/')){
     switchTab('nfl', h.startsWith('#nfl/') ? h.slice(5) : '');
+  } else if(h === '#mlb' || h.startsWith('#mlb/')){
+    const ms = h.startsWith('#mlb/') ? h.slice(5) : '';
+    switchTab(['sonar','track','lookup'].includes(ms) ? ms : 'leaderboard');
   } else if(h){
     switchTab(h.slice(1));
   }
 }
 window.addEventListener('hashchange', applyHash);
+document.querySelectorAll('#mlb-subnav [data-mlb]').forEach(b => b.addEventListener('click', () => {
+  const t = b.dataset.mlb;
+  switchTab(t); history.replaceState(null, '', '#' + t);
+}));
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.tab;
   if(t === 'nba'){ switchTab('nba', ''); history.replaceState(null, '', '#nba'); }
   else if(t === 'nfl'){ switchTab('nfl', ''); history.replaceState(null, '', '#nfl'); }
+  else if(t === 'mlb'){ switchTab('leaderboard'); history.replaceState(null, '', '#leaderboard'); }
   else { switchTab(t); history.replaceState(null, '', '#' + t); }
 }));
 
