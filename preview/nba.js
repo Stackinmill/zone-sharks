@@ -204,7 +204,8 @@
   }
 
   function propLabel(propType, fallback) {
-    return (MARKET_META[propType] && MARKET_META[propType].label) || fallback || propType.replace(/^player_/, '').replace(/_/g, ' ');
+    const ex = EXTRA_MARKETS.find(m => m.key === propType);
+    return (MARKET_META[propType] && MARKET_META[propType].label) || (ex && ex.label) || fallback || propType.replace(/^player_/, '').replace(/_/g, ' ');
   }
 
   function bookShort(key) {
@@ -221,7 +222,40 @@
     return (state.data && state.data.logs && state.data.logs[slug]) || [];
   }
 
+  // Yes/No markets. Double-double / triple-double are worked out from each game's box score
+  // (10+ in at least two, or three, of PTS, REB, AST, STL, BLK): 1 = Yes, 0 = No.
+  // First field goal / first basket have no game-by-game result in the logs.
+  const DD_MARKETS = { player_double_double: 2, player_triple_double: 3 };
+  const NO_HISTORY_MARKETS = new Set(['player_first_field_goal', 'player_first_basket']);
+  const DD_CATS = ['player_points', 'player_rebounds', 'player_assists', 'player_steals', 'player_blocks'];
+  const EXTRA_MARKETS = [
+    { key: 'player_double_double', short: 'DD', label: 'Double-Double' },
+    { key: 'player_triple_double', short: 'TD', label: 'Triple-Double' },
+    { key: 'player_first_field_goal', short: '1st FG', label: 'First Field Goal' },
+    { key: 'player_first_basket', short: '1st Bsk', label: 'First Basket' },
+  ];
+  function isDDMarket(k) { return Object.prototype.hasOwnProperty.call(DD_MARKETS, k); }
+  function isNoHistoryMarket(k) { return NO_HISTORY_MARKETS.has(k); }
+  function isYesNoMarket(k) { return isDDMarket(k) || isNoHistoryMarket(k); }
+  function sideWord(k, side, cap) {
+    if (isYesNoMarket(k)) return side === 'u' ? 'No' : 'Yes';
+    return side === 'u' ? (cap ? 'Under' : 'under') : (cap ? 'Over' : 'over');
+  }
+
   function statVal(row, propType) {
+    if (isDDMarket(propType)) {
+      let cats = 0, seen = false;
+      for (let i = 0; i < DD_CATS.length; i++) {
+        const idx = state.fieldIdx[DD_CATS[i]];
+        if (idx == null) continue;
+        const v = row[idx];
+        if (v == null || isNaN(Number(v))) continue;
+        seen = true;
+        if (Number(v) >= 10) cats++;
+      }
+      return seen ? (cats >= DD_MARKETS[propType] ? 1 : 0) : null;
+    }
+    if (isNoHistoryMarket(propType)) return null;
     const idx = state.fieldIdx[propType];
     return idx != null ? row[idx] : null;
   }
@@ -926,10 +960,93 @@
     return sl.all;
   }
 
+  function renderYesNoChartSVG(games, propType, side) {
+    const f = state.fieldIdx;
+    const n = games.length;
+    const minBarSlot = n > 24 ? 34 : n > 14 ? 46 : 64;
+    const padL = 40, padR = 16, padT = 30, padB = 54;
+    const plotW = Math.max(580, n * minBarSlot);
+    const W = padL + plotW + padR;
+    const H = 300;
+    const plotH = H - padT - padB;
+    const baseY = padT + plotH;
+    const yYes = padT + plotH * 0.18;
+    const hYes = baseY - yYes;
+    const hNo = Math.round(plotH * 0.16);
+    let svg = '<svg class="nba-yn-chart" viewBox="0 0 ' + W + ' ' + H + '" data-vb-w="' + W + '" style="' + (n > 14 ? 'width:' + W + 'px;max-width:none;' : 'width:100%;') + '" aria-label="Yes or no by game chart">';
+    svg += '<line x1="' + padL + '" y1="' + yYes.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + yYes.toFixed(1) + '" stroke="rgba(46,58,82,.42)" stroke-width="1"/>';
+    svg += '<text x="' + (padL - 6) + '" y="' + (yYes + 3.5).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="700">Yes</text>';
+    svg += '<line x1="' + padL + '" y1="' + baseY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + baseY.toFixed(1) + '" stroke="rgba(148,163,184,.55)" stroke-width="1.2"/>';
+    svg += '<text x="' + (padL - 6) + '" y="' + (baseY + 3.5).toFixed(1) + '" text-anchor="end" fill="#94a3b8" font-size="10" font-weight="700">No</text>';
+    const slot = plotW / n;
+    const barW = Math.max(14, Math.min(64, slot * 0.8));
+    const scrub = [];
+    let yesN = 0, known = 0;
+    for (let i = 0; i < n; i++) {
+      const g = games[i];
+      const raw = statVal(g, propType);
+      const knownG = raw != null && !isNaN(Number(raw));
+      const yes = knownG && Number(raw) === 1;
+      if (knownG) { known++; if (yes) yesN++; }
+      const hit = knownG && (side === 'u' ? !yes : yes);
+      const fill = !knownG ? '#334155' : (hit ? '#1f9d4d' : '#c9302c');
+      const cx = padL + slot * i + slot / 2;
+      const x = cx - barW / 2;
+      const bh = yes ? hYes : hNo;
+      const y = baseY - bh;
+      const opp = g[f.opp] || '';
+      const mins = g[f.minutes] != null ? Math.round(Number(g[f.minutes])) + 'm' : '—';
+      const rad = Math.min(3, barW / 2, bh);
+      const dPath = 'M ' + x.toFixed(1) + ' ' + baseY.toFixed(1) +
+        ' L ' + x.toFixed(1) + ' ' + (y + rad).toFixed(1) +
+        ' Q ' + x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + rad).toFixed(1) + ' ' + y.toFixed(1) +
+        ' L ' + (x + barW - rad).toFixed(1) + ' ' + y.toFixed(1) +
+        ' Q ' + (x + barW).toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + barW).toFixed(1) + ' ' + (y + rad).toFixed(1) +
+        ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
+      svg += '<g class="nba-bar-g" data-gidx="' + i + '" data-yn="' + (knownG ? (yes ? 'yes' : 'no') : 'na') + '">';
+      svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
+      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
+      const lbl = knownG ? (yes ? 'Yes' : 'No') : '—';
+      if (yes && bh >= 24) {
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y + 16).toFixed(1) + '" text-anchor="middle" fill="#ffffff" font-size="' + (barW >= 30 ? 13 : 11) + '" font-weight="800">' + lbl + '</text>';
+      } else {
+        svg += '<text class="zs-bar-val" x="' + cx.toFixed(1) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="middle" fill="#f8fafc" font-size="11.5" font-weight="800">' + lbl + '</text>';
+      }
+      const cats = DD_CATS.map(k => g[f[k]] != null ? Number(g[f[k]]) : 0);
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (padT - 12) + '" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">' + cats.join('-') + '</text>';
+      const prefix = g[f.home] ? 'vs ' : '@ ';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">' + (n <= 16 ? prefix : '') + esc(opp) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
+      svg += '</g>';
+      const resStr = (g[f.win] ? 'W' : 'L') + ' ' + g[f.team_score] + '-' + g[f.opp_score];
+      scrub.push({
+        cx: +(cx / W * 100).toFixed(3),
+        date: g[f.date], opp: (g[f.home] ? 'vs ' : '@ ') + opp, v: lbl,
+        res: !knownG ? 'push' : (hit ? 'hit' : 'miss'),
+        ou: (knownG ? lbl : '—') + ' · ' + propLabel(propType) + ' · PTS-REB-AST-STL-BLK ' + cats.join('-'),
+        hitLbl: !knownG ? '—' : (hit ? sideWord(propType, side, true) + ' hit' : sideWord(propType, side, true) + ' missed'),
+        extra: resStr + ' · ' + mins,
+      });
+    }
+    svg += '</svg>';
+    const legend = '<div class="zs-rank-legend nba-yn-legend"><b>Tall bar = Yes</b>, short bar = No (green = the ' + sideWord(propType, side, true) + ' side hit). Number above each bar = PTS-REB-AST-STL-BLK. ' +
+      esc(propLabel(propType)) + ' = 10+ in at least ' + (DD_MARKETS[propType] === 3 ? 'three' : 'two') + ' of those.' +
+      (known ? ' <b>' + yesN + ' Yes</b> in ' + known + ' games.' : '') + '</div>';
+    return '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '" aria-valuenow="' + n + '">' +
+      svg +
+      '<div class="zs-scrub-line" hidden></div><div class="zs-scrub-read" hidden aria-live="polite"></div>' +
+      '</div>' + legend;
+  }
+
   function renderBarChartSVG(games, propType, line, side, pos) {
+    if (isNoHistoryMarket(propType)) {
+      return '<div class="nba-empty nba-nohist">No game-by-game history for this market.</div>';
+    }
     if (!games.length) {
       return '<div class="nba-empty">No games match this window and filter combination.</div>';
     }
+    if (isDDMarket(propType)) return renderYesNoChartSVG(games, propType, side);
     const f = state.fieldIdx;
     const dvpKey = propDvpKey(propType);
     const vals = games.map(g => {
@@ -1110,8 +1227,13 @@
     const oppTm = d.teams[pl.opponent] || {};
     const propType = pl.markets[state.propType] ? state.propType : Object.keys(pl.markets)[0];
     const mk = pl.markets[propType];
-    const line = state.activeLine != null ? Number(state.activeLine) : (mk ? Number(mk.line) : 0.5);
+    const ynMkt = isYesNoMarket(propType);
+    const noHist = isNoHistoryMarket(propType);
+    const ddMkt = isDDMarket(propType);
+    const line = ynMkt ? 0.5 : (state.activeLine != null ? Number(state.activeLine) : (mk ? Number(mk.line) : 0.5));
     const side = state.pSide;
+    const yesRate = gs => { const st = calcStats(gs, propType, 0.5, 'o'); return st.total ? st.hits / st.total : null; };
+    const pctTxt = r => r == null ? '—' : Math.round(r * 100) + '%';
 
     const rawLog = getLog(pl.slug);
     const filteredLog = applyMateFilter(applyQuickFilters(rawLog, state.filters), pl);
@@ -1163,13 +1285,15 @@
 
     // Market switcher pills across all available core markets
     let pillsHtml = '<div class="nba-stat-pills">';
-    CORE_MARKETS.forEach(cm => {
+    CORE_MARKETS.concat(EXTRA_MARKETS).forEach(cm => {
       const pm = pl.markets[cm.key];
       if (!pm || pm.line == null) return;
-      const pLine = cm.key === propType ? line : Number(pm.line);
-      const st = calcStats(winGames, cm.key, pLine, side);
+      const yn = isYesNoMarket(cm.key);
+      const pSide = yn ? (cm.key === propType ? side : 'o') : side;
+      const pLine = yn ? 0.5 : (cm.key === propType ? line : Number(pm.line));
+      const st = calcStats(winGames, cm.key, pLine, pSide);
       const col = hrStyle(st.pct);
-      pillsHtml += '<button class="nba-spill' + (cm.key === propType ? ' on' : '') + '" data-stat-pill="' + esc(cm.key) + '">' +
+      pillsHtml += '<button class="nba-spill' + (cm.key === propType ? ' on' : '') + '" data-stat-pill="' + esc(cm.key) + '"' + (yn ? ' title="' + esc(cm.label) + ' · ' + sideWord(cm.key, pSide, true) + '"' : '') + '>' +
         '<span>' + esc(cm.label) + '</span>' +
         '<span class="nba-spill-pct" style="background:' + col.chipBg + ';color:' + col.fg + '">' + (st.pct != null ? st.pct + '%' : '—') + '</span>' +
         '</button>';
@@ -1253,14 +1377,14 @@
       stripHtml += '<button class="nba-hr-card' + (active ? ' on' : '') + '" data-win-tab="' + td.k + '" style="background:' + c.bg + ';border-color:' + c.border + '">' +
         '<span class="nba-hrc-lbl">' + esc(td.l) + '</span>' +
         '<span class="nba-hrc-pct" style="color:' + c.fg + '">' + (st.pct != null ? st.pct + '%' : '—') + '</span>' +
-        '<span class="nba-hrc-sub">' + (st.total ? st.hits + '/' + st.total + ' · ' + fmtNum(st.avg) : '0g') + '</span>' +
+        '<span class="nba-hrc-sub">' + (st.total ? st.hits + '/' + st.total + (ynMkt ? ' ' + sideWord(propType, side, true) : ' · ' + fmtNum(st.avg)) : (noHist ? '—' : '0g')) + '</span>' +
         '</button>';
     });
     // Avg summary card
     stripHtml += '<div class="nba-hr-card avg-card">' +
-      '<span class="nba-hrc-lbl">' + esc(state.window) + ' Avg</span>' +
-      '<span class="nba-hrc-pct" style="color:var(--zs-nba-cyan)">' + fmtNum(winStats.avg) + '</span>' +
-      '<span class="nba-hrc-sub">' + (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs ' + line) : '—') + '</span>' +
+      '<span class="nba-hrc-lbl">' + esc(state.window) + (ddMkt ? ' Yes Rate' : ' Avg') + '</span>' +
+      '<span class="nba-hrc-pct" style="color:var(--zs-nba-cyan)">' + (ddMkt ? pctTxt(yesRate(winGames)) : fmtNum(winStats.avg)) + '</span>' +
+      '<span class="nba-hrc-sub">' + (ddMkt ? (winStats.total ? calcStats(winGames, propType, 0.5, 'o').hits + '/' + winStats.total + ' Yes' : '—') : (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs ' + line) : '—')) + '</span>' +
       '</div></div>';
 
     // Alt-Line Ladder
@@ -1280,27 +1404,29 @@
     });
     altHtml += (hasPostedAlts && !state.showAlt ? '' : '</div>') + '</div>';
 
+    if (ynMkt) altHtml = '';
+
     const leftChartCard = '<div class="nba-card">' +
       '<div class="nba-chart-head">' +
       '<div class="nba-chart-left">' +
       '<div class="nba-seg">' +
-      '<button data-player-side="o" class="' + (side === 'o' ? 'on-over' : '') + '">Over</button>' +
-      '<button data-player-side="u" class="' + (side === 'u' ? 'on-under' : '') + '">Under</button>' +
+      '<button data-player-side="o" class="' + (side === 'o' ? 'on-over' : '') + '">' + (ynMkt ? 'Yes' : 'Over') + '</button>' +
+      '<button data-player-side="u" class="' + (side === 'u' ? 'on-under' : '') + '">' + (ynMkt ? 'No' : 'Under') + '</button>' +
       '</div>' +
-      '<span class="nba-chart-title">' + esc(line) + ' ' + esc(propLabel(propType, mk && mk.label)) + '</span>' +
+      '<span class="nba-chart-title">' + (ynMkt ? sideWord(propType, side, true) + ' · ' : esc(line) + ' ') + esc(propLabel(propType, mk && mk.label)) + '</span>' +
       (bestPrice != null ? '<span class="nba-chart-odds-badge"><b>' + fmtOdds(bestPrice) + '</b> ' + esc(bookFull(bestBook)) + '</span>' : '') +
       (mk && mk.proj != null ? '<span class="nba-chart-proj-badge">Proj ' + fmtNum(mk.proj) + (projDiff != null ? ' (' + (projDiff >= 0 ? '+' : '') + projDiff.toFixed(1) + ')' : '') + '</span>' : '') +
       '</div>' +
-      '<div class="nba-chart-right no-capture">' +
+      (ynMkt ? '' : '<div class="nba-chart-right no-capture">' +
       '<div class="nba-stepper">' +
       '<button id="nba-line-dec" aria-label="Decrease line">−</button>' +
       '<span>' + esc(line) + '</span>' +
       '<button id="nba-line-inc" aria-label="Increase line">+</button>' +
-      '</div></div></div>' +
+      '</div></div>') + '</div>' +
       '<div class="nba-chart-subbar">' + qfHtml +
       '<div class="nba-chart-toggles no-capture">' +
-      '<button class="nba-mini-tog' + (state.showAvg ? ' on' : '') + '" id="nba-tog-avg">Avg ' + fmtNum(winStats.avg) + '</button>' +
-      '<button class="nba-mini-tog' + (state.showDvp ? ' on' : '') + '" id="nba-tog-dvp">DvP</button>' +
+      (ynMkt ? '' : '<button class="nba-mini-tog' + (state.showAvg ? ' on' : '') + '" id="nba-tog-avg">Avg ' + fmtNum(winStats.avg) + '</button>' +
+      '<button class="nba-mini-tog' + (state.showDvp ? ' on' : '') + '" id="nba-tog-dvp">DvP</button>') +
       '</div></div>' +
       '<div class="nba-svg-wrap" id="nba-chart-svg">' + svgHtml + '</div>' +
       stripHtml +
@@ -1341,11 +1467,11 @@
       '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(winLbl) + ' Hit Rate</div>' +
       '<div class="zs-kpi-v" style="color:' + hrStyle(winStats.pct).fg + '">' + (winStats.pct != null ? '<span data-count="' + winStats.pct + '" data-suffix="%">' + winStats.pct + '%</span>' : '—') + '</div>' +
       '<div class="zs-meter"><i data-fill="' + (winStats.pct != null ? winStats.pct : 0) + '" style="width:' + (winStats.pct != null ? winStats.pct : 0) + '%"></i></div>' +
-      '<div class="zs-kpi-s">' + (winStats.total ? winStats.hits + '/' + winStats.total + ' games' : 'No games') + ' · ' + (side === 'o' ? 'Over' : 'Under') + ' ' + esc(line) + '</div></div>' +
-      '<div class="zs-kpi"><div class="zs-kpi-k">Graph Avg</div>' +
-      '<div class="zs-kpi-v" style="color:#22d3ee">' + (winStats.avg != null ? '<span data-count="' + winStats.avg.toFixed(1) + '" data-dec="1">' + fmtNum(winStats.avg) + '</span>' : '—') + '</div>' +
-      '<div class="zs-meter cyan"><i data-fill="' + (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0) + '" style="width:' + (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0) + '%"></i></div>' +
-      '<div class="zs-kpi-s">' + (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs line ' + line) : '—') + (avgMin != null ? ' · ' + fmtNum(avgMin) + ' min' : '') + '</div></div>' +
+      '<div class="zs-kpi-s">' + (noHist ? 'No game-by-game history' : (winStats.total ? winStats.hits + '/' + winStats.total + ' games' : 'No games') + ' · ' + (ynMkt ? sideWord(propType, side, true) : (side === 'o' ? 'Over' : 'Under') + ' ' + esc(line))) + '</div></div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">' + (ddMkt ? 'Yes Rate' : 'Graph Avg') + '</div>' +
+      '<div class="zs-kpi-v" style="color:#22d3ee">' + (ddMkt ? pctTxt(yesRate(winGames)) : (winStats.avg != null ? '<span data-count="' + winStats.avg.toFixed(1) + '" data-dec="1">' + fmtNum(winStats.avg) + '</span>' : '—')) + '</div>' +
+      '<div class="zs-meter cyan"><i data-fill="' + (ddMkt ? (yesRate(winGames) != null ? Math.round(yesRate(winGames) * 100) : 0) : (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0)) + '" style="width:' + (ddMkt ? (yesRate(winGames) != null ? Math.round(yesRate(winGames) * 100) : 0) : (winStats.avg != null ? Math.max(0, Math.min(100, winStats.avg / Math.max(line * 1.5, 1) * 100)) : 0)) + '%"></i></div>' +
+      '<div class="zs-kpi-s">' + (ddMkt ? (winStats.total ? calcStats(winGames, propType, 0.5, 'o').hits + '/' + winStats.total + ' games Yes' : '—') : noHist ? '—' : (winStats.avg != null ? ((winStats.avg - line >= 0 ? '+' : '') + (winStats.avg - line).toFixed(1) + ' vs line ' + line) : '—')) + (avgMin != null ? ' · ' + fmtNum(avgMin) + ' min' : '') + '</div></div>' +
       '</div>';
 
     return '<div class="nba-player-layout">' +
@@ -1358,6 +1484,9 @@
   }
 
   function renderSideStack(pl, propType, mk, line, side, rawLog, winGames, oppTm) {
+    const ynSide = isYesNoMarket(propType);
+    const ddSide = isDDMarket(propType);
+    const noHistSide = isNoHistoryMarket(propType);
     const f = state.fieldIdx;
     const pos = state.sideDvpPos || pl.position;
     const win = state.sideDvpWin;
@@ -1404,13 +1533,13 @@
     ];
     const splitCard = '<div class="nba-card">' +
       '<div class="nba-side-card-head"><div class="nba-side-card-title">Split Comparison</div></div>' +
-      '<table class="nba-mini"><thead><tr><th>Split</th><th>GP</th><th>Min</th><th>Avg</th><th>Hit %</th></tr></thead><tbody>' +
+      '<table class="nba-mini"><thead><tr><th>Split</th><th>GP</th><th>Min</th><th>' + (ddSide ? 'Yes %' : 'Avg') + '</th><th>Hit %</th></tr></thead><tbody>' +
       splitRows.map(([lbl, gs]) => {
         const st = calcStats(gs, propType, line, side);
         const min = gs.length ? gs.reduce((s, g) => s + (Number(g[f.minutes]) || 0), 0) / gs.length : null;
         const c = hrStyle(st.pct);
         return '<tr><td>' + esc(lbl) + '</td><td>' + gs.length + '</td><td>' + fmtNum(min) + '</td>' +
-          '<td><b>' + fmtNum(st.avg) + '</b></td>' +
+          '<td><b>' + (ddSide ? (st.total ? Math.round(calcStats(gs, propType, 0.5, 'o').hits / st.total * 100) + '%' : '—') : fmtNum(st.avg)) + '</b></td>' +
           '<td style="color:' + c.fg + ';font-weight:700">' + (st.pct != null ? st.pct + '%' : '—') + '</td></tr>';
       }).join('') +
       '</tbody></table></div>';
@@ -1419,8 +1548,11 @@
     let logCardBody = '';
     if (state.logCardTab === 'gamelog') {
       const recent = winGames.slice(-10).reverse();
-      const shortStat = (MARKET_META[propType] && MARKET_META[propType].short) || 'VAL';
-      if (!recent.length) {
+      const exMeta = EXTRA_MARKETS.find(m => m.key === propType);
+      const shortStat = (MARKET_META[propType] && MARKET_META[propType].short) || (exMeta && exMeta.short) || 'VAL';
+      if (noHistSide) {
+        logCardBody = '<div class="nba-empty" style="padding:18px 8px">No game-by-game history for this market.</div>';
+      } else if (!recent.length) {
         logCardBody = '<div class="nba-empty" style="padding:18px 8px">No games in current window.</div>';
       } else {
         logCardBody = '<table class="nba-mini"><thead><tr><th>Date</th><th>Opp</th><th>Min</th><th>PTS</th><th>REB</th><th>AST</th><th>' + esc(shortStat) + '</th></tr></thead><tbody>' +
@@ -1435,7 +1567,7 @@
               '<td>' + (g[f.player_points] != null ? g[f.player_points] : '—') + '</td>' +
               '<td>' + (g[f.player_rebounds] != null ? g[f.player_rebounds] : '—') + '</td>' +
               '<td>' + (g[f.player_assists] != null ? g[f.player_assists] : '—') + '</td>' +
-              '<td class="' + cls + '">' + (nv != null ? nv : '—') + '</td>' +
+              '<td class="' + cls + '">' + (nv != null ? (ddSide ? (nv === 1 ? 'Yes' : 'No') : nv) : '—') + '</td>' +
               '</tr>';
           }).join('') +
           '</tbody></table>';
@@ -1446,10 +1578,10 @@
       const evStr = (mk && mk.edge_ev != null) ? ((mk.edge_ev >= 0 ? '+' : '') + (mk.edge_ev * 100).toFixed(1) + '%') : '—';
       const probStr = (mk && mk.edge_our_probability != null) ? (mk.edge_our_probability * 100).toFixed(1) + '%' : '—';
       logCardBody = '<div class="nba-books-grid">' +
-        '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Over ' + esc(mk && mk.line) + '</div>' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">' + (ynSide ? 'Yes' : 'Best Over ' + esc(mk && mk.line)) + '</div>' +
         '<div class="nba-book-card-val" style="color:#4ade80">' + overP + '</div>' +
         '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.over_book)) + '</div></div>' +
-        '<div class="nba-book-card"><div class="nba-book-card-lbl">Best Under ' + esc(mk && mk.line) + '</div>' +
+        '<div class="nba-book-card"><div class="nba-book-card-lbl">' + (ynSide ? 'No' : 'Best Under ' + esc(mk && mk.line)) + '</div>' +
         '<div class="nba-book-card-val" style="color:#f87171">' + underP + '</div>' +
         '<div class="nba-book-card-sub">' + esc(bookFull(mk && mk.under_book)) + '</div></div>' +
         '<div class="nba-book-card"><div class="nba-book-card-lbl">StatRankings Edge</div>' +
@@ -2190,6 +2322,7 @@
       const pl = state.data.players[state.playerSlug];
       state.propType = mKey;
       state.activeLine = (pl && pl.markets[mKey]) ? Number(pl.markets[mKey].line) : 0.5;
+      if (isYesNoMarket(mKey)) state.activeLine = 0.5;
       updateHash();
       render();
       return;
