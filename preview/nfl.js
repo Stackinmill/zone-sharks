@@ -1150,7 +1150,7 @@ function renderSidePanel(p){
       const w = p.wrCb;
       const advCls = (w.grade || 0) >= 65 ? 'rk-easy' : ((w.grade || 0) >= 45 ? 'rk-mid' : 'rk-hard');
       body += '<div class="nfl-card">' +
-        '<div class="nfl-card-head"><div class="nfl-card-title">WR / CB Matchup Card</div><span class="nfl-rk-badge ' + advCls + '">Grade ' + fmt1(w.grade) + '</span></div>' +
+        '<div class="nfl-card-head"><div class="nfl-card-title">WR / CB Matchup Card</div>' + (w.grade !== null && w.grade !== undefined ? '<span class="nfl-rk-badge ' + advCls + '">Grade ' + fmt1(w.grade) + '</span>' : '') + '</div>' +
         '<div style="font-size:12px;margin-bottom:8px;color:var(--zs-dim)">Primary Defender: <b style="color:var(--zs-accent)">' + esc(w.cb_name || 'Zone Rotation') + '</b>' + (w.cb_alignment ? ' · ' + esc(w.cb_alignment) : '') + '</div>' +
         '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">' +
           '<div class="nfl-kpi"><div class="k">CB Tgt/G</div><div class="v" style="font-size:16px">' + fmt2(w.cb_targets_allowed_pg) + '</div></div>' +
