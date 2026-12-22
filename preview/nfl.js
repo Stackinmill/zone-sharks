@@ -284,6 +284,7 @@ function playerHash(){
 function baseHash(){
   if(ST.underView === 'touchdowns') return '#nfl/touchdowns';
   if(ST.underView === 'roles') return '#nfl/roles';
+  if(ST.underView === 'projections') return '#nfl/projections';
   return '#nfl';
 }
 let restorePending = false;
@@ -343,6 +344,7 @@ function syncHash(){
   let h = '#nfl';
   if(ST.view === 'touchdowns') h = '#nfl/touchdowns';
   else if(ST.view === 'roles') h = '#nfl/roles';
+  else if(ST.view === 'projections') h = '#nfl/projections';
   else if(ST.view === 'player'){
     const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
     if(ST.line !== null) parts.push('l=' + ST.line);
@@ -356,6 +358,7 @@ function parseSubHash(sub){
   if(!sub){ ST.view = 'props'; return; }
   if(sub === 'touchdowns' || sub === 'td'){ ST.view = 'touchdowns'; return; }
   if(sub === 'roles' || sub === 'role-matchups'){ ST.view = 'roles'; return; }
+  if(sub === 'projections'){ ST.view = 'projections'; return; }
   if(sub.startsWith('p=')){
     const sp = new URLSearchParams(sub);
     const sl = sp.get('p');
@@ -375,7 +378,7 @@ function parseSubHash(sub){
 function openPlayer(slug, market, line, side){
   const wasOpen = ST.view === 'player';
   if(!wasOpen){
-    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles') ? ST.view : 'props';
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections') ? ST.view : 'props';
     gridScrollY = window.scrollY || window.pageYOffset || 0;
     lastFocusEl = document.activeElement;
     lastOpenedSlug = slug;
@@ -431,6 +434,7 @@ function renderHeaderBar(){
       '<button data-nfl-nav="props" class="' + (ST.view === 'props' || ST.view === 'player' ? 'on' : '') + '">Player Props</button>' +
       '<button data-nfl-nav="touchdowns" class="' + (ST.view === 'touchdowns' ? 'on' : '') + '">Touchdowns</button>' +
       '<button data-nfl-nav="roles" class="' + (ST.view === 'roles' ? 'on' : '') + '">Role Matchups</button>' +
+      '<button data-nfl-nav="projections" class="' + (ST.view === 'projections' || (ST.view === 'player' && ST.underView === 'projections') ? 'on' : '') + '">Projections</button>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
@@ -1534,6 +1538,7 @@ function render(){
   let body = '';
   if(under === 'touchdowns') body = renderTouchdowns();
   else if(under === 'roles') body = renderRoleMatchups();
+  else if(under === 'projections') body = '<div id="zs-proj-nfl"></div>';
   else body = renderPropsGrid();
 
   const prevPanel = document.querySelector('#panel-nfl .zs-ov-panel');
@@ -1566,6 +1571,11 @@ function render(){
   bindEvents(root);
   document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
   afterRenderMotion(root);
+  if(window.ZS_PROJ){
+    if(under === 'projections') window.ZS_PROJ.mount('nfl');
+    else window.ZS_PROJ.leave('nfl');
+    window.ZS_PROJ.afterRender('nfl');
+  }
   if(restorePending && ST.view !== 'player') setTimeout(restoreGridPosition, 0);
 }
 
@@ -1968,6 +1978,15 @@ function loadData(subHash){
 }
 
 window.ZS_NFL = {
+  hasPlayer(slug){ return !!(DATA && DATA.players && DATA.players[slug]); },
+  currentPlayer(){
+    if(ST.view !== 'player' || !ST.slug) return null;
+    return { slug: ST.slug, market: ST.market, line: ST.line };
+  },
+  openFromProjections(slug, market, line, side){
+    if(!DATA || !DATA.players[slug]) return;
+    openPlayer(slug, market || null, (line !== null && line !== undefined && isFinite(line)) ? Number(line) : null, side === 'u' ? 'u' : 'o');
+  },
   slateDate(){ return (DATA && DATA.game && DATA.game.kickoff_iso ? DATA.game.kickoff_iso.slice(0, 10) : '2026-12-21'); },
   onShow(subHash){
     MOUNTED = true;

@@ -407,6 +407,7 @@
     }
     if (location.hash !== h) history.replaceState(null, '', h);
     if (h === '#nba' && state.subtab === 'defensive') history.replaceState(null, '', '#nba/defensive');
+    if (h === '#nba' && state.subtab === 'projections') history.replaceState(null, '', '#nba/projections');
   }
 
   function parseSubHash(sub) {
@@ -418,6 +419,11 @@
     const clean = String(sub).replace(/^\/+/, '');
     if (clean === 'defensive') {
       state.subtab = 'defensive';
+      return;
+    }
+    if (clean === 'projections') {
+      state.subtab = 'projections';
+      if (state.view !== 'player') state.view = 'grid';
       return;
     }
     if (clean.startsWith('p=')) {
@@ -451,7 +457,8 @@
     params.set('s', state.pSide || 'o');
     return '#nba/' + params.toString();
   }
-  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : '#nba'; }
+  let projReturn = false;
+  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : (state.subtab === 'projections' ? '#nba/projections' : '#nba'); }
 
   function openPlayer(slug, propType, side, customLine) {
     if (!state.data || !state.data.players[slug]) return;
@@ -460,6 +467,7 @@
     if (!wasOpen) {
       state.gridScrollY = window.scrollY || window.pageYOffset || 0;
       state.lastFocusEl = document.activeElement;
+      if (state.subtab !== 'projections') projReturn = false;
     }
     state.lastOpenedSlug = slug;
     state.view = 'player';
@@ -1839,7 +1847,9 @@
     const nGames = (d.games || []).length;
 
     let bodyHtml = '';
-    if (state.subtab === 'defensive') {
+    if (state.subtab === 'projections') {
+      bodyHtml = '<div id="zs-proj-nba"></div>';
+    } else if (state.subtab === 'defensive') {
       bodyHtml = renderDefensiveMatchups();
     } else {
       bodyHtml = renderPropsGrid();
@@ -1860,6 +1870,7 @@
       '<div class="nba-subnav">' +
       '<button data-subtab="props" class="' + (state.subtab === 'props' ? 'on' : '') + '">Player Props</button>' +
       '<button data-subtab="defensive" class="' + (state.subtab === 'defensive' ? 'on' : '') + '">Defensive Matchups</button>' +
+      '<button data-subtab="projections" class="' + (state.subtab === 'projections' ? 'on' : '') + '">Projections</button>' +
       '</div>' +
       '<div class="nba-slate-meta">' +
       '<span class="nba-pill-meta">Slate: <b>' + esc(d.date || '') + '</b></span>' +
@@ -1878,6 +1889,11 @@
     document.body.classList.toggle('zs-ov-lock', !!overlayOpen);
     bindInteractive();
     afterRenderMotion();
+    if (window.ZS_PROJ) {
+      if (state.subtab === 'projections') window.ZS_PROJ.mount('nba');
+      else window.ZS_PROJ.leave('nba');
+      window.ZS_PROJ.afterRender('nba');
+    }
     if (state.restorePending && state.view !== 'player') setTimeout(restoreGridPosition, 0);
   }
 
@@ -1985,7 +2001,7 @@
     const subBtn = t.closest('[data-subtab]');
     if (subBtn) {
       state.subtab = subBtn.dataset.subtab;
-      if (state.subtab === 'props') state.view = 'grid';
+      if (state.subtab === 'props' || state.subtab === 'projections') state.view = 'grid';
       updateHash();
       render();
       return;
@@ -2220,6 +2236,17 @@
   }
 
   window.ZS_NBA = {
+    hasPlayer(slug) { return !!(state.data && state.data.players && state.data.players[slug]); },
+    currentPlayer() {
+      if (state.view !== 'player' || !state.playerSlug) return null;
+      return { slug: state.playerSlug, market: state.propType, line: state.activeLine };
+    },
+    openFromProjections(slug, market, line, side) {
+      if (!state.data || !state.data.players[slug]) return;
+      projReturn = true;
+      const pl = state.data.players[slug];
+      openPlayer(slug, market && pl.markets[market] ? market : null, side === 'u' ? 'u' : 'o', line != null && isFinite(line) ? line : null);
+    },
     slateDate() { return (state.data && state.data.date) || '2026-12-21'; },
     onShow(subHash) {
       if (!rootEl) init();
