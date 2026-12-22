@@ -1957,6 +1957,49 @@
     if (focusKey) { const el = ov.querySelector(focusKey); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
   }
 
+
+  /* ---- In-card updates: refresh only the open panel's contents, keep panel/backdrop nodes ---- */
+  const FOCUS_ATTRS = ['data-win-tab', 'data-stat-pill', 'data-player-side', 'data-alt-line', 'data-qchip', 'data-mate-mode', 'data-sdvp-win', 'data-sdvp-pos', 'data-logcard-tab', 'data-rail-slug', 'data-fav', 'data-zs-ov-close'];
+  function focusSelectorFor(el) {
+    if (!el) return null;
+    if (el.id) return '#' + CSS.escape(el.id);
+    for (const a of FOCUS_ATTRS) { if (el.hasAttribute && el.hasAttribute(a)) return '[' + a + '="' + CSS.escape(el.getAttribute(a)) + '"]'; }
+    if (el.classList && el.classList.contains('zs-scrub')) return '.zs-scrub';
+    return null;
+  }
+  function keepImages(scope, oldImgs) {
+    const pool = oldImgs.slice();
+    scope.querySelectorAll('img').forEach(img => {
+      const src = img.getAttribute('src');
+      const i = pool.findIndex(o => o.getAttribute('src') === src);
+      if (i < 0) return;
+      const o = pool.splice(i, 1)[0];
+      Array.from(o.attributes).forEach(a => { if (!img.hasAttribute(a.name)) o.removeAttribute(a.name); });
+      Array.from(img.attributes).forEach(a => { if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+      img.replaceWith(o);
+    });
+  }
+  function refreshPanelOnly() {
+    const panel = rootEl.querySelector('.zs-ov-panel');
+    const x = panel.querySelector(':scope > .zs-ov-x');
+    hideTooltip();
+    prevPanelScroll = panel.scrollTop;
+    const prevChart = panel.querySelector('#nba-chart-svg .zs-scrub');
+    chartScrollKey = [state.playerSlug, state.propType, state.window].join('|');
+    prevPanelHad = true;
+    prevChartScroll = prevChart ? prevChart.scrollLeft : 0;
+    const ae = document.activeElement;
+    focusKey = ae && panel.contains(ae) ? focusSelectorFor(ae) : null;
+    const html = renderPlayerResearch();
+    if (state.view !== 'player' || !state.data.players[state.playerSlug]) { render(); return; }
+    const oldImgs = Array.from(panel.querySelectorAll('img'));
+    Array.from(panel.childNodes).forEach(n => { if (n !== x) panel.removeChild(n); });
+    if (x) x.insertAdjacentHTML('afterend', html); else panel.insertAdjacentHTML('beforeend', html);
+    keepImages(panel, oldImgs);
+    panel.dataset.tabAnim = '0';
+    bindPanelInteractive();
+    afterRenderMotion();
+  }
   let prevPanelScroll = 0, prevChartScroll = 0, focusKey = null;
   let chartScrollKey = null, prevChartScrollKey = null, prevPanelHad = false;
   function render() {
@@ -1969,8 +2012,13 @@
     prevPanelHad = !!prevPanel;
     prevChartScroll = prevChart ? prevChart.scrollLeft : 0;
     const ae = document.activeElement;
-    focusKey = prevPanel && ae && prevPanel.contains(ae) ? (ae.id ? '#' + ae.id : (ae.dataset.winTab ? '[data-win-tab="' + ae.dataset.winTab + '"]' : (ae.dataset.statPill ? '[data-stat-pill="' + ae.dataset.statPill + '"]' : (ae.classList.contains('zs-scrub') ? '.zs-scrub' : null)))) : null;
+    focusKey = prevPanel && ae && prevPanel.contains(ae) ? focusSelectorFor(ae) : null;
 
+    if (!state.loading && !state.err && state.data && state.view === 'player' && state.playerSlug
+        && state.data.players[state.playerSlug] && rootEl.querySelector('.zs-ov-panel')) {
+      refreshPanelOnly();
+      return;
+    }
     if (state.loading) {
       rootEl.innerHTML = '<div class="nba-shell"><div class="nba-empty">Loading NBA StatRankings slate...</div></div>';
       return;
@@ -2132,6 +2180,68 @@
       });
     }
   }
+
+  function bindPanelInteractive() {
+    const mateSel = rootEl.querySelector('#nba-mate-sel');
+    if (mateSel) mateSel.addEventListener('change', ev => {
+      state.mate = ev.target.value || null;
+      if (state.mate) state.mateMode = 'without';
+      render();
+    });
+    const rq = rootEl.querySelector('#nba-rail-q');
+    if (rq) {
+      rq.addEventListener('input', e => {
+        state.railQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        render();
+        const next = rootEl.querySelector('#nba-rail-q');
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+      });
+    }
+
+    // Bar chart hover/tap tooltips (replaced by the drag/hover scrubber when present)
+    const svgWrap = rootEl.querySelector('#nba-chart-svg');
+    if (svgWrap && !svgWrap.querySelector('.zs-scrub') && state.view === 'player' && state.playerSlug) {
+      const pl = state.data.players[state.playerSlug];
+      const filteredLog = applyQuickFilters(getLog(pl.slug), state.filters);
+      const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
+      const f = state.fieldIdx;
+      const tt = ensureTooltip();
+
+      svgWrap.querySelectorAll('.nba-bar-g').forEach(gEl => {
+        const showTT = ev => {
+          const idx = Number(gEl.dataset.gidx);
+          const g = winGames[idx];
+          if (!g) return;
+          const resStr = (g[f.win] ? 'W' : 'L') + ' ' + g[f.team_score] + '-' + g[f.opp_score];
+          const closeIdx = f['close_' + state.propType];
+          const closeVal = closeIdx != null ? g[closeIdx] : null;
+          tt.innerHTML = '<div class="nba-tt-head"><span>' + esc((g[f.home] ? 'vs ' : '@ ') + g[f.opp]) + ' · ' + esc(g[f.date]) + '</span><span>' + esc(resStr) + '</span></div>' +
+            '<div class="nba-tt-sub">' + fmtNum(g[f.minutes]) + ' MIN' + (closeVal != null ? ' · Close ' + closeVal : '') + '</div>' +
+            '<div class="nba-tt-grid">' +
+            '<div>PTS<b>' + (g[f.player_points] ?? '—') + '</b></div>' +
+            '<div>REB<b>' + (g[f.player_rebounds] ?? '—') + '</b></div>' +
+            '<div>AST<b>' + (g[f.player_assists] ?? '—') + '</b></div>' +
+            '<div>3PM<b>' + (g[f.player_threes] ?? '—') + '</b></div>' +
+            '<div>STL<b>' + (g[f.player_steals] ?? '—') + '</b></div>' +
+            '<div>BLK<b>' + (g[f.player_blocks] ?? '—') + '</b></div>' +
+            '<div>TOV<b>' + (g[f.player_turnovers] ?? '—') + '</b></div>' +
+            '<div>PRA<b>' + (g[f.player_points_rebounds_assists] ?? '—') + '</b></div>' +
+            '</div>';
+          tt.classList.add('on');
+          const cx = ev.clientX || (ev.touches && ev.touches[0] && ev.touches[0].clientX) || 120;
+          const cy = ev.clientY || (ev.touches && ev.touches[0] && ev.touches[0].clientY) || 120;
+          tt.style.left = Math.min(window.innerWidth - 220, Math.max(10, cx + 14)) + 'px';
+          tt.style.top = Math.max(10, cy - 125) + 'px';
+        };
+        gEl.addEventListener('mouseenter', showTT);
+        gEl.addEventListener('mousemove', showTT);
+        gEl.addEventListener('mouseleave', hideTooltip);
+        gEl.addEventListener('click', showTT);
+      });
+    }
+  }
+
 
   function handleClick(e) {
     const t = e.target;

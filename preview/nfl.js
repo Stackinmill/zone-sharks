@@ -1620,6 +1620,48 @@ function renderRoleMatchups(){
   '</div>';
 }
 
+
+/* ---- In-card updates: refresh only the open panel's contents, keep panel/backdrop nodes ---- */
+const NFL_FOCUS_ATTRS = ['data-range', 'data-market', 'data-pside', 'data-loc', 'data-ladj', 'data-alt', 'data-side-tab', 'data-rt-mode', 'data-mate-mode', 'data-rail', 'data-fav', 'data-zs-ov-close'];
+function nflFocusSelectorFor(el){
+  if(!el) return null;
+  if(el.id) return '#' + CSS.escape(el.id);
+  for(const a of NFL_FOCUS_ATTRS){ if(el.hasAttribute && el.hasAttribute(a)) return '[' + a + '="' + CSS.escape(el.getAttribute(a)) + '"]'; }
+  if(el.classList && el.classList.contains('zs-scrub')) return '.zs-scrub';
+  return null;
+}
+function nflKeepImages(scope, oldImgs){
+  const pool = oldImgs.slice();
+  scope.querySelectorAll('img').forEach(img => {
+    const src = img.getAttribute('src');
+    const i = pool.findIndex(o => o.getAttribute('src') === src);
+    if(i < 0) return;
+    const o = pool.splice(i, 1)[0];
+    Array.from(o.attributes).forEach(a => { if(!img.hasAttribute(a.name)) o.removeAttribute(a.name); });
+    Array.from(img.attributes).forEach(a => { if(o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+    img.replaceWith(o);
+  });
+}
+function refreshNflPanelOnly(root){
+  const panel = root.querySelector('.zs-ov-panel');
+  const x = panel.querySelector(':scope > .zs-ov-x');
+  prevPanelScroll = panel.scrollTop;
+  prevPanelHad = true;
+  const prevNsc = panel.querySelector('.nfl-chart-scroll');
+  prevChartScroll = prevNsc ? prevNsc.scrollLeft : 0;
+  const ae = document.activeElement;
+  focusKey = ae && panel.contains(ae) ? nflFocusSelectorFor(ae) : null;
+  const html = renderPlayerView();
+  if(ST.view !== 'player'){ render(); return; }
+  const oldImgs = Array.from(panel.querySelectorAll('img'));
+  Array.from(panel.childNodes).forEach(n => { if(n !== x) panel.removeChild(n); });
+  if(x) x.insertAdjacentHTML('afterend', html); else panel.insertAdjacentHTML('beforeend', html);
+  nflKeepImages(panel, oldImgs);
+  panel.dataset.tabAnim = '0';
+  bindEvents(panel);
+  afterRenderMotion(root);
+}
+
 /* ==================== RENDER & EVENTS ==================== */
 function render(){
   const root = document.getElementById('panel-nfl');
@@ -1630,6 +1672,10 @@ function render(){
   }
 
   applyGameScope();
+  if(ST.view === 'player' && ST.slug && DATA.players[ST.slug] && root.querySelector('.zs-ov-panel')){
+    refreshNflPanelOnly(root);
+    return;
+  }
   const overlayOpen = ST.view === 'player';
   const under = overlayOpen ? (ST.underView || 'props') : ST.view;
   let body = '';
@@ -1644,7 +1690,7 @@ function render(){
   const prevNsc = document.querySelector('#panel-nfl .nfl-chart-scroll');
   prevChartScroll = prevNsc ? prevNsc.scrollLeft : 0;
   const ae = document.activeElement;
-  focusKey = prevPanel && ae && prevPanel.contains(ae) ? (ae.id ? '#' + ae.id : (ae.dataset.range ? '[data-range="' + ae.dataset.range + '"]' : (ae.dataset.market ? '[data-market="' + ae.dataset.market + '"]' : (ae.classList.contains('zs-scrub') ? '.zs-scrub' : null)))) : null;
+  focusKey = prevPanel && ae && prevPanel.contains(ae) ? nflFocusSelectorFor(ae) : null;
 
   let overlayHtml = '';
   if(overlayOpen){
@@ -1894,25 +1940,25 @@ function afterRenderMotion(root){
 }
 
 function bindEvents(root){
-  root.querySelectorAll('[data-zs-ov-close]').forEach(b => b.addEventListener('click', () => closeOverlay()));
+  root.querySelectorAll('[data-zs-ov-close]').forEach(b => { if(b._zsCloseBound) return; b._zsCloseBound = true; b.addEventListener('click', () => closeOverlay()); });
 
   // Favorites
-  root.querySelectorAll('[data-fav]').forEach(b => b.addEventListener('click', ev => {
+  document.querySelectorAll('#panel-nfl [data-fav]').forEach(b => b.addEventListener('click', ev => {
     ev.preventDefault(); ev.stopPropagation();
     const id = b.dataset.fav;
     const on = toggleFav(id);
-    root.querySelectorAll('[data-fav]').forEach(x => {
+    document.querySelectorAll('#panel-nfl [data-fav]').forEach(x => {
       if(x.dataset.fav !== id) return;
       x.classList.toggle('on', on);
       x.setAttribute('aria-pressed', String(on));
       x.title = on ? 'Remove from Favorites' : 'Add to Favorites';
       x.innerHTML = heartSVG(on);
     });
-    const ff = root.querySelector('#nfl-fav-filter');
+    const ff = document.querySelector('#nfl-fav-filter');
     if(ff) ff.innerHTML = heartSVG(ST.favOnly) + ' Favorites <span>' + favs().size + '</span>';
     if(ST.favOnly && !on) render();
   }));
-  const favFilter = root.querySelector('#nfl-fav-filter');
+  const favFilter = document.querySelector('#nfl-fav-filter');
   if(favFilter) favFilter.addEventListener('click', () => { ST.favOnly = !ST.favOnly; render(); });
   const mateSel = root.querySelector('#nfl-mate-sel');
   if(mateSel) mateSel.addEventListener('change', ev => { ST.mate = ev.target.value || null; if(ST.mate) ST.mateMode = 'without'; render(); });
