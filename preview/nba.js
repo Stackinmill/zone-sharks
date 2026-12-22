@@ -1642,9 +1642,12 @@
       [[g.home, g.away], [g.away, g.home]].forEach(([defTeam, offTeam]) => {
         positions.forEach(pos => {
           const candidates = (playersByTeamPos[offTeam + '|' + pos] || []).slice().sort((a, b) => {
-            const al = (a.markets[activeProp] && a.markets[activeProp].line) || (a.markets.player_points && a.markets.player_points.line) || 0;
-            const bl = (b.markets[activeProp] && b.markets[activeProp].line) || (b.markets.player_points && b.markets.player_points.line) || 0;
-            return bl - al;
+            // Players with a posted line for the selected stat always come first; points line only ranks players without one
+            const lineOf = (pl, m) => (pl.markets[m] && pl.markets[m].line != null) ? Number(pl.markets[m].line) : null;
+            const al = lineOf(a, activeProp), bl = lineOf(b, activeProp);
+            if ((al != null) !== (bl != null)) return al != null ? -1 : 1;
+            if (al != null) return bl - al;
+            return (lineOf(b, 'player_points') || 0) - (lineOf(a, 'player_points') || 0);
           });
           const oppPlayer = candidates[0] || null;
           const mk = oppPlayer && oppPlayer.markets[activeProp];
