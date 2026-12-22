@@ -1041,7 +1041,7 @@
 
     svg += '</svg>';
     const legend = (state.showDvp && anyRank)
-      ? '<div class="zs-rank-legend"><b>R:#</b> = opponent\'s <u>current</u> 2026-27 season defensive rank vs ' + esc(pos) + ' (1 = allows the least, easiest for ' + (dvpKey === 'turnovers' ? 'turnovers' : 'overs') + '). It is today\'s rank, not the rank on that game\'s date.</div>'
+      ? '<div class="zs-rank-legend"><b>R:#</b> = opponent\'s <u>current</u> 2026-27 season defensive rank vs ' + esc(pos) + ' (1 = allows the most, easiest for ' + (dvpKey === 'turnovers' ? 'turnovers' : 'overs') + '). It is today\'s rank, not the rank on that game\'s date.</div>'
       : '';
     return '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '" aria-valuenow="' + n + '">' +
       svg +
