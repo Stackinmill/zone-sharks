@@ -38,6 +38,7 @@ const ST = {
   tdQ: '',
   // Roles state
   roleMode: 'receiving', // 'receiving' | 'rushing' | 'passing'
+  game: 'all',          // multi-game slate: 'all' | game id
   expandedRole: null,
 };
 
@@ -88,8 +89,11 @@ function gameAway(){ return (DATA && DATA.game && DATA.game.away) || 'AWAY'; }
 function gameHome(){ return (DATA && DATA.game && DATA.game.home) || 'HOME'; }
 function teamFull(abbr){
   if(!DATA || !DATA.game) return abbr;
-  if(abbr === DATA.game.away) return DATA.game.away_name || abbr;
-  if(abbr === DATA.game.home) return DATA.game.home_name || abbr;
+  for(const g of [DATA.game].concat(slateGames())){
+    if(!g) continue;
+    if(abbr === g.away) return g.away_name || abbr;
+    if(abbr === g.home) return g.home_name || abbr;
+  }
   return (DATA.teamLogos && DATA.teamLogos[abbr] && DATA.teamLogos[abbr].name) || abbr;
 }
 function railLast(name){
@@ -102,6 +106,98 @@ function railLast(name){
 function teamNick(abbr){
   const full = teamFull(abbr);
   return full.split(' ').slice(-1)[0];
+}
+
+/* ==================== MULTI-GAME SLATE ==================== */
+(function(){
+  if(document.getElementById('nfl-multigame-css')) return;
+  const st = document.createElement('style'); st.id = 'nfl-multigame-css';
+  st.textContent = '.nfl-games-strip{display:flex;align-items:stretch;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 0 10px;scrollbar-width:thin}'
+    + '.nfl-game-chip{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:2px;background:var(--zs-surf);border:1px solid var(--zs-bdr2);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--zs-dim);text-align:left;min-width:112px;font:inherit}'
+    + '.nfl-game-chip:hover{background:var(--zs-surf2);color:var(--zs-text)}'
+    + '.nfl-game-chip.on{border-color:rgba(16,185,129,.65);background:rgba(16,185,129,.11);color:var(--zs-text)}'
+    + '.nfl-game-chip-all{min-width:92px;align-items:center;text-align:center}'
+    + '.nfl-gc-top{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--zs-text);white-space:nowrap}'
+    + '.nfl-gc-top img{width:16px;height:16px;object-fit:contain}.nfl-gc-at{color:var(--zs-faint);font-weight:500}'
+    + '.nfl-gc-sub{display:flex;gap:6px;font-size:10.5px;white-space:nowrap}.nfl-gc-sub b{color:var(--zs-text)}'
+    + '.nfl-slate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:4px}'
+    + '.nfl-slate-card{display:flex;flex-direction:column;gap:4px;background:linear-gradient(135deg,var(--zs-surf) 0%,var(--zs-surf2) 55%,var(--zs-surf) 100%);border:1px solid var(--zs-bdr2);border-radius:10px;padding:8px 10px;cursor:pointer;color:var(--zs-text);text-align:left;font:inherit}'
+    + '.nfl-slate-card:hover{border-color:rgba(16,185,129,.65)}'
+    + '.nfl-slate-when{font-size:10.5px;color:var(--zs-dim);font-weight:600}'
+    + '.nfl-slate-row{display:flex;align-items:center;gap:6px;font-size:12px}.nfl-slate-row img{width:18px;height:18px;object-fit:contain}'
+    + '.nfl-slate-row b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nfl-slate-row span{color:var(--zs-dim);font-size:11px}.nfl-slate-row i{font-style:normal;color:var(--zs-dim);font-size:11px;min-width:52px;text-align:right}'
+    + '.nfl-slate-foot{font-size:10.5px;color:var(--zs-dim)}'
+    + '@media (max-width:980px){.nfl-slate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}'
+    + '@media (max-width:560px){.nfl-slate-grid{grid-template-columns:1fr}}';
+  document.head.appendChild(st);
+})();
+
+const SLATE_DATA = { players: null, props: null, touchdowns: null, game: null };
+function slateGames(){ return (DATA && Array.isArray(DATA.games)) ? DATA.games : []; }
+function isMultiSlate(){ return slateGames().length > 1; }
+function selectedGame(){ const id = ST.game; return (id && id !== 'all') ? (slateGames().find(g => g.id === id) || null) : null; }
+function gameOfTeam(team){ return slateGames().find(g => g.away === team || g.home === team) || null; }
+function applyGameScope(){
+  if(!DATA || !isMultiSlate()) return;
+  if(!SLATE_DATA.players){ SLATE_DATA.players = DATA.players; SLATE_DATA.props = DATA.props; SLATE_DATA.touchdowns = DATA.touchdowns; SLATE_DATA.game = DATA.game; }
+  const g = selectedGame();
+  if(g){
+    const inG = x => x.game_id ? x.game_id === g.id : (x.team === g.away || x.team === g.home);
+    const players = {};
+    Object.keys(SLATE_DATA.players).forEach(k => { if(inG(SLATE_DATA.players[k])) players[k] = SLATE_DATA.players[k]; });
+    DATA.players = players;
+    DATA.props = SLATE_DATA.props.filter(inG);
+    DATA.touchdowns = Object.assign({}, SLATE_DATA.touchdowns, { players: (SLATE_DATA.touchdowns.players || []).filter(inG) });
+    DATA.game = g;
+  } else {
+    DATA.players = SLATE_DATA.players; DATA.props = SLATE_DATA.props; DATA.touchdowns = SLATE_DATA.touchdowns; DATA.game = SLATE_DATA.game;
+  }
+  const teams = g ? [g.away, g.home] : slateGames().flatMap(x => [x.away, x.home]);
+  if(ST.team !== 'ALL' && !teams.includes(ST.team)) ST.team = 'ALL';
+  if(ST.tdTeam !== 'ALL' && !teams.includes(ST.tdTeam)) ST.tdTeam = 'ALL';
+}
+function scopeGames(){ const g = selectedGame(); return g ? [g] : slateGames(); }
+function teamButtons(){
+  const g = selectedGame();
+  if(g || !isMultiSlate()) return { list: [gameAway(), gameHome()], all: true };
+  return { list: slateGames().flatMap(x => [x.away, x.home]), all: false };
+}
+function shortKick(g){ return String(g.kickoff_display || '').replace(' ET', ''); }
+function logoOf(t){ return (DATA.teamLogos[t] && DATA.teamLogos[t].logo) ? '<img src="' + esc(DATA.teamLogos[t].logo) + '" alt="' + esc(t) + '">' : ''; }
+function favOf(g){ const sp = g.spread || {}; return sp.favorite ? sp.favorite + ' -' + sp.points : ''; }
+function renderGameStrip(){
+  if(!isMultiSlate()) return '';
+  const sel = selectedGame();
+  let h = '<div class="nfl-games-strip" role="tablist" aria-label="Games">' +
+    '<button type="button" class="nfl-game-chip nfl-game-chip-all' + (!sel ? ' on' : '') + '" data-nfl-game="all"><span class="nfl-gc-top">All Games</span><span class="nfl-gc-sub"><b>' + slateGames().length + '</b> ' + esc(DATA.meta.slate || 'Slate') + '</span></button>';
+  slateGames().forEach(g => {
+    h += '<button type="button" class="nfl-game-chip' + (sel && sel.id === g.id ? ' on' : '') + '" data-nfl-game="' + esc(g.id) + '">' +
+      '<span class="nfl-gc-top">' + logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-gc-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span></span>' +
+      '<span class="nfl-gc-sub"><span>' + esc(shortKick(g)) + '</span><b>O/U ' + esc(g.total.value) + '</b><span>' + esc(favOf(g)) + '</span></span></button>';
+  });
+  return h + '</div>';
+}
+function teamSpreadOf(g, abbr){
+  const sp = g.spread;
+  if(sp && Array.isArray(sp.entries)){
+    const e = sp.entries.find(x => x.team === abbr);
+    if(e) return (e.point > 0 ? '+' : '') + e.point + ' (' + e.price + ')';
+  }
+  return '';
+}
+function renderSlateBanners(){
+  let h = '<div class="nfl-slate-grid">';
+  slateGames().forEach(g => {
+    const inj = g.injuries || {};
+    const key = t => (inj[t] || []).filter(x => x.designation === 'Out' || x.designation === 'Questionable' || x.designation === 'Doubtful').length;
+    h += '<button type="button" class="nfl-slate-card" data-nfl-game="' + esc(g.id) + '">' +
+      '<span class="nfl-slate-when">' + esc(g.kickoff_display) + '</span>' +
+      '<span class="nfl-slate-row">' + logoOf(g.away) + '<b>' + esc(g.away_name) + '</b><span>' + esc(teamSpreadOf(g, g.away)) + '</span><i>Imp ' + esc(g.implied[g.away].points) + '</i></span>' +
+      '<span class="nfl-slate-row">' + logoOf(g.home) + '<b>' + esc(g.home_name) + '</b><span>' + esc(teamSpreadOf(g, g.home)) + '</span><i>Imp ' + esc(g.implied[g.home].points) + '</i></span>' +
+      '<span class="nfl-slate-foot">O/U <b>' + esc(g.total.value) + '</b> · ' + (key(g.away) + key(g.home)) + ' key injuries</span>' +
+    '</button>';
+  });
+  return h + '</div>';
 }
 function teamSpreadStr(abbr){
   const sp = DATA && DATA.game && DATA.game.spread;
@@ -414,6 +510,7 @@ function openPlayer(slug, market, line, side){
 function renderHeaderBar(){
   const g = DATA.game;
   const away = g.away, home = g.home;
+  const slateAll = isMultiSlate() && !selectedGame();
   const homeLogo = DATA.teamLogos[home] ? DATA.teamLogos[home].logo : '';
   const awayLogo = DATA.teamLogos[away] ? DATA.teamLogos[away].logo : '';
   const awayInjs = (g.injuries && g.injuries[away]) ? g.injuries[away].filter(x => x.designation === 'Out' || x.designation === 'Questionable') : [];
@@ -438,11 +535,11 @@ function renderHeaderBar(){
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
-      '<span class="nfl-pill"><b>' + esc(g.kickoff_display) + '</b></span>' +
+      '<span class="nfl-pill"><b>' + esc(slateAll ? (DATA.meta.slate || 'Slate') + ' · ' + slateGames().length + ' games' : g.kickoff_display) + '</b></span>' +
       '<span class="nfl-pill"><b>' + DATA.props.length + '</b> Props · <b>' + Object.keys(DATA.players).length + '</b> Players</span>' +
     '</div>' +
   '</div>' +
-  '<div class="nfl-game-banner">' +
+  (slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
       '<div class="nfl-gb-team"><img src="' + esc(awayLogo) + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
@@ -453,7 +550,7 @@ function renderHeaderBar(){
       '<span class="nfl-pill">Spread <b>' + esc(favSpreadStr()) + '</b></span>' +
       '<button type="button" class="nfl-pill warn btn-pill" id="nfl-inj-toggle"><b>' + injCount + '</b> Key Injuries ' + (ST.showInj ? '▴' : '▾') + '</button>' +
     '</div>' +
-  '</div>' + injDrawer;
+  '</div>') + (slateAll ? '' : injDrawer);
 }
 
 /* ==================== 1. PROPS GRID ==================== */
@@ -554,9 +651,8 @@ function renderPropsGrid(){
     '</div>' +
     '<div class="nfl-search"><span class="ico">⌕</span><input id="nfl-q" type="text" placeholder="Search player or prop..." value="' + esc(ST.q) + '"></div>' +
     '<div class="nfl-seg">' +
-      '<button data-team="ALL" class="' + (ST.team === 'ALL' ? 'on' : '') + '">Both</button>' +
-      '<button data-team="' + awayT + '" class="' + (ST.team === awayT ? 'on' : '') + '">' + awayT + '</button>' +
-      '<button data-team="' + homeT + '" class="' + (ST.team === homeT ? 'on' : '') + '">' + homeT + '</button>' +
+      '<button data-team="ALL" class="' + (ST.team === 'ALL' ? 'on' : '') + '">' + (teamButtons().all ? 'Both' : 'All') + '</button>' +
+      teamButtons().list.map(t => '<button data-team="' + t + '" class="' + (ST.team === t ? 'on' : '') + '">' + t + '</button>').join('') +
     '</div>' +
     '<div class="nfl-hr-filters">' +
       [['ALL','All HR'],['l10_60','L10 ≥ 60%'],['l10_70','L10 ≥ 70%'],['l10_80','L10 ≥ 80%'],['l5_80','L5 ≥ 80%'],['h2h_60','H2H ≥ 60%']].map(([k, lbl]) =>
@@ -1090,11 +1186,13 @@ function renderPlayerView(){
     : (p.position === 'RB'
         ? ((p.usage && p.usage.touch_share && p.usage.touch_share.display) || (p.usage && p.usage.snap_rate && p.usage.snap_rate.display) || '—')
         : ((p.usage && p.usage.target_share && p.usage.target_share.display) || '—'));
-  const teamImp = DATA.game.implied && DATA.game.implied[p.team] ? DATA.game.implied[p.team].points : '—';
+  const PG = (isMultiSlate() && ((p.game_id && slateGames().find(g => g.id === p.game_id)) || gameOfTeam(p.team))) || DATA.game;
+  const teamImp = PG.implied && PG.implied[p.team] ? PG.implied[p.team].points : '—';
 
   // Left player rail
   const railPlayers = Object.values(DATA.players)
     .filter(x => ['QB','RB','WR','TE'].includes(x.position) && (x.games.length > 0 || DATA.props.some(pr => pr.slug === x.slug)))
+    .filter(x => !isMultiSlate() || !x.game_id || !p.game_id || x.game_id === p.game_id)
     .sort((a,b) => DATA.props.filter(x => x.slug === b.slug).length - DATA.props.filter(x => x.slug === a.slug).length);
   const awayT = gameAway(), homeT = gameHome();
   const railHtml = '<div class="nfl-rail">' +
@@ -1163,7 +1261,7 @@ function renderPlayerView(){
         avatarHtml(p.headshot, p.name, 'nfl-phead-ava') +
         '<div>' +
           '<div class="nfl-phead-name">' + esc(p.name) + ' ' + favBtnHtml(p.slug, ST.market, 'zs-fav-head') + ' <span class="nfl-role-tag">' + esc(p.depthRole || p.position) + '</span>' + (p.jersey ? '<span style="font-size:13px;color:var(--zs-faint);font-family:var(--zs-font-num)">#' + esc(p.jersey) + '</span>' : '') + '</div>' +
-          '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · Implied ' + teamImp + ' · ' + esc(DATA.game.kickoff_display) + ' · O/U ' + DATA.game.total.value + '</div>' +
+          '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · Implied ' + teamImp + ' · ' + esc(PG.kickoff_display) + ' · O/U ' + PG.total.value + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="nfl-phead-actions">' +
@@ -1186,10 +1284,10 @@ function renderPlayerView(){
     '</div>' +
 
     (function(){
-      const inj = (DATA.game.injuries && DATA.game.injuries[p.team]) || [];
+      const inj = (PG.injuries && PG.injuries[p.team]) || [];
       const list = inj.filter(x => x.designation === 'Out' || x.designation === 'Questionable' || x.designation === 'Doubtful');
       if(!list.length) return '';
-      return '<div class="zs-inj-line"><b>' + esc(p.team) + ' injury report</b> <span class="zs-inj-asof">(current, as of ' + esc((DATA.game.injuries.as_of || '').slice(0, 10)) + ')</span> ' +
+      return '<div class="zs-inj-line"><b>' + esc(p.team) + ' injury report</b> <span class="zs-inj-asof">(current, as of ' + esc(((PG.injuries && PG.injuries.as_of) || '').slice(0, 10)) + ')</span> ' +
         list.map(x => '<span class="nfl-inj-chip"><span class="nfl-inj-st ' + (x.designation === 'Out' ? 'out' : 'q') + '">' + esc(x.designation === 'Out' ? 'OUT' : (x.designation === 'Doubtful' ? 'D' : 'Q')) + '</span><b>' + esc(x.name) + '</b> <span style="color:var(--zs-dim)">' + esc(x.position || '') + (x.injury ? ' · ' + esc(x.injury) : '') + '</span></span>').join('') + '</div>';
     })() +
     '<div class="nfl-stat-pills">' + pillsHtml + '</div>' +
@@ -1282,8 +1380,7 @@ function renderTouchdowns(){
   const awayT = gameAway(), homeT = gameHome();
 
   let html = '<div class="nfl-td-def-grid">' +
-    renderDefCard(homeT, teamNick(awayT)) +
-    renderDefCard(awayT, teamNick(homeT)) +
+    ((isMultiSlate() && !selectedGame()) ? scopeGames().flatMap(g => [renderDefCard(g.home, teamNick(g.away)), renderDefCard(g.away, teamNick(g.home))]) : [renderDefCard(homeT, teamNick(awayT)), renderDefCard(awayT, teamNick(homeT))]).join('') +
   '</div>';
 
   html += '<div class="nfl-controls">' +
@@ -1291,7 +1388,7 @@ function renderTouchdowns(){
       ['ALL','WR','TE','RB','QB'].map(pos => '<button data-td-pos="' + pos + '" class="' + (ST.tdPos === pos ? 'on' : '') + '">' + (pos === 'ALL' ? 'All Pos' : pos) + '</button>').join('') +
     '</div>' +
     '<div class="nfl-seg">' +
-      [['ALL','Both Teams'],[awayT, teamNick(awayT)],[homeT, teamNick(homeT)]].map(([k,l]) => '<button data-td-team="' + k + '" class="' + (ST.tdTeam === k ? 'on' : '') + '">' + l + '</button>').join('') +
+      [['ALL', teamButtons().all ? 'Both Teams' : 'All Teams']].concat(teamButtons().list.map(t => [t, teamButtons().all ? teamNick(t) : t])).map(([k,l]) => '<button data-td-team="' + k + '" class="' + (ST.tdTeam === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>' +
     '<div class="nfl-seg">' +
       [['player_anytime_td','Anytime TD'],['player_1st_td','1st TD'],['player_2plus_td','2+ TD'],['player_last_td','Last TD']].map(([k,l]) => '<button data-td-mkt="' + k + '" class="' + (ST.tdMarket === k ? 'on' : '') + '">' + l + '</button>').join('') +
@@ -1519,8 +1616,7 @@ function renderRoleMatchups(){
     '<div style="font-size:11.5px;color:var(--zs-dim)">2026 Role Matchups + 32-team FPPG Allowed ranks (<b style="color:var(--zs-green-hi)">#22–32</b> softest · <b style="color:var(--zs-amber-hi)">#12–21</b> mid · <b style="color:var(--zs-red-hi)">#1–11</b> toughest).</div>' +
   '</div>' +
   '<div class="nfl-roles-grid">' +
-    renderPanel(gameAway(), gameHome()) +
-    renderPanel(gameHome(), gameAway()) +
+    scopeGames().flatMap(g => [renderPanel(g.away, g.home), renderPanel(g.home, g.away)]).join('') +
   '</div>';
 }
 
@@ -1533,6 +1629,7 @@ function render(){
     return;
   }
 
+  applyGameScope();
   const overlayOpen = ST.view === 'player';
   const under = overlayOpen ? (ST.underView || 'props') : ST.view;
   let body = '';
@@ -1561,10 +1658,11 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
+    (under === 'projections' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
-      '<span>ZONE SHARKS · Week ' + esc(DATA.meta.week) + ' · ' + esc(DATA.game.away) + ' @ ' + esc(DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
+      '<span>ZONE SHARKS · Week ' + esc(DATA.meta.week) + ' · ' + esc((isMultiSlate() && !selectedGame()) ? slateGames().map(g => g.away + ' @ ' + g.home).join(', ') : DATA.game.away + ' @ ' + DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
     '</div>' +
   '</div>';
 
@@ -1832,6 +1930,7 @@ function bindEvents(root){
   // Props Grid controls
   root.querySelectorAll('[data-cat-pill]').forEach(b => b.addEventListener('click', () => { ST.cat = b.dataset.catPill; render(); }));
   root.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => { ST.side = b.dataset.side; render(); }));
+  root.querySelectorAll('[data-nfl-game]').forEach(b => b.addEventListener('click', () => { ST.game = b.dataset.nflGame; ST.team = 'ALL'; ST.tdTeam = 'ALL'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
   root.querySelectorAll('[data-team]').forEach(b => b.addEventListener('click', () => { ST.team = b.dataset.team; render(); }));
   root.querySelectorAll('[data-hr-filter]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.hrFilter;
       if(k === 'l10_80'){ ST.hr80 = !ST.hr80; if(ST.hr80) ST.hrFilter = 'ALL'; }
