@@ -2830,7 +2830,7 @@ function wxChartHtml(p, def, S, width){
     const yy = y(v), bh = Math.max(1, padT + plotH - yy);
     const tip = g.d + ' ' + (g.ha === 'H' ? 'vs ' : '@ ') + g.opp + ' · ' + def[1] + ' ' + v + ' · ' + wxCondLabel(g) + (wxIsIndoor(g) ? '' : ' · wind ' + (g.wind === null ? '?' : g.wind + ' mph')) + ' · ' + (g.temp === null ? '?°' : g.temp + '°F');
     const gid = g.gid || '';
-    s += '<g class="wx-bar wx-bar-click" data-wx-gid="' + esc(gid) + '" role="button" tabindex="0" aria-label="' + esc(tip + ' · open full game box score') + '"><title>' + esc(tip + ' · Tap for full box score') + '</title>' +
+    s += '<g class="wx-bar wx-bar-click" data-wx-gid="' + esc(gid) + '" role="button" tabindex="0" aria-label="' + esc(tip + ' · open full game box score') + '">' +
       '<rect class="wx-bar-hit" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (H - padT).toFixed(1) + '"/>' +
       '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="' + Math.min(4, bw / 3).toFixed(1) + '" class="' + (over ? 'wx-over' : 'wx-under') + '"/>';
     if(showVals) s += '<text x="' + cx.toFixed(1) + '" y="' + (yy - 4).toFixed(1) + '" class="wx-val ' + (over ? 'o' : 'u') + '" text-anchor="middle">' + v + '</text>';
@@ -2956,15 +2956,57 @@ function wxSelectPlayer(slug){
   try { history.replaceState(null, '', '#nfl/weather&p=' + encodeURIComponent(slug)); } catch(e){}
   render();
 }
+let wxbDelegated = false;
+function wxbFromEvent(ev){
+  // Resolve the clicked bar/row. If the event target is the bare SVG (e.g. the bar moved under the pointer
+  // between press and release), fall back to whatever sits under the pointer now, then to the column's x position.
+  let t = ev.target && ev.target.closest ? ev.target.closest('[data-wx-gid]') : null;
+  if(t) return t;
+  const chart = ev.target && ev.target.closest ? ev.target.closest('#wx-chart') : null;
+  if(!chart || typeof ev.clientX !== 'number') return null;
+  const u = document.elementFromPoint(ev.clientX, ev.clientY);
+  t = u && u.closest ? u.closest('#wx-chart [data-wx-gid]') : null;
+  if(t) return t;
+  const svg = chart.querySelector('svg.wx-chart-svg');
+  if(!svg) return null;
+  const bars = [...svg.querySelectorAll('.wx-bar-click')];
+  for(const g of bars){
+    const h = g.querySelector('.wx-bar-hit'); if(!h) continue;
+    const r = h.getBoundingClientRect();
+    if(ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) return g;
+  }
+  return null;
+}
+function wxbDelegate(){
+  if(wxbDelegated) return;
+  wxbDelegated = true;
+  // Don't let a mouse/touch press focus the SVG <g> (focus can scroll the page); keyboard focus still works.
+  document.addEventListener('mousedown', ev => {
+    const t = ev.target && ev.target.closest ? ev.target.closest('#wx-results [data-wx-gid]') : null;
+    if(t) ev.preventDefault();
+  }, true);
+  document.addEventListener('click', ev => {
+    const inWx = ev.target && ev.target.closest ? ev.target.closest('#wx-results') : null;
+    if(!inWx) return;
+    const t = wxbFromEvent(ev);
+    if(!t) return;
+    const gid = t.getAttribute('data-wx-gid');
+    if(!gid) return;
+    ev.stopPropagation();
+    wxbOpen(gid);
+  });
+  document.addEventListener('keydown', ev => {
+    if(ev.key !== 'Enter' && ev.key !== ' ') return;
+    const t = ev.target && ev.target.closest ? ev.target.closest('#wx-results [data-wx-gid]') : null;
+    if(!t || !t.getAttribute('data-wx-gid')) return;
+    ev.preventDefault();
+    wxbOpen(t.getAttribute('data-wx-gid'));
+  });
+}
 function wxBindResults(root){
   root.querySelectorAll('#wx-results [data-wx-reset]').forEach(b => { b.onclick = wxReset; });
-  root.querySelectorAll('#wx-results [data-wx-gid]').forEach(el => {
-    if(!el.getAttribute('data-wx-gid')) return;
-    el.addEventListener('click', ev => { ev.stopPropagation(); wxbOpen(el.getAttribute('data-wx-gid')); });
-    el.addEventListener('keydown', ev => {
-      if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); wxbOpen(el.getAttribute('data-wx-gid')); }
-    });
-  });
+  wxbDelegate();
+  if(WX) wxbLoad().catch(() => {});
 }
 let wxResizeBound = false;
 function bindWeather(root){

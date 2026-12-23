@@ -1788,7 +1788,6 @@ th.reef-c1, th.reef-c2 { z-index: 3; background-color: #0e1521; }
 .wx-legend i.la { width: 16px; height: 0; border-top: 2px dashed #2bc4ae; border-radius: 0; }
 .wx-chart { width: 100%; overflow: hidden; }
 .wx-chart-svg { display: block; max-width: 100%; }
-.wx-chart-svg .wx-bar rect { transition: y .18s ease, height .18s ease; }
 .wx-over { fill: #22c55e; }
 .wx-under { fill: #ef4444; }
 .wx-grid { stroke: #1e293b; stroke-width: 1; }
@@ -1857,14 +1856,20 @@ th.reef-c1, th.reef-c2 { z-index: 3; background-color: #0e1521; }
 
 /* ---- NFL Weather: clickable bars / rows + Full Game Box Score panel ---- */
 .wx-box-cue { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--zs-accent); background: rgba(43,196,174,.08); border: 1px solid rgba(43,196,174,.25); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
-.wx-chart-svg .wx-bar-click { cursor: pointer; outline: none; }
+.wx-chart-svg { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* ZS37: bars never move on hover/press/focus. The theme's [role="button"]:active { transform: scale(.96) }
+   scaled each <g> about the SVG origin, so bars slid away from the pointer on mousedown and the click
+   landed on the bare <svg> (box score never opened). Keep transforms off for the bars. */
+.wx-chart-svg .wx-bar-click, .wx-chart-svg .wx-bar-click:active, .wx-chart-svg .wx-bar-click:hover, .wx-chart-svg .wx-bar-click:focus { transform: none !important; }
+.wx-chart-svg .wx-bar-click { cursor: pointer; outline: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .wx-chart-svg .wx-bar-hit { fill: transparent; pointer-events: all; }
-.wx-chart-svg .wx-bar-click rect:not(.wx-bar-hit) { transition: filter .15s ease, stroke .15s ease; stroke: transparent; stroke-width: 1.5; }
-.wx-chart-svg .wx-bar-click:hover rect:not(.wx-bar-hit),
-.wx-chart-svg .wx-bar-click:focus-visible rect:not(.wx-bar-hit) { filter: brightness(1.22); stroke: rgba(255,255,255,.78); }
-.wx-chart-svg .wx-bar-click:hover .wx-over, .wx-chart-svg .wx-bar-click:focus-visible .wx-over { filter: brightness(1.2) drop-shadow(0 0 7px rgba(74,222,128,.75)); }
-.wx-chart-svg .wx-bar-click:hover .wx-under, .wx-chart-svg .wx-bar-click:focus-visible .wx-under { filter: brightness(1.2) drop-shadow(0 0 7px rgba(248,113,113,.75)); }
-.wx-chart-svg .wx-bar-click:active rect:not(.wx-bar-hit) { filter: brightness(1.35); }
+.wx-chart-svg .wx-bar-click rect:not(.wx-bar-hit) { stroke: none; transition: opacity .12s ease; }
+/* labels, value tags, gridlines and the prop/avg lines sit on top of the full-column hit area: let clicks pass through */
+.wx-chart-svg text, .wx-chart-svg line { pointer-events: none; }
+@media (hover: hover) and (pointer: fine) {
+  .wx-chart-svg .wx-bar-click:hover rect:not(.wx-bar-hit) { opacity: .82; }
+}
+.wx-chart-svg .wx-bar-click:focus-visible rect.wx-bar-hit { stroke: rgba(43,196,174,.9); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .wx-tbl tbody tr.wx-row-click { cursor: pointer; outline: none; }
 .wx-tbl tbody tr.wx-row-click:hover td, .wx-tbl tbody tr.wx-row-click:focus-visible td { background-color: rgba(43,196,174,.10); }
 .wx-tbl tbody tr.wx-row-click:focus-visible td:first-child { box-shadow: inset 2px 0 0 var(--zs-accent); }
