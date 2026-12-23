@@ -381,6 +381,7 @@ function baseHash(){
   if(ST.underView === 'touchdowns') return '#nfl/touchdowns';
   if(ST.underView === 'roles') return '#nfl/roles';
   if(ST.underView === 'projections') return '#nfl/projections';
+  if(ST.underView === 'weather') return '#nfl/weather';
   return '#nfl';
 }
 let restorePending = false;
@@ -441,6 +442,7 @@ function syncHash(){
   if(ST.view === 'touchdowns') h = '#nfl/touchdowns';
   else if(ST.view === 'roles') h = '#nfl/roles';
   else if(ST.view === 'projections') h = '#nfl/projections';
+  else if(ST.view === 'weather') h = '#nfl/weather' + (WXD.slug ? '&p=' + encodeURIComponent(WXD.slug) : '');
   else if(ST.view === 'player'){
     const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
     if(ST.line !== null) parts.push('l=' + ST.line);
@@ -455,6 +457,12 @@ function parseSubHash(sub){
   if(sub === 'touchdowns' || sub === 'td'){ ST.view = 'touchdowns'; return; }
   if(sub === 'roles' || sub === 'role-matchups'){ ST.view = 'roles'; return; }
   if(sub === 'projections'){ ST.view = 'projections'; return; }
+  if(sub === 'weather' || sub.startsWith('weather&')){
+    ST.view = 'weather';
+    const wp = new URLSearchParams(sub.slice(7)).get('p');
+    if(wp && wp !== WXD.slug){ WXD.slug = wp; WXD.stat = null; WXD.line = null; WXD.lineTouched = false; }
+    return;
+  }
   if(sub.startsWith('p=')){
     const sp = new URLSearchParams(sub);
     const sl = sp.get('p');
@@ -474,7 +482,7 @@ function parseSubHash(sub){
 function openPlayer(slug, market, line, side){
   const wasOpen = ST.view === 'player';
   if(!wasOpen){
-    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections') ? ST.view : 'props';
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather') ? ST.view : 'props';
     gridScrollY = window.scrollY || window.pageYOffset || 0;
     lastFocusEl = document.activeElement;
     lastOpenedSlug = slug;
@@ -532,6 +540,7 @@ function renderHeaderBar(){
       '<button data-nfl-nav="touchdowns" class="' + (ST.view === 'touchdowns' ? 'on' : '') + '">Touchdowns</button>' +
       '<button data-nfl-nav="roles" class="' + (ST.view === 'roles' ? 'on' : '') + '">Role Matchups</button>' +
       '<button data-nfl-nav="projections" class="' + (ST.view === 'projections' || (ST.view === 'player' && ST.underView === 'projections') ? 'on' : '') + '">Projections</button>' +
+      '<button data-nfl-nav="weather" class="' + (ST.view === 'weather' ? 'on' : '') + '">🌦️ Weather</button>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
@@ -539,7 +548,7 @@ function renderHeaderBar(){
       '<span class="nfl-pill"><b>' + DATA.props.length + '</b> Props · <b>' + Object.keys(DATA.players).length + '</b> Players</span>' +
     '</div>' +
   '</div>' +
-  (slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
+  (ST.view === 'weather' ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
       '<div class="nfl-gb-team"><img src="' + esc(awayLogo) + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
@@ -2031,7 +2040,8 @@ function render(){
   const overlayOpen = ST.view === 'player';
   const under = overlayOpen ? (ST.underView || 'props') : ST.view;
   let body = '';
-  if(under === 'touchdowns') body = renderTouchdowns();
+  if(under === 'weather') body = renderWeather();
+  else if(under === 'touchdowns') body = renderTouchdowns();
   else if(under === 'roles') body = renderRoleMatchups();
   else if(under === 'projections') body = '<div id="zs-proj-nfl"></div>';
   else body = renderPropsGrid();
@@ -2056,7 +2066,7 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    (under === 'projections' ? '' : renderGameStrip()) +
+    (under === 'projections' || under === 'weather' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
@@ -2065,6 +2075,7 @@ function render(){
   '</div>';
 
   bindEvents(root);
+  if(under === 'weather') bindWeather(root);
   document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
   afterRenderMotion(root);
   if(window.ZS_PROJ){
@@ -2512,4 +2523,488 @@ window.ZS_NFL = {
     }, 150);
   });
 })();
+
+/* ==========================================================================
+   NFL Weather Lab (#nfl/weather) — interactive weather splits on real game logs
+   Data: nfl_weather.json (nflverse stats + nflverse game weather + ESPN Week 16 forecast)
+   ========================================================================== */
+let WX = null, WX_LOADING = false, WX_ERR = null;
+const WXD = { slug: 'josh-allen', stat: null, line: null, lineTouched: false, wind: 0, tmax: 90, env: 'all', season: 'all', pickOpen: false, pickQ: '' };
+
+const WX_STATS = {
+  QB: [['pass_yds', 'Pass Yds', 'player_pass_yds'], ['pass_td', 'Pass TDs', 'player_pass_tds'], ['cmp', 'Completions', 'player_pass_completions'], ['rush_yds', 'Rush Yds', 'player_rush_yds'], ['rush_att', 'Rush Att', 'player_rush_attempts'], ['int', 'INTs', 'player_pass_interceptions']],
+  RB: [['rush_yds', 'Rush Yds', 'player_rush_yds'], ['rush_att', 'Rush Att', 'player_rush_attempts'], ['rec_yds', 'Rec Yds', 'player_reception_yds'], ['rec', 'Receptions', 'player_receptions'], ['tgt', 'Targets', null], ['total_td', 'TDs', 'player_anytime_td']],
+  WR: [['rec_yds', 'Rec Yds', 'player_reception_yds'], ['rec', 'Receptions', 'player_receptions'], ['tgt', 'Targets', null], ['total_td', 'TDs', 'player_anytime_td'], ['rush_yds', 'Rush Yds', 'player_rush_yds']],
+};
+WX_STATS.TE = WX_STATS.WR;
+WX_STATS.K = [['total_td', 'TDs', null]];
+const WX_FEATURED = ['josh-allen', 'jordan-love', 'caleb-williams', 'bo-nix', 'joe-burrow', 'saquon-barkley', 'james-cook', 'jamarr-chase', 'justin-jefferson'];
+const WX_ENVS = [['all', 'All'], ['outdoor', 'Outdoor Only'], ['rain', 'Rain'], ['snow', 'Snow'], ['rainsnow', 'Rain / Snow'], ['dome', 'Dome']];
+
+function loadWx(){
+  if(WX || WX_LOADING) return;
+  WX_LOADING = true;
+  fetch('nfl_weather.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => {
+      const ix = {}; d.cols.forEach((c, i) => ix[c] = i);
+      Object.keys(d.players).forEach(slug => {
+        const p = d.players[slug];
+        p.slug = slug;
+        p.games = p.log.map(a => { const o = {}; d.cols.forEach((c, i) => o[c] = a[i]); return o; });
+        delete p.log;
+      });
+      WX = d; WX_LOADING = false;
+      if(ST.view === 'weather') render();
+    })
+    .catch(err => { WX_LOADING = false; WX_ERR = String(err); if(ST.view === 'weather') render(); });
+}
+
+function wxPlayer(){
+  if(!WX) return null;
+  if(!WX.players[WXD.slug] || !(WX.players[WXD.slug].games || []).length){
+    const f = WX_FEATURED.find(s => WX.players[s] && WX.players[s].games.length);
+    WXD.slug = f || Object.keys(WX.players).find(s => WX.players[s].games.length);
+  }
+  return WX.players[WXD.slug];
+}
+function wxStatDefs(p){ return WX_STATS[p.pos] || WX_STATS.WR; }
+function wxStatDef(p){
+  const defs = wxStatDefs(p);
+  return defs.find(d => d[0] === WXD.stat) || defs[0];
+}
+function wxDefaultLine(p, def){
+  const live = def[2] && p.lines ? p.lines[def[2]] : null;
+  if(live !== null && live !== undefined) return Number(live);
+  const vals = p.games.filter(g => g.s === 2026).map(g => Number(g[def[0]] || 0));
+  if(!vals.length) return 0.5;
+  const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+  return Math.max(0.5, Math.floor(avg) + 0.5);
+}
+function wxEnsureStat(p){
+  const def = wxStatDef(p);
+  if(WXD.stat !== def[0]){ WXD.stat = def[0]; WXD.lineTouched = false; }
+  if(!WXD.lineTouched || WXD.line === null) WXD.line = wxDefaultLine(p, def);
+  return def;
+}
+
+function wxIsIndoor(g){ return g.cond === 'dome' || g.roof === 'dome' || g.roof === 'closed'; }
+function wxMatch(g){
+  if(WXD.season !== 'all' && String(g.s) !== String(WXD.season)) return false;
+  if(WXD.wind > 0){
+    if(wxIsIndoor(g)) return false;
+    if(g.wind === null || g.wind === undefined || g.wind < WXD.wind) return false;
+  }
+  if(WXD.tmax < 90){
+    if(g.temp === null || g.temp === undefined || g.temp > WXD.tmax) return false;
+  }
+  const e = WXD.env;
+  if(e === 'outdoor' && wxIsIndoor(g)) return false;
+  if(e === 'rain' && g.cond !== 'rain') return false;
+  if(e === 'snow' && g.cond !== 'snow') return false;
+  if(e === 'rainsnow' && !(g.cond === 'rain' || g.cond === 'snow')) return false;
+  if(e === 'dome' && !wxIsIndoor(g)) return false;
+  return true;
+}
+function wxSplit(p, def){
+  const key = def[0], line = Number(WXD.line);
+  const pool = p.games.filter(g => WXD.season === 'all' || String(g.s) === String(WXD.season));
+  const match = [], rest = [];
+  pool.forEach(g => { (wxMatch(g) ? match : rest).push(g); });
+  const agg = arr => {
+    const n = arr.length;
+    if(!n) return { n: 0, avg: null, hits: 0, hr: null };
+    const sum = arr.reduce((a, g) => a + Number(g[key] || 0), 0);
+    const hits = arr.filter(g => Number(g[key] || 0) > line).length;
+    return { n, avg: sum / n, hits, hr: hits / n * 100 };
+  };
+  const m = agg(match), r = agg(rest), base = agg(pool);
+  return { match, rest, m, r, base, pool };
+}
+function wxFilterActive(){ return WXD.wind > 0 || WXD.tmax < 90 || WXD.env !== 'all'; }
+function wxFilterLabel(){
+  const bits = [];
+  if(WXD.wind > 0) bits.push('Wind ≥ ' + WXD.wind + ' mph');
+  if(WXD.tmax < 90) bits.push('Temp ≤ ' + WXD.tmax + '°F');
+  const e = WX_ENVS.find(x => x[0] === WXD.env);
+  if(WXD.env !== 'all' && e) bits.push(e[1]);
+  if(WXD.season !== 'all') bits.push(WXD.season + ' season');
+  return bits.length ? bits.join(' · ') : 'All games';
+}
+const wx1 = v => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(1);
+function wxCondIcon(g){
+  if(wxIsIndoor(g)) return '🏟️';
+  if(g.cond === 'rain') return '🌧️';
+  if(g.cond === 'snow') return '❄️';
+  if(g.cond === 'cloudy') return '☁️';
+  if(g.cond === 'clear') return '☀️';
+  return '';
+}
+function wxCondLabel(g){
+  if(wxIsIndoor(g)) return g.roof === 'closed' ? 'Roof closed' : 'Dome';
+  if(g.cond_raw) return g.cond_raw.length > 26 ? g.cond_raw.slice(0, 25) + '…' : g.cond_raw;
+  return { rain: 'Rain', snow: 'Snow', cloudy: 'Cloudy', clear: 'Clear' }[g.cond] || 'Not recorded';
+}
+function wxRoofLabel(g){
+  return { outdoors: 'Outdoors', open: 'Roof open', closed: 'Roof closed', dome: 'Dome' }[g.roof] || (g.roof || '—');
+}
+function wxShortDate(d){
+  const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const p = String(d || '').split('-');
+  return p.length === 3 ? m[parseInt(p[1], 10) - 1] + ' ' + parseInt(p[2], 10) + " '" + p[0].slice(2) : d;
+}
+function wxTeamLogo(t){
+  const L = DATA && DATA.teamLogos && DATA.teamLogos[t];
+  return L && L.logo ? L.logo : '';
+}
+
+function wxForecastBadge(p){
+  const u = WX.upcoming && WX.upcoming[p.game];
+  if(!u) return '';
+  const indoor = u.indoor;
+  const icon = indoor ? '🏟️' : (u.cond === 'rain' ? '🌧️' : u.cond === 'snow' ? '❄️' : u.cond === 'cloudy' ? '☁️' : '☀️');
+  const bits = [];
+  if(indoor) bits.push('Dome');
+  if(u.fc_cond) bits.push(indoor ? 'Outside: ' + u.fc_cond : u.fc_cond);
+  if(u.fc_temp !== null && u.fc_temp !== undefined) bits.push(u.fc_temp + '°F');
+  if(!indoor && u.fc_gust !== null && u.fc_gust !== undefined) bits.push('Gusts ' + u.fc_gust + ' mph');
+  if(!indoor && u.fc_precip !== null && u.fc_precip !== undefined) bits.push(u.fc_precip + '% precip');
+  return '<div class="wx-fc' + (u.cond === 'rain' || u.cond === 'snow' ? ' wet' : '') + '">' +
+    '<span class="wx-fc-ic">' + icon + '</span>' +
+    '<span><b>Week ' + esc(WX.meta.week) + ' forecast</b> · ' + esc(u.stadium || '') + '<br><span class="wx-fc-sub">' + esc(bits.join(' · ')) + '</span></span>' +
+  '</div>';
+}
+
+function wxPickerHtml(p){
+  const logo = wxTeamLogo(p.team);
+  const chips = WX_FEATURED.filter(s => WX.players[s] && WX.players[s].games.length).map(s => {
+    const q = WX.players[s];
+    return '<button type="button" class="wx-chip' + (s === p.slug ? ' on' : '') + '" data-wx-pick="' + esc(s) + '">' +
+      (q.headshot ? '<img src="' + esc(q.headshot) + '" alt="" loading="lazy">' : '') + esc(q.name) + '</button>';
+  }).join('');
+  return '<div class="wx-hero">' +
+    '<div class="wx-hero-main">' +
+      '<div class="wx-hs">' + avatarHtml(p.headshot, p.name, 'wx-hs-img') + (logo ? '<img class="wx-hs-logo" src="' + esc(logo) + '" alt="">' : '') + '</div>' +
+      '<div class="wx-hero-id">' +
+        '<div class="wx-kicker">🌦️ NFL Weather Lab · <span>Prototype</span></div>' +
+        '<div class="wx-name">' + esc(p.name) + '</div>' +
+        '<div class="wx-meta"><span class="wx-pos">' + esc(p.pos) + '</span> ' + esc(p.team) + ' · Week ' + esc(WX.meta.week) + ': ' + (p.home ? 'vs ' : '@ ') + esc(p.opp || '') + ' · ' + p.games.length + ' games logged (' + esc(WX.meta.seasons[0]) + '–' + esc(WX.meta.seasons[WX.meta.seasons.length - 1]) + ')</div>' +
+        '<button type="button" class="wx-pick-btn" id="wx-pick-btn" aria-expanded="' + (WXD.pickOpen ? 'true' : 'false') + '">Change player ▾</button>' +
+      '</div>' +
+      wxForecastBadge(p) +
+    '</div>' +
+    '<div class="wx-picker" id="wx-picker"' + (WXD.pickOpen ? '' : ' hidden') + '>' +
+      '<input type="search" id="wx-pick-q" placeholder="Search any Week ' + esc(WX.meta.week) + ' player…" value="' + esc(WXD.pickQ) + '" autocomplete="off">' +
+      '<div class="wx-pick-list" id="wx-pick-list">' + wxPickListHtml() + '</div>' +
+    '</div>' +
+    '<div class="wx-chips"><span class="wx-chips-lbl">Featured</span>' + chips + '</div>' +
+  '</div>';
+}
+function wxPickListHtml(){
+  const q = WXD.pickQ.trim().toLowerCase();
+  const list = Object.values(WX.players).filter(x => x.games.length && (!q || x.name.toLowerCase().includes(q) || x.team.toLowerCase() === q || x.pos.toLowerCase() === q));
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  if(!list.length) return '<div class="wx-pick-empty">No players match</div>';
+  return list.map(x => '<button type="button" class="wx-pick-item' + (x.slug === WXD.slug ? ' on' : '') + '" data-wx-pick="' + esc(x.slug) + '">' +
+    (x.headshot ? '<img src="' + esc(x.headshot) + '" alt="" loading="lazy">' : '') +
+    '<span>' + esc(x.name) + '</span><small>' + esc(x.pos) + ' · ' + esc(x.team) + ' · ' + x.games.length + ' g</small></button>').join('');
+}
+
+function wxStatBarHtml(p, def){
+  const pills = wxStatDefs(p).map(d => '<button type="button" class="wx-stat' + (d[0] === def[0] ? ' on' : '') + '" data-wx-stat="' + d[0] + '">' + esc(d[1]) + '</button>').join('');
+  const live = def[2] && p.lines && p.lines[def[2]] !== undefined;
+  return '<div class="wx-statbar">' +
+    '<div class="wx-stats">' + pills + '</div>' +
+    '<div class="wx-line">' +
+      '<span class="wx-line-lbl">Prop Line</span>' +
+      '<button type="button" class="wx-step" data-wx-line="-0.5" aria-label="Lower line">−0.5</button>' +
+      '<input type="number" step="0.5" inputmode="decimal" id="wx-line-in" value="' + esc(WXD.line) + '" aria-label="Prop line">' +
+      '<button type="button" class="wx-step" data-wx-line="0.5" aria-label="Raise line">+0.5</button>' +
+      '<span class="wx-line-src">' + (live && !WXD.lineTouched ? 'Live line' : (live ? 'Edited · live ' + esc(p.lines[def[2]]) : 'Season avg line')) + '</span>' +
+    '</div>' +
+  '</div>';
+}
+
+function wxRangeFill(el, min, max, val, invert){
+  const pct = (val - min) / (max - min) * 100;
+  el.style.setProperty('--wx-fill', pct.toFixed(2) + '%');
+}
+function wxControlsHtml(){
+  const windLbl = WXD.wind > 0 ? 'Wind ≥ ' + WXD.wind + ' mph' : 'Any Wind';
+  const tempLbl = WXD.tmax < 90 ? 'Temp ≤ ' + WXD.tmax + '°F' : 'Any Temp';
+  const tick = v => '<span style="left:' + (v / 25 * 100) + '%">' + (v === 25 ? '25+' : v) + '</span>';
+  const tticks = [15, 32, 45, 60, 75, 90].map(v => '<span style="left:' + ((v - 15) / 75 * 100) + '%">' + (v === 90 ? 'Any' : v + '°') + '</span>').join('');
+  const wp = v => '<button type="button" class="wx-preset' + (WXD.wind === v ? ' on' : '') + '" data-wx-wind="' + v + '">' + (v === 0 ? 'Any' : v + '+') + '</button>';
+  const tp = v => '<button type="button" class="wx-preset' + (WXD.tmax === v ? ' on' : '') + '" data-wx-temp="' + v + '">' + (v === 90 ? 'Any' : '≤ ' + v + '°F') + '</button>';
+  const seasons = ['all'].concat(WX.meta.seasons.slice().reverse().map(String));
+  return '<div class="wx-controls">' +
+    '<div class="wx-ctl wx-ctl-wind">' +
+      '<div class="wx-ctl-head"><span class="wx-ctl-title">💨 Wind Speed</span><output class="wx-readout' + (WXD.wind > 0 ? ' on' : '') + '" id="wx-wind-out">' + windLbl + '</output></div>' +
+      '<input type="range" class="wx-range" id="wx-wind" min="0" max="25" step="1" value="' + WXD.wind + '" aria-label="Minimum wind speed (mph)">' +
+      '<div class="wx-ticks">' + [0, 5, 10, 15, 20, 25].map(tick).join('') + '</div>' +
+      '<div class="wx-presets">' + [0, 10, 15, 20].map(wp).join('') + '</div>' +
+    '</div>' +
+    '<div class="wx-ctl wx-ctl-temp">' +
+      '<div class="wx-ctl-head"><span class="wx-ctl-title">🌡️ Max Temperature</span><output class="wx-readout' + (WXD.tmax < 90 ? ' on' : '') + '" id="wx-temp-out">' + tempLbl + '</output></div>' +
+      '<input type="range" class="wx-range" id="wx-temp" min="15" max="90" step="1" value="' + WXD.tmax + '" aria-label="Maximum temperature (°F)">' +
+      '<div class="wx-ticks">' + tticks + '</div>' +
+      '<div class="wx-presets">' + [90, 45, 35].map(tp).join('') + '</div>' +
+    '</div>' +
+    '<div class="wx-ctl wx-ctl-env">' +
+      '<div class="wx-ctl-head"><span class="wx-ctl-title">Conditions &amp; Environment</span></div>' +
+      '<div class="wx-pills">' + WX_ENVS.map(e => '<button type="button" class="wx-pill' + (WXD.env === e[0] ? ' on' : '') + '" data-wx-env="' + e[0] + '">' + esc(e[1]) + '</button>').join('') + '</div>' +
+      '<div class="wx-ctl-head wx-season-head"><span class="wx-ctl-title">Seasons</span></div>' +
+      '<div class="wx-pills">' + seasons.map(s => '<button type="button" class="wx-pill' + (String(WXD.season) === s ? ' on' : '') + '" data-wx-season="' + s + '">' + (s === 'all' ? 'All Seasons' : s) + '</button>').join('') +
+        '<button type="button" class="wx-pill wx-reset" data-wx-reset="1">↺ Reset</button></div>' +
+    '</div>' +
+  '</div>';
+}
+
+function wxSplitHtml(p, def, S){
+  const unit = /yds/.test(def[0]) ? ' yds' : '';
+  const active = wxFilterActive();
+  const hrCls = hr => hr === null ? '' : (hr >= 60 ? ' good' : hr <= 40 ? ' bad' : '');
+  let delta = '<span class="wx-delta flat">—</span>';
+  if(active && S.m.avg !== null && S.r.avg !== null){
+    const d = S.m.avg - S.r.avg;
+    const cls = d > 0.05 ? 'up' : d < -0.05 ? 'down' : 'flat';
+    delta = '<span class="wx-delta ' + cls + '">' + (d > 0 ? '+' : '') + d.toFixed(1) + unit + ' vs other games</span>';
+  } else if(!active){
+    delta = '<span class="wx-delta flat">Move a slider to compare</span>';
+  }
+  return '<div class="wx-split">' +
+    '<div class="wx-sp wx-sp-match">' +
+      '<div class="wx-sp-top"><span class="wx-sp-title">Matching Weather Games</span><span class="wx-sp-filter">' + esc(wxFilterLabel()) + '</span></div>' +
+      '<div class="wx-sp-grid">' +
+        '<div class="wx-kpi"><div class="wx-kpi-v" id="wx-m-n">' + S.m.n + '<small> of ' + S.pool.length + ' games</small></div><div class="wx-kpi-l">Games</div></div>' +
+        '<div class="wx-kpi"><div class="wx-kpi-v" id="wx-m-avg">' + wx1(S.m.avg) + '</div><div class="wx-kpi-l">Avg ' + esc(def[1]) + '</div></div>' +
+        '<div class="wx-kpi"><div class="wx-kpi-v' + hrCls(S.m.hr) + '" id="wx-m-hr">' + (S.m.hr === null ? '—' : Math.round(S.m.hr) + '%') + '</div><div class="wx-kpi-l">Over ' + esc(WXD.line) + ' · ' + S.m.hits + '/' + S.m.n + '</div></div>' +
+        '<div class="wx-kpi wx-kpi-delta"><div class="wx-kpi-v" id="wx-m-delta">' + delta + '</div><div class="wx-kpi-l">Delta vs Rest</div></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="wx-sp wx-sp-rest">' +
+      '<div class="wx-sp-top"><span class="wx-sp-title">Excluded / Other Games</span><span class="wx-sp-filter">Baseline avg ' + wx1(S.base.avg) + '</span></div>' +
+      '<div class="wx-sp-grid">' +
+        '<div class="wx-kpi"><div class="wx-kpi-v" id="wx-r-n">' + S.r.n + '<small> games</small></div><div class="wx-kpi-l">Games</div></div>' +
+        '<div class="wx-kpi"><div class="wx-kpi-v" id="wx-r-avg">' + wx1(S.r.avg) + '</div><div class="wx-kpi-l">Avg ' + esc(def[1]) + '</div></div>' +
+        '<div class="wx-kpi"><div class="wx-kpi-v' + hrCls(S.r.hr) + '" id="wx-r-hr">' + (S.r.hr === null ? '—' : Math.round(S.r.hr) + '%') + '</div><div class="wx-kpi-l">Over ' + esc(WXD.line) + ' · ' + S.r.hits + '/' + S.r.n + '</div></div>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function wxChartHtml(p, def, S, width){
+  const games = S.match.slice().sort((a, b) => a.d < b.d ? -1 : 1);
+  if(!games.length){
+    return '<div class="wx-empty"><div class="wx-empty-ic">🌬️</div><div class="wx-empty-t">0 games match ' + esc(wxFilterLabel()) + '</div><div class="wx-empty-s">Slide down to see more games</div><button type="button" class="wx-pill wx-reset" data-wx-reset="1">↺ Reset filters</button></div>';
+  }
+  const W = Math.max(300, width || 900);
+  const narrow = W < 560;
+  const H = narrow ? 290 : 340;
+  const padL = 34, padR = 10, padT = 22, padB = narrow ? 70 : 76;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const line = Number(WXD.line);
+  const vals = games.map(g => Number(g[def[0]] || 0));
+  const maxV = Math.max(line * 1.25, ...vals, 1);
+  const top = maxV * 1.12;
+  const y = v => padT + plotH - (Math.max(0, v) / top) * plotH;
+  const n = games.length;
+  const slot = plotW / n;
+  const bw = Math.max(3, Math.min(narrow ? 26 : 40, slot * 0.68));
+  const showVals = slot >= 22;
+  const labelEvery = slot >= 44 ? 1 : slot >= 24 ? 2 : slot >= 12 ? 4 : 0;
+  const key = def[0];
+  let s = '<svg class="wx-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Game log bar chart">';
+  // gridlines
+  const steps = 4;
+  for(let i = 0; i <= steps; i++){
+    const v = top * i / steps, yy = y(v);
+    s += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" class="wx-grid"/>';
+    s += '<text x="' + (padL - 5) + '" y="' + (yy + 3).toFixed(1) + '" class="wx-axis" text-anchor="end">' + Math.round(v) + '</text>';
+  }
+  games.forEach((g, i) => {
+    const v = Number(g[key] || 0);
+    const cx = padL + slot * i + slot / 2;
+    const over = v > line;
+    const yy = y(v), bh = Math.max(1, padT + plotH - yy);
+    const tip = g.d + ' ' + (g.ha === 'H' ? 'vs ' : '@ ') + g.opp + ' · ' + def[1] + ' ' + v + ' · ' + wxCondLabel(g) + (wxIsIndoor(g) ? '' : ' · wind ' + (g.wind === null ? '?' : g.wind + ' mph')) + ' · ' + (g.temp === null ? '?°' : g.temp + '°F');
+    s += '<g class="wx-bar"><title>' + esc(tip) + '</title>' +
+      '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="' + Math.min(4, bw / 3).toFixed(1) + '" class="' + (over ? 'wx-over' : 'wx-under') + '"/>';
+    if(showVals) s += '<text x="' + cx.toFixed(1) + '" y="' + (yy - 4).toFixed(1) + '" class="wx-val ' + (over ? 'o' : 'u') + '" text-anchor="middle">' + v + '</text>';
+    s += '</g>';
+    const by = padT + plotH;
+    if(labelEvery && (i % labelEvery === 0 || i === n - 1)){
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (by + 15) + '" class="wx-xl" text-anchor="middle">' + esc((g.ha === 'H' ? '' : '@') + g.opp) + '</text>';
+      if(slot * labelEvery >= 40) s += '<text x="' + cx.toFixed(1) + '" y="' + (by + 27) + '" class="wx-xl dim" text-anchor="middle">' + esc(wxShortDate(g.d).replace(/ '\d\d$/, '')) + (g.pt ? ' P' : '') + '</text>';
+    }
+    const badgeY = by + (slot * labelEvery >= 40 || !labelEvery ? 44 : 42);
+    if(slot >= 30){
+      const windTxt = wxIsIndoor(g) ? 'dome' : (g.wind === null ? '—mph' : g.wind + 'mph');
+      s += '<text x="' + cx.toFixed(1) + '" y="' + badgeY + '" class="wx-wx' + (!wxIsIndoor(g) && g.wind >= 15 ? ' windy' : '') + '" text-anchor="middle">' + esc(windTxt) + '</text>';
+      s += '<text x="' + cx.toFixed(1) + '" y="' + (badgeY + 15) + '" class="wx-wx" text-anchor="middle">' + wxCondIcon(g) + (g.temp === null ? '' : ' ' + g.temp + '°') + '</text>';
+    } else if(slot >= 11){
+      s += '<text x="' + cx.toFixed(1) + '" y="' + badgeY + '" class="wx-wx sm' + (!wxIsIndoor(g) && g.wind >= 15 ? ' windy' : '') + '" text-anchor="middle">' + (wxIsIndoor(g) ? 'D' : (g.wind === null ? '' : g.wind)) + '</text>';
+      if(g.cond === 'rain' || g.cond === 'snow') s += '<text x="' + cx.toFixed(1) + '" y="' + (badgeY + 13) + '" class="wx-wx sm" text-anchor="middle">' + wxCondIcon(g) + '</text>';
+    }
+  });
+  // prop line
+  const ly = y(line);
+  s += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + ly.toFixed(1) + '" y2="' + ly.toFixed(1) + '" class="wx-line-prop"/>';
+  s += '<text x="' + (W - padR - 2) + '" y="' + (ly - 4).toFixed(1) + '" class="wx-line-lbl prop" text-anchor="end">Line ' + esc(line) + '</text>';
+  if(S.m.avg !== null){
+    const ay = y(S.m.avg);
+    s += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + ay.toFixed(1) + '" y2="' + ay.toFixed(1) + '" class="wx-line-avg"/>';
+    s += '<text x="' + (padL + 2) + '" y="' + (ay - 4).toFixed(1) + '" class="wx-line-lbl avg">Avg ' + S.m.avg.toFixed(1) + '</text>';
+  }
+  s += '</svg>';
+  return s;
+}
+
+function wxTableHtml(p, def, S){
+  const games = S.match.slice().sort((a, b) => a.d < b.d ? 1 : -1);
+  if(!games.length) return '<div class="wx-tbl-empty">No matching games for ' + esc(wxFilterLabel()) + '.</div>';
+  const defs = wxStatDefs(p);
+  const line = Number(WXD.line);
+  const head = '<tr><th>Date</th><th>Season</th><th>Opp</th><th>Venue</th><th>Wind</th><th>Temp</th><th>Condition</th>' + defs.map(d => '<th class="num' + (d[0] === def[0] ? ' sel' : '') + '">' + esc(d[1]) + '</th>').join('') + '</tr>';
+  const rows = games.map(g => {
+    const v = Number(g[def[0]] || 0);
+    return '<tr>' +
+      '<td class="nw">' + esc(g.d) + '</td>' +
+      '<td class="nw">' + g.s + ' · ' + (g.pt ? 'P' : 'W') + g.w + '</td>' +
+      '<td class="nw">' + (g.ha === 'H' ? 'vs ' : '@ ') + esc(g.opp) + '</td>' +
+      '<td class="nw">' + esc(wxRoofLabel(g)) + '</td>' +
+      '<td class="num' + (!wxIsIndoor(g) && g.wind >= 15 ? ' windy' : '') + '">' + (g.wind === null ? '—' : g.wind) + '</td>' +
+      '<td class="num">' + (g.temp === null ? '—' : g.temp + '°') + '</td>' +
+      '<td class="nw"><span class="wx-cond c-' + esc(wxIsIndoor(g) ? 'dome' : g.cond) + '">' + wxCondIcon(g) + ' ' + esc(wxCondLabel(g)) + '</span></td>' +
+      defs.map(d => {
+        const x = Number(g[d[0]] || 0);
+        const cls = d[0] === def[0] ? (' sel ' + (x > line ? 'o' : 'u')) : '';
+        return '<td class="num' + cls + '">' + x + '</td>';
+      }).join('') +
+    '</tr>';
+  }).join('');
+  return '<table class="wx-tbl"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
+}
+
+function wxResultsHtml(p, def){
+  const S = wxSplit(p, def);
+  return wxSplitHtml(p, def, S) +
+    '<div class="wx-card wx-chart-card">' +
+      '<div class="wx-card-head"><span class="wx-card-title">Game Log · ' + esc(def[1]) + '</span>' +
+        '<span class="wx-legend"><i class="o"></i>Over ' + esc(WXD.line) + '<i class="u"></i>Under<i class="lp"></i>Prop line<i class="la"></i>Filtered avg</span>' +
+        '<span class="wx-card-count" id="wx-chart-count">' + S.m.n + ' games · ' + esc(wxFilterLabel()) + '</span></div>' +
+      '<div class="wx-chart" id="wx-chart">' + wxChartHtml(p, def, S, wxChartWidth()) + '</div>' +
+      '<div class="wx-chart-note">Oldest → newest (left to right). Wind shown in mph under each bar; teal = 15+ mph.</div>' +
+    '</div>' +
+    '<div class="wx-card">' +
+      '<div class="wx-card-head"><span class="wx-card-title">Matching Game Log</span><span class="wx-card-count" id="wx-tbl-count">' + S.m.n + ' games</span></div>' +
+      '<div class="wx-tbl-wrap" id="wx-tbl">' + wxTableHtml(p, def, S) + '</div>' +
+    '</div>';
+}
+function wxChartWidth(){
+  const el = document.querySelector('#panel-nfl #wx-chart');
+  if(el && el.clientWidth) return el.clientWidth;
+  const root = document.getElementById('panel-nfl');
+  const w = root && root.clientWidth ? root.clientWidth : window.innerWidth;
+  return Math.max(300, w - (window.innerWidth < 760 ? 26 : 36));
+}
+
+function renderWeather(){
+  if(WX_ERR) return '<div class="wx-lab"><div class="wx-empty"><div class="wx-empty-t">Weather data failed to load</div><div class="wx-empty-s">' + esc(WX_ERR) + '</div></div></div>';
+  if(!WX){ loadWx(); return '<div class="wx-lab"><div class="empty">Loading NFL weather history…</div></div>'; }
+  const p = wxPlayer();
+  if(!p) return '<div class="wx-lab"><div class="wx-empty"><div class="wx-empty-t">No weather logs available</div></div></div>';
+  const def = wxEnsureStat(p);
+  return '<div class="wx-lab" id="wx-lab">' +
+    wxPickerHtml(p) +
+    wxStatBarHtml(p, def) +
+    wxControlsHtml() +
+    '<div id="wx-results">' + wxResultsHtml(p, def) + '</div>' +
+    '<div class="wx-src">Game logs: ' + esc(WX.meta.sources.stats) + '. Game weather: ' + esc(WX.meta.sources.weather) + '. Week ' + esc(WX.meta.week) + ' forecast: ' + esc(WX.meta.sources.forecast) + '. Dome / closed-roof games count as 0 mph wind.</div>' +
+  '</div>';
+}
+
+function wxUpdateResults(){
+  const root = document.getElementById('panel-nfl');
+  if(!root || !WX) return;
+  const p = wxPlayer(); if(!p) return;
+  const def = wxEnsureStat(p);
+  const box = root.querySelector('#wx-results');
+  if(box) box.innerHTML = wxResultsHtml(p, def);
+  const wo = root.querySelector('#wx-wind-out');
+  if(wo){ wo.textContent = WXD.wind > 0 ? 'Wind ≥ ' + WXD.wind + ' mph' : 'Any Wind'; wo.classList.toggle('on', WXD.wind > 0); }
+  const to = root.querySelector('#wx-temp-out');
+  if(to){ to.textContent = WXD.tmax < 90 ? 'Temp ≤ ' + WXD.tmax + '°F' : 'Any Temp'; to.classList.toggle('on', WXD.tmax < 90); }
+  root.querySelectorAll('[data-wx-wind]').forEach(b => b.classList.toggle('on', Number(b.dataset.wxWind) === WXD.wind));
+  root.querySelectorAll('[data-wx-temp]').forEach(b => b.classList.toggle('on', Number(b.dataset.wxTemp) === WXD.tmax));
+  root.querySelectorAll('[data-wx-env]').forEach(b => b.classList.toggle('on', b.dataset.wxEnv === WXD.env));
+  root.querySelectorAll('[data-wx-season]').forEach(b => b.classList.toggle('on', b.dataset.wxSeason === String(WXD.season)));
+  const ws = root.querySelector('#wx-wind'); if(ws && Number(ws.value) !== WXD.wind) ws.value = WXD.wind;
+  const ts = root.querySelector('#wx-temp'); if(ts && Number(ts.value) !== WXD.tmax) ts.value = WXD.tmax;
+  [ws, ts].forEach(el => { if(el) wxRangeFill(el, Number(el.min), Number(el.max), Number(el.value)); });
+  wxBindResults(root);
+}
+function wxReset(){ WXD.wind = 0; WXD.tmax = 90; WXD.env = 'all'; WXD.season = 'all'; wxUpdateResults(); }
+function wxSelectPlayer(slug){
+  if(!WX || !WX.players[slug]) return;
+  WXD.slug = slug; WXD.stat = null; WXD.lineTouched = false; WXD.line = null; WXD.pickOpen = false; WXD.pickQ = '';
+  try { history.replaceState(null, '', '#nfl/weather&p=' + encodeURIComponent(slug)); } catch(e){}
+  render();
+}
+function wxBindResults(root){
+  root.querySelectorAll('#wx-results [data-wx-reset]').forEach(b => { b.onclick = wxReset; });
+}
+let wxResizeBound = false;
+function bindWeather(root){
+  const lab = root.querySelector('#wx-lab');
+  if(!lab || !WX) return;
+  const wind = lab.querySelector('#wx-wind');
+  const temp = lab.querySelector('#wx-temp');
+  if(wind){
+    wxRangeFill(wind, 0, 25, WXD.wind);
+    wind.addEventListener('input', () => { WXD.wind = Number(wind.value); wxRangeFill(wind, 0, 25, WXD.wind); wxUpdateResults(); });
+  }
+  if(temp){
+    wxRangeFill(temp, 15, 90, WXD.tmax);
+    temp.addEventListener('input', () => { WXD.tmax = Number(temp.value); wxRangeFill(temp, 15, 90, WXD.tmax); wxUpdateResults(); });
+  }
+  lab.querySelectorAll('[data-wx-wind]').forEach(b => b.addEventListener('click', () => { WXD.wind = Number(b.dataset.wxWind); wxUpdateResults(); }));
+  lab.querySelectorAll('[data-wx-temp]').forEach(b => b.addEventListener('click', () => { WXD.tmax = Number(b.dataset.wxTemp); wxUpdateResults(); }));
+  lab.querySelectorAll('[data-wx-env]').forEach(b => b.addEventListener('click', () => { WXD.env = b.dataset.wxEnv; wxUpdateResults(); }));
+  lab.querySelectorAll('[data-wx-season]').forEach(b => b.addEventListener('click', () => { WXD.season = b.dataset.wxSeason; wxUpdateResults(); }));
+  lab.querySelectorAll('.wx-controls [data-wx-reset]').forEach(b => b.addEventListener('click', wxReset));
+  lab.querySelectorAll('[data-wx-stat]').forEach(b => b.addEventListener('click', () => { WXD.stat = b.dataset.wxStat; WXD.lineTouched = false; WXD.line = null; render(); }));
+  lab.querySelectorAll('[data-wx-line]').forEach(b => b.addEventListener('click', () => {
+    WXD.line = Math.max(0, Math.round((Number(WXD.line) + Number(b.dataset.wxLine)) * 2) / 2); WXD.lineTouched = true;
+    const inp = lab.querySelector('#wx-line-in'); if(inp) inp.value = WXD.line;
+    const src = lab.querySelector('.wx-line-src'); if(src) src.textContent = 'Edited';
+    wxUpdateResults();
+  }));
+  const li = lab.querySelector('#wx-line-in');
+  if(li) li.addEventListener('input', () => { const v = parseFloat(li.value); if(!isNaN(v)){ WXD.line = v; WXD.lineTouched = true; wxUpdateResults(); } });
+  const pb = lab.querySelector('#wx-pick-btn');
+  const picker = lab.querySelector('#wx-picker');
+  if(pb && picker) pb.addEventListener('click', () => {
+    WXD.pickOpen = picker.hidden; picker.hidden = !picker.hidden; pb.setAttribute('aria-expanded', String(!picker.hidden));
+    if(!picker.hidden){ const q = picker.querySelector('#wx-pick-q'); if(q) q.focus(); }
+  });
+  const pq = lab.querySelector('#wx-pick-q');
+  if(pq) pq.addEventListener('input', () => { WXD.pickQ = pq.value; const l = lab.querySelector('#wx-pick-list'); if(l){ l.innerHTML = wxPickListHtml(); wxBindPicks(lab); } });
+  wxBindPicks(lab);
+  wxBindResults(root);
+  if(!wxResizeBound){
+    wxResizeBound = true;
+    let lw = window.innerWidth, t = 0;
+    window.addEventListener('resize', () => {
+      if(window.innerWidth === lw) return;
+      lw = window.innerWidth;
+      clearTimeout(t);
+      t = setTimeout(() => { if(ST.view === 'weather' && WX) wxUpdateResults(); }, 150);
+    });
+  }
+}
+function wxBindPicks(lab){
+  lab.querySelectorAll('[data-wx-pick]').forEach(b => { b.onclick = () => wxSelectPlayer(b.dataset.wxPick); });
+}
+
 })();
