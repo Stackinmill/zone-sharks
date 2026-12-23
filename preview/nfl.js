@@ -1220,7 +1220,7 @@ function reefCls(v, line){ if(v === null || line === null) return ''; if(v === l
 function reefHrCls(pct){ if(pct === null) return 'n'; if(pct >= 60) return 'g'; if(pct >= 45) return 'a'; return 'r'; }
 function reefPropsOf(p){ const m = {}; DATA.props.filter(x => x.slug === p.slug).forEach(x => { if(!(x.prop_type in m)) m[x.prop_type] = x; }); return m; }
 function reefWinLabel(p){
-  return (REEF.reefWindow === 'h2h' ? 'H2H' : REEF.reefWindow.toUpperCase()) + (REEF.reefLoc === 'all' ? '' : ' · ' + (REEF.reefLoc === 'home' ? 'Home' : 'Away'));
+  return (REEF.reefWindow === 'h2h' ? 'H2H' : (REEF.reefWindow === 'season' ? 'Season' : REEF.reefWindow.toUpperCase())) + (REEF.reefLoc === 'all' ? '' : ' · ' + (REEF.reefLoc === 'home' ? 'Home' : 'Away'));
 }
 // NFL logs are newest first. Missing counting stats are zeros in the StatRankings logs (same rule as the chart).
 function reefNflGames(p){
@@ -1229,6 +1229,7 @@ function reefNflGames(p){
   else if(REEF.reefLoc === 'away') gs = gs.filter(g => !g.home);
   if(REEF.reefWindow === 'h2h') gs = gs.filter(g => g.opp === p.opponent);
   else if(REEF.reefWindow === 'l5') gs = gs.slice(0, 5);
+  else if(REEF.reefWindow === 'season') gs = gs.filter(g => g.season === ((DATA.meta && DATA.meta.season) || 2026) && g.season_type === 'REG');
   else if(REEF.reefWindow === 'l20') gs = gs.slice(0, 20);
   else if(REEF.reefWindow === 'l10') gs = gs.slice(0, 10);
   return gs;
@@ -1415,10 +1416,10 @@ function rdefRows(p){
   let rows = (t && t[rdefRoleKey(p)]) ? t[rdefRoleKey(p)].slice() : [];
   if(RDEF.loc === 'home') rows = rows.filter(r => r.h === 1);
   else if(RDEF.loc === 'away') rows = rows.filter(r => r.h !== 1);
-  const n = RDEF.win === 'l5' ? 5 : (RDEF.win === 'l15' ? 15 : 10);
-  return rows.slice(0, n);
+  if(RDEF.win === 'season') return rows; // all stored 2026 regular-season games
+  return rows.slice(0, RDEF.win === 'l5' ? 5 : 10);
 }
-function rdefLabel(){ return RDEF.win.toUpperCase() + (RDEF.loc === 'all' ? '' : ' · ' + (RDEF.loc === 'home' ? 'Home' : 'Away')); }
+function rdefLabel(){ return (RDEF.win === 'season' ? 'Season' : RDEF.win.toUpperCase()) + (RDEF.loc === 'all' ? '' : ' · ' + (RDEF.loc === 'home' ? 'Home' : 'Away')); }
 const RDEF_NFL_FIELD = { td: 'td', player_rush_attempts: 'ra', player_rush_yds: 'ry', player_rush_longest: 'rl', player_targets: 'tgt',
   player_receptions: 'rec', player_reception_yds: 'rcy', player_reception_longest: 'rcl', player_pass_yds: 'py',
   player_pass_completions: 'cmp', player_pass_attempts: 'pat', player_pass_tds: 'ptd', player_pass_interceptions: 'int' };
@@ -1475,7 +1476,7 @@ function renderReefNflRight(p, games){
   else {
     const rows = rdefRows(p);
     const filters = '<div class="reef-filters reef-dfilters">' +
-      '<div class="reef-pills" role="group" aria-label="Defense log window">' + [['l5','L5'],['l10','L10'],['l15','L15']].map(([k,l]) => '<button type="button" data-rdef-win="' + k + '" class="' + (RDEF.win === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="reef-pills" role="group" aria-label="Defense log window">' + [['l5','L5'],['l10','L10'],['season','Season']].map(([k,l]) => '<button type="button" data-rdef-win="' + k + '" class="' + (RDEF.win === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       '<div class="reef-pills" role="group" aria-label="Defense home or away">' + [['all','All'],['home','Home'],['away','Away']].map(([k,l]) => '<button type="button" data-rdef-loc="' + k + '" class="' + (RDEF.loc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       '</div>';
     inner = '<div class="reef-dbar"><small>' + rows.length + ' game' + (rows.length === 1 ? '' : 's') + ' · ' + esc(rdefLabel()) + ' · opposing ' + esc(role) + 's</small>' + filters + '</div>' +
@@ -1489,7 +1490,7 @@ function renderReefNfl(p){
   reefSync(p.slug);
   const games = reefNflGames(p);
   const filters = '<div class="reef-filters">' +
-    '<div class="reef-pills" role="group" aria-label="Reef log window">' + [['l5','L5'],['l10','L10'],['l20','L20'],['h2h','H2H']].map(([k,l]) => '<button type="button" data-reef-win="' + k + '" class="' + (REEF.reefWindow === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="reef-pills" role="group" aria-label="Reef log window">' + [['l5','L5'],['l10','L10'],['season','Season'],['h2h','H2H']].map(([k,l]) => '<button type="button" data-reef-win="' + k + '" class="' + (REEF.reefWindow === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     '<div class="reef-pills" role="group" aria-label="Reef home or away">' + [['all','All'],['home','Home'],['away','Away']].map(([k,l]) => '<button type="button" data-reef-loc="' + k + '" class="' + (REEF.reefLoc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     '</div>';
   const left = '<div class="reef-card reef-log">' +

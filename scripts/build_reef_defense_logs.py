@@ -35,7 +35,8 @@ SITE = "https://site.api.espn.com/apis/site/v2/sports"
 CORE = "https://sports.core.api.espn.com/v2/sports"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKERS = 6
-LAST_N = 15
+LAST_N = 15  # NBA rows per defense/position
+NFL_LAST_N = 18  # NFL rows per defense/role: a full 18-week regular season
 
 NBA_MAP = {"GS": "GSW", "NY": "NYK", "SA": "SAS", "NO": "NOP", "UTAH": "UTA", "WSH": "WAS"}
 NFL_MAP = {"LAR": "LA", "WSH": "WAS"}
@@ -350,7 +351,7 @@ def build_nfl(season):
     scheds = dict(zip([t for t, _ in teams], pmap(lambda t: schedule_games("football", "nfl", t[0], season), teams)))
     need = set()
     for gs in scheds.values():
-        for g in gs[:LAST_N + 2]:
+        for g in gs[:NFL_LAST_N + 2]:
             need.add(g["id"])
 
     def summ(gid):
@@ -446,7 +447,7 @@ def build_nfl(season):
         abbr = id2abbr[tid]
         out = {r: [] for r in NFL_ROLES}
         for g in scheds.get(tid, []):
-            if all(len(out[r]) >= LAST_N for r in NFL_ROLES):
+            if all(len(out[r]) >= NFL_LAST_N for r in NFL_ROLES):
                 break
             side = raw.get(g["id"])
             if not side:
@@ -458,7 +459,7 @@ def build_nfl(season):
             picks = role_picks(recs)
             opp_abbr = id2abbr.get(g["opp_id"], g["opp_id"])
             for role in NFL_ROLES:
-                if len(out[role]) >= LAST_N or role not in picks:
+                if len(out[role]) >= NFL_LAST_N or role not in picks:
                     continue
                 r = picks[role]
                 out[role].append({
@@ -473,7 +474,7 @@ def build_nfl(season):
         "generated_at": dt.datetime.now(ET).isoformat(timespec="seconds"),
         "source": "ESPN public box scores (site.api.espn.com NFL summaries + team schedules); player positions from ESPN rosters",
         "season": season,
-        "last_n": LAST_N,
+        "last_n": NFL_LAST_N,
         "roles": NFL_ROLES,
         "fields": {
             "d": "game date (ET)", "wk": "week", "p": "opposing primary player at the role", "opp": "that player's team",
