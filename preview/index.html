@@ -321,10 +321,10 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
 .zs-toast.on{opacity:1;}
 </style>
-<link rel="stylesheet" href="pf-theme.css?v=20261222u">
-<link rel="stylesheet" href="nba.css?v=20261222u">
-<link rel="stylesheet" href="nfl.css?v=20261222u">
-<link rel="stylesheet" href="projections.css?v=20261222u">
+<link rel="stylesheet" href="pf-theme.css?v=20261222v">
+<link rel="stylesheet" href="nba.css?v=20261222v">
+<link rel="stylesheet" href="nfl.css?v=20261222v">
+<link rel="stylesheet" href="projections.css?v=20261222v">
 </head>
 <body>
 <header class="top">
@@ -498,9 +498,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </div>
 
 <script src="vendor/html-to-image.js"></script>
-<script src="nba.js?v=20261222u"></script>
-<script src="projections.js?v=20261222u"></script>
-<script src="nfl.js?v=20261222u"></script>
+<script src="nba.js?v=20261222v"></script>
+<script src="projections.js?v=20261222v"></script>
+<script src="nfl.js?v=20261222v"></script>
 <script>
 (function(){
 'use strict';
@@ -1183,23 +1183,64 @@ function zsToast(msg){
   clearTimeout(zsToast._t); zsToast._t = setTimeout(() => t.classList.remove('on'), 3200);
 }
 function zsBlobToDataURL(blob){ return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); }); }
+function zsDrawToCompactDataURL(imageEl, maxDim){
+  const nw = imageEl.naturalWidth || imageEl.width || 0;
+  const nh = imageEl.naturalHeight || imageEl.height || 0;
+  if(!nw || !nh) throw new Error('empty img');
+  const scale = Math.min(1, (maxDim || 260) / Math.max(nw, nh));
+  const cw = Math.max(1, Math.round(nw * scale));
+  const ch = Math.max(1, Math.round(nh * scale));
+  const c = document.createElement('canvas');
+  c.width = cw; c.height = ch;
+  c.getContext('2d').drawImage(imageEl, 0, 0, cw, ch);
+  return c.toDataURL('image/png');
+}
+function zsLoadCorsImage(url){
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => res(im);
+    im.onerror = rej;
+    im.src = url;
+  });
+}
 async function zsInlineImages(root){
-  // Inline ESPN headshots / MLB logos as data URLs so the PNG never gets blank or tainted images.
+  // Inline headshots & logos as compact canvas PNG data URLs so iOS Safari / WebKit never drops faces in SVG foreignObject.
   const imgs = [...root.querySelectorAll('img')];
   await Promise.all(imgs.map(async img => {
     const src = img.getAttribute('src'); if(!src || src.startsWith('data:')) return;
     if(img.closest('.avatar') && !img.parentElement.classList.contains('has-img') && !(img.complete && img.naturalWidth > 0)){ img.remove(); return; }
-    try{
-      const r = await fetch(src, {mode: 'cors', cache: 'force-cache'});
-      if(!r.ok) throw new Error(r.status);
-      img.setAttribute('src', await zsBlobToDataURL(await r.blob()));
-    }catch(e){
-      try{
+    let dataUrl = null;
+    // Tier 1: fetch with CORS no-store (avoids Safari non-CORS cache poisoning) -> compact canvas PNG
+    for (const url of [src, src + (src.includes('?') ? '&' : '?') + 'zsc=' + Date.now()]) {
+      try {
+        const r = await fetch(url, {mode: 'cors', cache: 'no-store'});
+        if(!r.ok) continue;
+        const blob = await r.blob();
+        const objUrl = URL.createObjectURL(blob);
+        try {
+          const loaded = await zsLoadCorsImage(objUrl);
+          dataUrl = zsDrawToCompactDataURL(loaded, 280);
+        } catch(_) {
+          dataUrl = await zsBlobToDataURL(blob);
+        } finally { URL.revokeObjectURL(objUrl); }
+        if(dataUrl) break;
+      } catch(_) {}
+    }
+    // Tier 2: direct CORS Image element load -> compact canvas PNG
+    if(!dataUrl){
+      try {
         const u = src + (src.includes('?') ? '&' : '?') + 'zsc=' + Date.now();
-        const r2 = await fetch(u, {mode: 'cors', cache: 'reload'});
-        if(!r2.ok) throw new Error(r2.status);
-        img.setAttribute('src', await zsBlobToDataURL(await r2.blob()));
-      }catch(e2){ if(img.closest('.avatar')) img.remove(); else img.style.visibility = 'hidden'; }
+        const loaded = await zsLoadCorsImage(u);
+        dataUrl = zsDrawToCompactDataURL(loaded, 280);
+      } catch(_) {}
+    }
+    if(dataUrl){
+      img.removeAttribute('loading');
+      img.removeAttribute('crossorigin');
+      img.setAttribute('src', dataUrl);
+    } else {
+      if(img.closest('.avatar')) img.remove(); else img.style.visibility = 'hidden';
     }
   }));
   await Promise.all([...root.querySelectorAll('img')].map(im => im.decode ? Promise.race([im.decode().catch(() => {}), new Promise(r => setTimeout(r, 3000))]) : null));
@@ -1225,7 +1266,10 @@ async function zsRenderCardPNG(node, width){
     await zsInlineImages(wrap);
     markLoadedAvatars(wrap);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const blob = await htmlToImage.toBlob(wrap, {pixelRatio: 2, backgroundColor: '#070d14', cacheBust: false, skipAutoScale: true});
+    const opts = {pixelRatio: 2, backgroundColor: '#070d14', cacheBust: false, skipAutoScale: true};
+    // WebKit/iOS Safari often paints embedded data: <img> blank on the first SVG foreignObject pass; warm up once before final capture.
+    try { await htmlToImage.toDataURL(wrap, opts); } catch(_) {}
+    const blob = await htmlToImage.toBlob(wrap, opts);
     if(!blob) throw new Error('empty image');
     return blob;
   }finally{ wrap.remove(); }

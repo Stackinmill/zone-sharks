@@ -938,7 +938,7 @@
         html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.mKey) + '" data-open-line="' + r.line + '">' +
           '<td>' + edgeGauge + '</td>' +
           '<td class="l"><div class="nba-pl-cell">' +
-          '<span class="nba-av" style="--ring-col:' + ringCol + '"><img src="' + esc(r.headshot) + '" alt="' + esc(r.name) + '" loading="lazy"></span>' +
+          '<span class="nba-av" style="--ring-col:' + ringCol + '"><img crossorigin="anonymous" src="' + esc(r.headshot) + '" alt="' + esc(r.name) + '" loading="lazy"></span>' +
           '<div><div class="nba-pl-name">' + esc(r.name) + '</div>' +
           '<div class="nba-pl-sub">' +
           (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(r.team) + '" loading="lazy">' : '') +
@@ -1355,7 +1355,7 @@
     railPlayers.forEach(rp => {
       const rtm = d.teams[rp.team] || {};
       railHtml += '<button class="nba-rail-item' + (rp.slug === pl.slug ? ' on' : '') + '" data-rail-slug="' + esc(rp.slug) + '" title="' + esc(rp.name + ' (' + rp.team + ' ' + rp.position + ')') + '">' +
-        '<img class="head" src="' + esc(rp.headshot) + '" alt="' + esc(rp.name) + '" loading="lazy">' +
+        '<img class="head" crossorigin="anonymous" src="' + esc(rp.headshot) + '" alt="' + esc(rp.name) + '" loading="lazy">' +
         '<span class="nba-rail-name">' + esc(railLast(rp.name)) + '</span>' +
         (rtm.logo ? '<img class="tm" src="' + esc(rtm.logo) + '" alt="' + esc(rp.team) + '" loading="lazy">' : '') +
         '</button>';
@@ -1399,7 +1399,7 @@
       '<div class="nba-phead-top">' +
       '<div class="nba-phead-left">' +
       '<button class="nba-back-btn no-capture" id="nba-back-props">← Props</button>' +
-      '<div class="nba-big-av" style="--ring-col:' + teamColor(pl.team) + '"><img src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
+      '<div class="nba-big-av" style="--ring-col:' + teamColor(pl.team) + '"><img crossorigin="anonymous" src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
       '<div>' +
       '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span></div>' +
       '<div class="nba-phead-meta">' +
