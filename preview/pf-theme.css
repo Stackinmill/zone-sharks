@@ -503,51 +503,50 @@ body.zs-ov-lock { overflow: hidden; }
   .mlb-subnav button { flex: 1 1 40%; padding: 8px 6px; white-space: nowrap; font-size: 12.5px; }
 }
 
-
 /* ZS33: Centered iOS frosted-glass floating dock with squircle app icons */
 @media (max-width: 760px) {
-  :root { --bottom: 88px; }
-  body { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  :root { --bottom: 62px; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .bottom {
     display: grid !important;
     grid-template-columns: repeat(3, 1fr) !important;
     align-items: center;
     justify-items: center;
-    gap: 8px;
+    gap: 4px;
     left: 50% !important;
     right: auto !important;
     transform: translateX(-50%);
-    bottom: calc(10px + env(safe-area-inset-bottom)) !important;
-    width: min(286px, calc(100vw - 32px)) !important;
+    bottom: calc(6px + env(safe-area-inset-bottom)) !important;
+    width: min(204px, calc(100vw - 48px)) !important;
     height: auto !important;
-    padding: 8px 14px !important;
-    border-radius: 26px !important;
-    background: rgba(15, 22, 34, 0.78) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-    backdrop-filter: saturate(180%) blur(22px) !important;
-    -webkit-backdrop-filter: saturate(180%) blur(22px) !important;
+    padding: 5px 10px !important;
+    border-radius: 20px !important;
+    background: rgba(12, 18, 28, 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+    backdrop-filter: saturate(170%) blur(18px) !important;
+    -webkit-backdrop-filter: saturate(170%) blur(18px) !important;
   }
   .bottom button {
     width: 100%;
-    padding: 2px 0;
-    gap: 4px;
-    font-size: 10px !important;
+    padding: 1px 0;
+    gap: 2px;
+    font-size: 9px !important;
     font-weight: 700 !important;
-    letter-spacing: 0.5px !important;
-    color: #94a3b8;
+    letter-spacing: 0.4px !important;
+    color: #64748b;
   }
   .bottom button.on:before {
     display: none !important;
   }
   .bottom button svg {
-    width: 40px !important;
-    height: 40px !important;
-    padding: 8px;
-    border-radius: 12px;
-    background: linear-gradient(180deg, rgba(35, 48, 70, 0.95) 0%, rgba(20, 29, 44, 0.95) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    width: 28px !important;
+    height: 28px !important;
+    padding: 5.5px;
+    border-radius: 9px;
+    background: linear-gradient(180deg, rgba(32, 44, 64, 0.9) 0%, rgba(18, 26, 40, 0.9) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.10);
     transition: transform .15s ease, background .15s ease, box-shadow .15s ease, border-color .15s ease;
   }
   .bottom button.on {
@@ -557,8 +556,8 @@ body.zs-ov-lock { overflow: hidden; }
     background: linear-gradient(180deg, #2bc4ae 0%, #148a7b 100%);
     color: #06131a;
     stroke: #06131a;
-    border-color: rgba(167, 243, 208, 0.55);
-    box-shadow: 0 6px 16px rgba(43, 196, 174, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    transform: translateY(-1px);
+    border-color: rgba(167, 243, 208, 0.5);
+    box-shadow: 0 4px 10px rgba(43, 196, 174, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    transform: translateY(-0.5px);
   }
 }
