@@ -1103,3 +1103,79 @@ td.nba-sz-vol { color: #5eead4; }
 @media (max-width: 600px) {
   .reef-dlog .reef-c2 { min-width: 104px; }
 }
+
+/* ===== ZS32: NBA.com tracking - shot chart basketballs, opponent def ranks, Opportunity ===== */
+.nba-trk-ctl { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px; }
+.nba-trk-ctl-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.nba-trk-lbl { font-size: 10px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--zs-nba-faint); min-width: 44px; text-align: right; }
+.nba-trk-seg button { padding: 5px 9px; font-size: 10.5px; }
+.nba-trk-shots button.att.on { color: #fdba74; box-shadow: inset 0 0 0 1px rgba(249,115,22,.55); background: rgba(249,115,22,.14); }
+.nba-trk-shots button.makes.on, .nba-trk-shots button.mm.on { color: #86efac; }
+.nba-trk-shots button.misses.on { color: #fca5a5; box-shadow: inset 0 0 0 1px rgba(239,68,68,.5); background: rgba(239,68,68,.14); }
+.nba-trk-count { display: inline-flex; align-items: center; gap: 3px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--zs-nba-dim); background: var(--zs-nba-bg); border: 1px solid var(--zs-nba-border2); }
+.nba-trk-count b { color: var(--zs-nba-text); font-weight: 800; }
+.nba-trk-count small { color: var(--zs-nba-faint); }
+.nba-trk-dlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; font-size: 10.5px; color: var(--zs-nba-dim); margin: 0 0 4px; }
+.nba-trk-dlegend span { display: inline-flex; align-items: center; gap: 4px; }
+.nba-trk-dlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.45); }
+.nba-trk-dlegend i.att { background: #f97316; }
+.nba-trk-dlegend i.mk { background: #22c55e; }
+.nba-trk-dlegend i.ms { background: #ef4444; }
+.nba-trk-dlegend .hint { color: var(--zs-nba-faint); font-style: italic; }
+.nba-trk-na { text-align: center; font-size: 10.5px; color: var(--zs-nba-faint); margin: 2px 0 4px; }
+.nba-trk-src { margin-top: 6px; text-align: right; font-size: 10px; font-weight: 600; letter-spacing: .3px; color: var(--zs-nba-faint); }
+.nba-x-court .nba-trk-shot { cursor: pointer; outline: none; }
+.nba-x-court .nba-trk-hit { fill: transparent; stroke: none; }
+.nba-x-court .nba-trk-ball { overflow: visible; pointer-events: none; }
+.nba-x-court .nba-trk-ball .bb { fill: #f97316; }
+.nba-x-court .nba-trk-shot.mk .nba-trk-ball .bb { fill: #22c55e; }
+.nba-x-court .nba-trk-shot.ms .nba-trk-ball .bb { fill: #ef4444; }
+.nba-x-court .nba-trk-ball .bo { fill: none; stroke: rgba(30,15,5,.8); stroke-width: 1.2; }
+.nba-x-court .nba-trk-ball .bs { fill: none; stroke: rgba(25,12,4,.78); stroke-width: 1.15; }
+.nba-x-court .nba-trk-shot:hover .nba-trk-ball .bo, .nba-x-court .nba-trk-shot.sel .nba-trk-ball .bo { stroke: #ffffff; stroke-width: 2.2; }
+.nba-x-court .nba-trk-shot.sel { filter: drop-shadow(0 0 3px rgba(255,255,255,.9)); }
+.nba-tooltip.nba-trk-tt-box { min-width: 0; padding: 7px 10px; }
+.nba-trk-tt { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.nba-trk-tt b.mk { color: #4ade80; }
+.nba-trk-tt b.ms { color: #f87171; }
+.nba-trk-sztbl td.nba-trk-dc, .nba-trk-sztbl th.nba-trk-dc { text-align: center; }
+.nba-trk-drk { min-width: 52px; }
+.nba-trk-lr { display: inline-flex; align-items: center; gap: 2px; }
+.nba-trk-lr small { font-size: 9px; font-weight: 800; color: var(--zs-nba-faint); }
+.nba-trk-lr .nba-trk-drk { min-width: 0; padding: 1px 4px; }
+.nba-trk-deflg b { color: var(--zs-nba-text); }
+.nba-trk-calls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.nba-trk-call { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--zs-nba-text); background: var(--zs-nba-bg); border: 1px solid var(--zs-nba-border2); }
+.nba-trk-call:hover { border-color: var(--zs-nba-accent); }
+.nba-trk-call .k { font-size: 10px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--zs-nba-dim); }
+.nba-trk-call b { font-weight: 800; color: #67e8f9; }
+.nba-trk-call.reb b { color: #fbbf24; }
+.nba-trk-call small { color: var(--zs-nba-dim); }
+.nba-trk-call .go { font-size: 10px; font-weight: 700; color: var(--zs-nba-accent); margin-left: 3px; }
+.nba-trk-sub { background: var(--zs-nba-bg); border: 1px solid var(--zs-nba-border); border-radius: 9px; padding: 8px; margin-top: 8px; }
+.nba-trk-sub .nba-x-tile { background: var(--zs-nba-surface); }
+.nba-trk-sub-h { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: var(--zs-nba-text); margin: 0 2px 6px; }
+.nba-trk-sub-h small { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--zs-nba-faint); }
+.nba-trk-conv { margin-top: 8px; padding: 0 2px; }
+.nba-trk-conv-l { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 600; color: var(--zs-nba-dim); margin-bottom: 4px; }
+.nba-trk-conv-l b { color: var(--zs-nba-text); font-weight: 800; }
+.nba-trk-conv-bar { height: 6px; border-radius: 3px; background: rgba(148,163,184,.16); overflow: hidden; }
+.nba-trk-conv-bar i { display: block; height: 100%; background: linear-gradient(90deg, #0ea5e9, #22d3ee); }
+@media (max-width: 420px) {
+  .nba-trk-lbl { display: none; }
+  .nba-trk-seg button { padding: 5px 7px; }
+  .nba-trk-lr .nba-trk-drk { font-size: 9.5px; }
+}
+.nba-trk-sztbl th, .nba-trk-sztbl td { padding-left: 3px; padding-right: 3px; }
+.nba-trk-sztbl .nba-trk-drk { min-width: 46px; }
+.nba-trk-sztbl .nba-trk-lr .nba-trk-drk { min-width: 26px; }
+/* ZS32: keep the Opp Def Rk column visible without sideways scrolling in the narrow side panel */
+.nba-trk-sztbl th, .nba-trk-sztbl td { padding-left: 2px; padding-right: 2px; }
+.nba-trk-sztbl td.l { white-space: normal; line-height: 1.2; }
+.nba-trk-sztbl .nba-x-rk { padding-left: 3px; padding-right: 3px; min-width: 0; }
+.nba-trk-sztbl .nba-trk-drk { min-width: 44px; }
+.nba-trk-sztbl .nba-trk-lr .nba-trk-drk { min-width: 24px; }
+@media (max-width: 420px) {
+  .nba-trk-sztbl { font-size: 10.5px; }
+  .nba-trk-sztbl .nba-x-dot { margin-right: 3px; width: 7px; height: 7px; }
+}

@@ -622,6 +622,7 @@
       const d = await r.json();
       state.data = d;
       loadExtras();
+      loadTracking();
       state.fieldIdx = {};
       (d.log_fields || []).forEach((k, i) => { state.fieldIdx[k] = i; });
       state.booksByKey = {};
@@ -1411,6 +1412,7 @@
       '<button class="nba-act-btn" id="nba-share-link">Share</button>' +
       '</div></div>' +
       pillsHtml +
+      oppCallouts(pl, propType) +
       '</div>';
 
     // Quick Filter Pills (All, Home, Away, Wins, Losses, B2B, 1+ Rest, 25+ Min, 2026-27)
@@ -1848,6 +1850,190 @@
       '<h3>The Reef</h3><span class="reef-sub">Shark log &amp; matchup waters · StatRankings + ESPN box scores</span></div></div>';
   }
 
+  /* ===================== ZS32: NBA.com TRACKING - shot chart dots, opponent zone defense ranks, Opportunity ===================== */
+  const TRK = { win: 'l5', shots: 'mm', oppWin: 'season', sel: null };
+  async function loadTracking() {
+    if (state.tracking || state.trackingLoading || state.trackingTried) return;
+    state.trackingLoading = true;
+    try {
+      const r = await fetch('./nba_tracking.json?v=' + Math.floor(Date.now() / 60000));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.tracking = await r.json();
+      state.trackingErr = null;
+    } catch (e) {
+      state.trackingErr = e.message || String(e);
+    } finally {
+      state.trackingLoading = false;
+      state.trackingTried = true;
+      if (state.data) render();
+    }
+  }
+  function trkPlayer(pl) {
+    const t = state.tracking;
+    return (t && t.players && t.players[pl.slug]) || null;
+  }
+  function trkDefTeam(pl) {
+    const t = state.tracking;
+    const dz = t && t.team_def_zones;
+    if (!dz) return null;
+    const opp = String(pl.opponent || '').toUpperCase();
+    return dz[opp] || dz[pl.opponent] || null;
+  }
+  function numOrNull(v) { return (v != null && v !== '' && !isNaN(Number(v))) ? Number(v) : null; }
+  function trkSeason() { return (state.tracking && state.tracking.season) || '2026-27'; }
+  const TRK_WIN_LBL = { season: 'Season', l10: 'L10', l5: 'L5' };
+  function trkSeg(attr, cur, keys) {
+    return '<div class="nba-seg no-capture nba-trk-seg" role="group">' + keys.map(k =>
+      '<button type="button" ' + attr + '="' + k + '" class="' + (cur === k ? 'on' : '') + '">' + TRK_WIN_LBL[k] + '</button>').join('') + '</div>';
+  }
+  function defRkCls(r) {
+    if (r == null) return 'n';
+    return r <= 10 ? 'r' : (r <= 20 ? 'a' : 'g');
+  }
+  function defRkTint(r) {
+    if (r == null) return 'rgba(71,85,105,.30)';
+    if (r <= 10) return 'rgba(220,38,38,.42)';
+    if (r <= 20) return 'rgba(217,119,6,.40)';
+    return 'rgba(22,163,74,.44)';
+  }
+  function defRkChip(z, opp, short) {
+    const r = z ? numOrNull(z.rank) : null;
+    if (r == null) return '<span class="nba-x-rk n">—</span>';
+    const fg = numOrNull(z.fg_pct);
+    return '<span class="nba-x-rk nba-trk-drk ' + defRkCls(r) + '" title="' + esc(opp) + ' defense allows ' + (fg != null ? fg.toFixed(1) + '% ' : '') + 'from this zone · rank ' + r + ' of 30 (1 = toughest, 30 = softest)">' + (short ? '#' : 'Rank ') + Math.round(r) + '</span>';
+  }
+  // NBA.com (loc_x, loc_y) tenths of a foot from hoop center -> our SVG (hoop at 250, 52.5; 1 unit = 0.1 ft).
+  function trkMapShot(lx, ly) {
+    let x = 250 + lx, y = 52.5 + ly;
+    x = Math.max(7, Math.min(493, x));
+    y = Math.max(6, Math.min(463, y));
+    return [x, y];
+  }
+  function trkShotsInWin(tp, win) {
+    const sh = tp && tp.shots;
+    if (!sh || !Array.isArray(sh.rows)) return null;
+    const maxIdx = win === 'l5' ? 4 : (win === 'l10' ? 9 : Infinity);
+    return sh.rows.filter(r => Array.isArray(r) && numOrNull(r[0]) != null && numOrNull(r[1]) != null && (Number(r[3]) || 0) <= maxIdx);
+  }
+  function trkShotDots(rows, mode) {
+    if (!rows || mode === 'off') return '';
+    let out = '<g class="nba-trk-dots">';
+    rows.forEach((r, i) => {
+      const made = Number(r[2]) === 1 || r[2] === true;
+      if (mode === 'makes' && !made) return;
+      if (mode === 'misses' && made) return;
+      const [x, y] = trkMapShot(Number(r[0]), Number(r[1]));
+      const cls = mode === 'att' ? 'att' : (made ? 'mk' : 'ms');
+      out += '<g class="nba-trk-shot ' + cls + '" data-trk-shot="' + i + '" tabindex="-1" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' +
+        '<circle r="9" class="nba-trk-hit"></circle>' +
+        '<svg class="nba-trk-ball" x="-6.2" y="-6.2" width="12.4" height="12.4" viewBox="0 0 20 20"><circle class="bb" cx="10" cy="10" r="9.2"></circle>' +
+        '<circle class="bo" cx="10" cy="10" r="9.2"></circle><path class="bs" d="M10 0.8 V19.2 M0.8 10 H19.2 M3.4 3.4 C 7.2 6.6 7.2 13.4 3.4 16.6 M16.6 3.4 C 12.8 6.6 12.8 13.4 16.6 16.6"></path></svg></g>';
+    });
+    return out + '</g>';
+  }
+  function trkShotDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+    return m ? Number(m[2]) + '/' + Number(m[3]) : String(s || '');
+  }
+  function bindShotTips() {
+    const svg = rootEl.querySelector('svg.nba-x-court[data-trk-slug]');
+    if (!svg) return;
+    const pl = state.data.players[svg.dataset.trkSlug];
+    const tp = pl && trkPlayer(pl);
+    const rows = tp ? trkShotsInWin(tp, TRK.win) : null;
+    if (!rows) return;
+    const games = (tp.shots && tp.shots.games) || [];
+    const tt = ensureTooltip();
+    svg.querySelectorAll('[data-trk-shot]').forEach(g => {
+      const show = ev => {
+        const r = rows[Number(g.dataset.trkShot)];
+        if (!r) return;
+        const made = Number(r[2]) === 1 || r[2] === true;
+        let dist = numOrNull(r[4]);
+        if (dist != null && dist > 94) dist = dist / 10;
+        const act = r[5] ? String(r[5]) : '';
+        const date = trkShotDate(games[Number(r[3]) || 0]);
+        tt.innerHTML = '<div class="nba-trk-tt"><b class="' + (made ? 'mk' : 'ms') + '">' + (made ? 'Made' : 'Missed') + '</b>' +
+          (act ? ' · ' + esc(act) : '') + (dist != null ? ' · ' + Math.round(dist) + ' ft' : '') + (date ? ' · ' + esc(date) : '') + '</div>';
+        tt.classList.add('on', 'nba-trk-tt-box');
+        const rect = g.getBoundingClientRect();
+        const cx = (ev && ev.clientX) || rect.left + rect.width / 2;
+        const cy = (ev && ev.clientY) || rect.top;
+        const w = tt.offsetWidth || 220;
+        tt.style.left = Math.min(window.innerWidth - w - 10, Math.max(10, cx + 12)) + 'px';
+        tt.style.top = Math.max(10, cy - tt.offsetHeight - 12) + 'px';
+        svg.querySelectorAll('.nba-trk-shot.sel').forEach(e => e.classList.remove('sel'));
+        g.classList.add('sel');
+      };
+      const hide = () => { tt.classList.remove('on', 'nba-trk-tt-box'); g.classList.remove('sel'); };
+      // Mouse hover only; touch taps are handled by click (touch fires a synthetic mouseleave right after the tap).
+      g.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') show(ev); });
+      g.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') show(ev); });
+      g.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hide(); });
+      g.addEventListener('click', ev => { ev.stopPropagation(); show(ev); });
+    });
+    svg.addEventListener('click', ev => { if (!ev.target.closest('[data-trk-shot]')) { tt.classList.remove('on', 'nba-trk-tt-box'); } });
+  }
+
+  function oppCallouts(pl, propType) {
+    loadTracking();
+    const wantsA = /(^|_)assists$/.test(propType) || /_assists(_|$)/.test(propType);
+    const wantsR = /rebounds/.test(propType) && !/rebounds_assists$/.test(propType) || /_rebounds_assists$/.test(propType);
+    if (!wantsA && !wantsR) return '';
+    const tp = trkPlayer(pl);
+    const o = tp && tp.opp;
+    if (!o) return '';
+    const v = (w, k) => numOrNull(o[w] && o[w][k]);
+    const f = n => n == null ? '—' : n.toFixed(1);
+    let out = '<div class="nba-trk-calls no-capture">';
+    if (wantsA && (v('season', 'pot_ast') != null || v('l5', 'pot_ast') != null)) {
+      out += '<button type="button" class="nba-trk-call ast" data-opp-jump="1" title="Potential assists per game (NBA.com tracking) · open Opportunity">' +
+        '<span class="k">Pot. AST</span> <b>' + f(v('season', 'pot_ast')) + '</b> <small>(L5: ' + f(v('l5', 'pot_ast')) + ')</small><span class="go">Opportunity ›</span></button>';
+    }
+    if (wantsR && (v('season', 'reb_chances') != null || v('l5', 'reb_chances') != null)) {
+      out += '<button type="button" class="nba-trk-call reb" data-opp-jump="1" title="Rebound chances per game (NBA.com tracking) · open Opportunity">' +
+        '<span class="k">Reb Chances</span> <b>' + f(v('season', 'reb_chances')) + '</b> <small>(L5: ' + f(v('l5', 'reb_chances')) + ')</small><span class="go">Opportunity ›</span></button>';
+    }
+    out += '</div>';
+    return out.indexOf('<button') >= 0 ? out : '';
+  }
+  function oppTile(lbl, val, kind) {
+    const n = numOrNull(val);
+    const txt = n == null ? '—' : (kind === 'pct' ? n.toFixed(1) + '%' : n.toFixed(1));
+    return '<div class="nba-x-tile"><div class="nba-x-tile-k">' + esc(lbl) + '</div><div class="nba-x-tile-v">' + txt + '</div></div>';
+  }
+  function renderOpportunity(pl) {
+    loadTracking();
+    if (!state.tracking) {
+      if (state.trackingErr) return '<div class="nba-card"><div class="nba-side-card-title">Opportunity</div><div class="nba-empty" style="padding:18px 8px">NBA.com tracking data is not available right now.</div></div>';
+      return '<div class="nba-card"><div class="nba-side-card-title">Opportunity</div><div class="nba-empty" style="padding:18px 8px">Loading…</div></div>';
+    }
+    const tp = trkPlayer(pl);
+    const o = tp && tp.opp;
+    if (!o) return extrasNone(pl, 'Opportunity', 'no NBA.com tracking for this player yet');
+    const w = TRK.oppWin;
+    const d = o[w] || {};
+    const seg = trkSeg('data-opp-win', w, ['season', 'l10', 'l5']);
+    const ast = numOrNull(d.ast), pot = numOrNull(d.pot_ast);
+    const conv = (ast != null && pot) ? Math.min(100, ast / pot * 100) : null;
+    const passing = '<div class="nba-trk-sub"><div class="nba-trk-sub-h"><span>Passing Opportunity</span>' + (d.gp != null ? '<small>' + esc(d.gp) + ' GP</small>' : '') + '</div>' +
+      '<div class="nba-x-tiles">' +
+      oppTile('Potential Assists', d.pot_ast) + oppTile('Assists', d.ast) + oppTile('Secondary Assists', d.sec_ast) +
+      oppTile('AST Pts Created', d.ast_pts) + oppTile('Passes Made', d.passes_made) + oppTile('Passes Received', d.passes_rec) +
+      '</div>' +
+      '<div class="nba-trk-conv"><div class="nba-trk-conv-l"><span>Assist conversion · AST / Pot. AST</span><b>' + (conv != null ? conv.toFixed(1) + '%' : '—') + '</b></div>' +
+      '<div class="nba-trk-conv-bar"><i style="width:' + (conv != null ? conv.toFixed(1) : 0) + '%"></i></div></div></div>';
+    const rebounding = '<div class="nba-trk-sub"><div class="nba-trk-sub-h"><span>Rebounding Opportunity</span></div>' +
+      '<div class="nba-x-tiles">' +
+      oppTile('Rebound Chances', d.reb_chances) + oppTile('Rebounds', d.reb) + oppTile('Reb Chance %', d.reb_chance_pct, 'pct') +
+      oppTile('Contested Reb', d.contested_reb) + oppTile('Uncontested Reb', d.uncontested_reb) + oppTile('Deferred Chances', d.deferred_chances) +
+      '</div></div>';
+    return '<div class="nba-card nba-trk-opp">' + xHead('Opportunity', pl.name + ' · ' + TRK_WIN_LBL[w] + ' per game', seg) +
+      passing + rebounding +
+      xNote('Potential assists = passes that would be assists if the teammate scored · Rebound chances = balls within reach of a rebound · per game · ' + trkSeason()) +
+      '<div class="nba-trk-src">NBA.com Official Tracking · ' + esc(trkSeason()) + '</div></div>';
+  }
+
   /* ===================== ZS28: NBA EXTRAS (play types, shot zones, drives, clutch, minutes, with/without, quarter splits, stocks) ===================== */
   function extras() { return state.extras || null; }
   function extrasPlayer(pl) {
@@ -1872,7 +2058,7 @@
 
   const SIDE_TABS = [
     ['overview', 'Overview'], ['playtypes', 'Play Types'], ['shotzones', 'Shot Zones'],
-    ['drives', 'Drives'], ['clutch', 'Clutch'], ['minutes', 'Minutes'], ['wowy', 'With/Without'],
+    ['drives', 'Drives'], ['clutch', 'Clutch'], ['opportunity', 'Opportunity'], ['minutes', 'Minutes'], ['wowy', 'With/Without'],
   ];
 
   // Cell helpers. Cells are [value, rank, out_of]; missing = below StatRankings minimum -> dash.
@@ -1963,18 +2149,25 @@
     if (p >= 0.33) return 'rgba(217,119,6,.40)';
     return 'rgba(220,38,38,.44)';
   }
-  function shotCourtSvg(sz, vol) {
+  function shotCourtSvg(sz, vol, ctx) {
+    ctx = ctx || {};
+    const dfn = !!ctx.def;
+    const dz = ctx.dz || {};
+    const drank = k => { const z = dz[k]; const r = z ? numOrNull(z.rank) : null; return r; };
     // Half court, 500 x 470 units (1 unit = 0.1 ft). Hoop at (250, 52.5).
     const shadeOf = k => vol ? (sz[k] || {}).freq : (sz[k] || {}).pct;
     const mainOf = t => {
       if (vol) return cVal(t.freq) != null ? fmtCell(t.freq, 'pct') : 'Low vol';
       return cVal(t.pct) != null ? fmtCell(t.pct, 'pct') : 'Low vol';
     };
-    const zone = (d, k) => '<path d="' + d + '" fill="' + zoneTint(shadeOf(k)) + '" data-zone="' + k + '"></path>';
+    const zone = (d, k, dk) => '<path d="' + d + '" fill="' + (dfn ? defRkTint(drank(dk || k)) : zoneTint(shadeOf(k))) + '" data-zone="' + k + '"></path>';
+    const pctTxt = v => { const n = numOrNull(v); return n == null ? null : n.toFixed(1) + '%'; };
+    const defMain = k => { const r = drank(k); return r == null ? '—' : 'Rank ' + Math.round(r); };
+    const defSub = k => { const z = dz[k] || {}; const p = pctTxt(z.fg_pct); return (p ? p + ' allowed' : '—') + (ctx.opp ? ' · ' + ctx.opp : ''); };
     const pill = (x, y, k, name, w) => {
       const t = sz[k] || {};
-      const main = mainOf(t);
-      const sub = vol
+      const main = dfn ? defMain(k) : mainOf(t);
+      const sub = dfn ? defSub(k) : vol
         ? (cVal(t.att) != null ? fmtCell(t.att) + ' att/g' : 'Low vol') + ' · share'
         : (cVal(t.att) != null ? fmtCell(t.att) + ' att/g' : 'Low vol') + ' · ' + (cVal(t.freq) != null ? fmtCell(t.freq, 'pct') : 'Low vol');
       const h = 58;
@@ -1988,10 +2181,11 @@
     const cpill = (x, anchor) => {
       // Corner 3 strip is narrow: small horizontal badge at the baseline corner, extending inward.
       const t = sz.corner3 || {};
+      const dk = anchor === 'l' ? 'lc3' : 'rc3';
       const w = 62, h = 40, y = 8;
       const x0 = anchor === 'l' ? x : x - w;
       const cx = x0 + w / 2;
-      const main = mainOf(t);
+      const main = dfn ? defMain(dk) : mainOf(t);
       return '<g class="nba-x-pill" data-pill="corner3">' +
         '<rect x="' + x0 + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9" fill="rgba(15,20,30,.84)" stroke="rgba(255,255,255,.28)" stroke-width="1.5"></rect>' +
         '<text x="' + cx + '" y="' + (y + 16) + '" class="nba-x-pn-c">Corner 3</text>' +
@@ -2008,15 +2202,18 @@
     seeds.forEach(([x, y, len], i) => {
       grain += '<path d="M' + x + ' ' + y + ' c 2 ' + (len * 0.3) + ' -2 ' + (len * 0.6) + ' 0 ' + len + '" stroke="' + (i % 2 ? 'rgba(120,80,42,.16)' : 'rgba(255,236,205,.20)') + '" stroke-width="1.2" fill="none"></path>';
     });
-    let s = '<svg class="nba-x-court" viewBox="0 0 500 470" role="img" aria-label="Shot zones on a hardwood half court">';
-    s += '<defs><clipPath id="zs-court-clip"><rect x="0" y="0" width="500" height="470" rx="10"></rect></clipPath></defs>';
+    let s = '<svg class="nba-x-court" viewBox="0 0 500 470" role="img" aria-label="Shot zones on a hardwood half court"' + (ctx.slug ? ' data-trk-slug="' + esc(ctx.slug) + '"' : '') + '>';
+    s += '<defs><clipPath id="zs-court-clip"><rect x="0" y="0" width="500" height="470" rx="10"></rect></clipPath>' +
+      '<symbol id="zs-bball" viewBox="0 0 20 20"><circle class="bb" cx="10" cy="10" r="9.2" fill="currentColor"></circle>' +
+      '<g class="bs"><circle cx="10" cy="10" r="9.2"></circle><path d="M10 0.8 V19.2 M0.8 10 H19.2"></path>' +
+      '<path d="M3.4 3.4 C 7.2 6.6 7.2 13.4 3.4 16.6 M16.6 3.4 C 12.8 6.6 12.8 13.4 16.6 16.6"></path></g></symbol></defs>';
     s += '<g clip-path="url(#zs-court-clip)">';
     // Hardwood floor
     s += '<rect x="0" y="0" width="500" height="470" fill="#C89E72"></rect>' + planks + grain;
     // Zone tints
     s += zone('M0 0 H500 V470 H0 Z', 'atb3');
-    s += zone('M0 0 H30 V140 H0 Z', 'corner3');
-    s += zone('M470 0 H500 V140 H470 Z', 'corner3');
+    s += zone('M0 0 H30 V140 H0 Z', 'corner3', 'lc3');
+    s += zone('M470 0 H500 V140 H470 Z', 'corner3', 'rc3');
     s += zone('M30 0 H470 V140 A237.5 237.5 0 0 1 30 140 Z', 'mid');
     s += zone('M170 0 H330 V190 H170 Z', 'paint');
     // Slightly darker stained inner key (inside the inner lane lines)
@@ -2036,6 +2233,8 @@
     // Backboard + hoop
     s += '<rect x="247" y="44" width="6" height="4" fill="#ffffff"></rect>';
     s += '<circle cx="250" cy="52.5" r="7.5" fill="none" stroke="#f97316" stroke-width="3"></circle>';
+    // Shot dots sit above the zone tints but under the zone badges so badge labels stay readable.
+    if (ctx.dots) s += ctx.dots;
     // Badges
     s += pill(250, 104, 'ra', 'Restricted', 92);
     s += pill(250, 166, 'paint', 'Paint', 92);
@@ -2054,31 +2253,87 @@
     const xp = extrasPlayer(pl);
     const sz = xp && xp.shot_zones;
     if (!sz) return extrasNone(pl, 'Shot Zones', 'below the StatRankings minimum');
-    const vol = state.szMode === 'vol';
+    loadTracking();
+    const mode = state.szMode === 'vol' ? 'vol' : (state.szMode === 'def' ? 'def' : 'fg');
+    const vol = mode === 'vol';
+    const dfn = mode === 'def';
+    const opp = String(pl.opponent || '');
+    const dt = trkDefTeam(pl);
+    const dz = (dt && dt[TRK.win]) || null;
+    const tp = trkPlayer(pl);
+    const rows = tp ? trkShotsInWin(tp, TRK.win) : null;
     const seg = '<div class="nba-seg no-capture nba-sz-seg" role="group" aria-label="Shot zones view">' +
-      '<button type="button" data-sz-mode="fg" class="' + (!vol ? 'on' : '') + '">FG%</button>' +
-      '<button type="button" data-sz-mode="vol" class="' + (vol ? 'on' : '') + '">Volume</button></div>';
+      '<button type="button" data-sz-mode="fg" class="' + (mode === 'fg' ? 'on' : '') + '">FG%</button>' +
+      '<button type="button" data-sz-mode="vol" class="' + (vol ? 'on' : '') + '">Volume</button>' +
+      '<button type="button" data-sz-mode="def" class="' + (dfn ? 'on' : '') + '">Def Rank</button></div>';
+    const dots = trkShotDots(rows, TRK.shots);
+    const court = shotCourtSvg(sz, vol, { def: dfn, dz: dz || {}, opp: opp, dots: dots, slug: rows ? pl.slug : null });
+
+    // Shot chart controls (independent of the main chart filters)
+    let ctl = '';
+    if (rows) {
+      const n = rows.length, made = rows.filter(r => Number(r[2]) === 1 || r[2] === true).length;
+      const shown = TRK.shots === 'makes' ? made : (TRK.shots === 'misses' ? n - made : (TRK.shots === 'off' ? 0 : n));
+      const pct = n ? (made / n * 100).toFixed(1) + '%' : '—';
+      const winSeg = trkSeg('data-trk-win', TRK.win, ['season', 'l10', 'l5']);
+      const shotSeg = '<div class="nba-seg no-capture nba-trk-seg nba-trk-shots" role="group" aria-label="Shot dots">' +
+        [['att', 'Attempts'], ['makes', 'Makes'], ['misses', 'Misses'], ['mm', 'M + M'], ['off', 'Off']].map(([k, l]) =>
+          '<button type="button" data-trk-shots="' + k + '" class="' + (TRK.shots === k ? 'on' : '') + ' ' + k + '">' + l + '</button>').join('') + '</div>';
+      const count = '<span class="nba-trk-count" title="' + esc(TRK_WIN_LBL[TRK.win]) + ' shot attempts"><b>' + n + ' FGA</b> · ' + made + '/' + n + ' (' + pct + ')' +
+        ((TRK.shots === 'makes' || TRK.shots === 'misses' || TRK.shots === 'off') ? ' <small>· ' + shown + ' shown</small>' : '') + '</span>';
+      const legend = TRK.shots === 'off' ? '' : '<div class="nba-trk-dlegend">' +
+        (TRK.shots === 'att' ? '<span><i class="att"></i>Attempt</span>' : '') +
+        (TRK.shots === 'makes' || TRK.shots === 'mm' ? '<span><i class="mk"></i>Made</span>' : '') +
+        (TRK.shots === 'misses' || TRK.shots === 'mm' ? '<span><i class="ms"></i>Missed</span>' : '') +
+        '<span class="hint">Hover or tap a ball for details</span></div>';
+      ctl = '<div class="nba-trk-ctl no-capture"><div class="nba-trk-ctl-row"><span class="nba-trk-lbl">Shots</span>' + winSeg + shotSeg + '</div>' +
+        '<div class="nba-trk-ctl-row"><span class="nba-trk-lbl">' + esc(TRK_WIN_LBL[TRK.win]) + '</span>' + count + '</div></div>' + legend;
+    } else if (state.tracking && !tp) {
+      ctl = '<div class="nba-trk-ctl no-capture"><div class="nba-trk-ctl-row"><span class="nba-trk-lbl">Defense</span>' + trkSeg('data-trk-win', TRK.win, ['season', 'l10', 'l5']) +
+        '</div><div class="nba-trk-na">Shot locations not available for ' + esc(pl.name) + ' yet.</div></div>';
+    } else if (state.trackingErr) {
+      ctl = '';
+    }
+
     const low = '<span class="nba-x-lowvol-t" title="Below the StatRankings minimum attempts for FG%">Low vol</span>';
-    let rows = '';
+    const showDef = !!state.tracking;
+    let body = '';
     SHOT_ZONES.forEach(([k, lbl]) => {
       const t = sz[k] || {};
       const shade = vol ? t.freq : t.pct;
-      rows += '<tr><td class="l"><i class="nba-x-dot" style="background:' + zoneFill(shade).stroke + '"></i>' + esc(lbl) + '</td>' +
+      let defCell = '';
+      if (showDef) {
+        if (k === 'corner3') {
+          defCell = '<td class="nba-trk-dc"><span class="nba-trk-lr"><small>L</small>' + defRkChip(dz && (dz.lc3 || dz.c3), opp, true) + '</span> <span class="nba-trk-lr"><small>R</small>' + defRkChip(dz && (dz.rc3 || dz.c3), opp, true) + '</span></td>';
+        } else {
+          defCell = '<td class="nba-trk-dc">' + defRkChip(dz && dz[k], opp) + '</td>';
+        }
+      }
+      body += '<tr' + (dfn ? ' class="nba-trk-defrow"' : '') + '><td class="l"><i class="nba-x-dot" style="background:' + zoneFill(shade).stroke + '"></i>' + esc(lbl) + '</td>' +
         '<td><b>' + (cVal(t.pct) != null ? fmtCell(t.pct, 'pct') : low) + '</b></td><td>' + (cVal(t.pct) != null ? rankBadge(t.pct) : '<span class="nba-x-rk n">Low vol</span>') + '</td>' +
         '<td>' + (cVal(t.att) != null ? fmtCell(t.att) : low) + '</td>' +
-        '<td' + (vol ? ' class="nba-sz-vol"' : '') + '>' + (cVal(t.freq) != null ? (vol ? '<b>' : '') + fmtCell(t.freq, 'pct') + (vol ? '</b>' : '') : low) + '</td></tr>';
+        '<td' + (vol ? ' class="nba-sz-vol"' : '') + '>' + (cVal(t.freq) != null ? (vol ? '<b>' : '') + fmtCell(t.freq, 'pct') + (vol ? '</b>' : '') : low) + '</td>' + defCell + '</tr>';
     });
-    const legend = vol
+    let legend = vol
       ? '<div class="nba-x-legend"><span><i style="background:rgba(34,197,94,.7)"></i>Top third shot share</span><span><i style="background:rgba(245,158,11,.7)"></i>Middle</span><span><i style="background:rgba(239,68,68,.7)"></i>Bottom third</span></div>'
       : '<div class="nba-x-legend"><span><i style="background:rgba(34,197,94,.7)"></i>Top third FG%</span><span><i style="background:rgba(245,158,11,.7)"></i>Middle</span><span><i style="background:rgba(239,68,68,.7)"></i>Bottom third</span><span><i style="background:rgba(91,103,124,.6)"></i>Low vol</span></div>';
-    return '<div class="nba-card">' + xHead('Shot Zones', pl.name + ' · 2026-27', seg) +
-      '<div class="nba-x-courtwrap">' + shotCourtSvg(sz, vol) + '</div>' +
-      legend +
-      '<div class="nba-x-tblwrap"><table class="nba-mini nba-x-tbl"><thead><tr><th class="l">Zone</th><th>FG%</th><th>Rk</th><th>Att/G</th><th>' + (vol ? 'Share' : 'Freq') + '</th></tr></thead><tbody>' +
-      rows + '</tbody></table></div>' +
-      xNote(vol
+    if (dfn) {
+      legend = '<div class="nba-x-legend nba-trk-deflg"><span><b>vs ' + esc(opp) + ' defense · ' + esc(TRK_WIN_LBL[TRK.win]) + '</b></span><span><i style="background:rgba(239,68,68,.75)"></i>Rank 1–10 tough</span><span><i style="background:rgba(245,158,11,.75)"></i>11–20</span><span><i style="background:rgba(34,197,94,.75)"></i>21–30 soft</span></div>' +
+        (!dz && state.tracking ? '<div class="nba-trk-na">No ' + esc(opp) + ' zone defense ranks available.</div>' : '');
+    }
+    const note = dfn
+      ? 'Def Rank = how ' + opp + ' defends each zone (' + TRK_WIN_LBL[TRK.win] + ') · Rank 1 = toughest defense, 30 = softest · corners split Left / Right · player zone stats from StatRankings'
+      : (vol
         ? 'Volume = share of his shot attempts from each zone · zone colors follow league shot-share rank · Low vol = below the StatRankings minimum'
-        : 'Zone colors follow league FG% rank · Freq = share of his shot attempts · Low vol = below the StatRankings minimum attempts') + '</div>';
+        : 'Zone colors follow league FG% rank · Freq = share of his shot attempts · Low vol = below the StatRankings minimum attempts');
+    const src = rows || (dz && dfn) ? '<div class="nba-trk-src">Shot locations &amp; defense zones: NBA.com Official Stats · ' + esc(trkSeason()) + '</div>' : '';
+    return '<div class="nba-card">' + xHead('Shot Zones', pl.name + ' · 2026-27' + (dfn ? ' · vs ' + opp + ' defense' : ''), seg) +
+      ctl +
+      '<div class="nba-x-courtwrap">' + court + '</div>' +
+      legend +
+      '<div class="nba-x-tblwrap"><table class="nba-mini nba-x-tbl nba-trk-sztbl"><thead><tr><th class="l">Zone</th><th>FG%</th><th>Rk</th><th>Att/G</th><th>' + (vol ? 'Share' : 'Freq') + '</th>' + (showDef ? '<th class="nba-trk-dc">' + esc(opp) + ' Def Rk</th>' : '') + '</tr></thead><tbody>' +
+      body + '</tbody></table></div>' +
+      xNote(note) + src + '</div>';
   }
 
   function tile(lbl, c, kind, invert, sub) {
@@ -2176,6 +2431,7 @@
     if (tab === 'playtypes') body = renderPlayTypes(pl);
     else if (tab === 'shotzones') body = renderShotZones(pl);
     else if (tab === 'drives') body = renderDrives(pl);
+    else if (tab === 'opportunity') body = renderOpportunity(pl);
     else if (tab === 'clutch') body = renderClutch(pl);
     else if (tab === 'minutes') body = renderMinutes(pl);
     else if (tab === 'wowy') body = renderWowy(pl);
@@ -2869,6 +3125,7 @@
   }
 
   function bindInteractive() {
+    bindShotTips();
     const wowySel = rootEl.querySelector('#nba-wowy-sel');
     if (wowySel && !wowySel._zsBound) { wowySel._zsBound = true; wowySel.addEventListener('change', ev => { state.wowyMate = ev.target.value || null; render(); }); }
     const mateSel = rootEl.querySelector('#nba-mate-sel');
@@ -2968,6 +3225,7 @@
   }
 
   function bindPanelInteractive() {
+    bindShotTips();
     const wowySel = rootEl.querySelector('#nba-wowy-sel');
     if (wowySel && !wowySel._zsBound) { wowySel._zsBound = true; wowySel.addEventListener('change', ev => { state.wowyMate = ev.target.value || null; render(); }); }
     const mateSel = rootEl.querySelector('#nba-mate-sel');
@@ -3046,7 +3304,20 @@
 
     // ZS28 side tabs and range switches
     const szModeBtn = t.closest('[data-sz-mode]');
-    if (szModeBtn) { state.szMode = szModeBtn.dataset.szMode === 'vol' ? 'vol' : 'fg'; render(); return; }
+    if (szModeBtn) { const m = szModeBtn.dataset.szMode; state.szMode = (m === 'vol' || m === 'def') ? m : 'fg'; render(); return; }
+    const trkWinBtn = t.closest('[data-trk-win]');
+    if (trkWinBtn) { TRK.win = trkWinBtn.dataset.trkWin; render(); return; }
+    const trkShotsBtn = t.closest('[data-trk-shots]');
+    if (trkShotsBtn) { TRK.shots = trkShotsBtn.dataset.trkShots; render(); return; }
+    const oppWinBtn = t.closest('[data-opp-win]');
+    if (oppWinBtn) { TRK.oppWin = oppWinBtn.dataset.oppWin; render(); return; }
+    if (t.closest('[data-opp-jump]')) {
+      state.sideTab = 'opportunity';
+      render();
+      const card = rootEl.querySelector('.nba-trk-opp');
+      if (card && card.scrollIntoView) { try { card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { card.scrollIntoView(); } }
+      return;
+    }
     const reefWinBtn = t.closest('[data-reef-win]');
     if (reefWinBtn) { state.reefWindow = reefWinBtn.dataset.reefWin; render(); return; }
     const reefLocBtn = t.closest('[data-reef-loc]');
