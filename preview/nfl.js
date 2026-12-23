@@ -667,12 +667,10 @@ function renderPropsGrid(){
       '</select>' +
       '<button type="button" class="nfl-sort-dir" id="nfl-sort-dir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (ST.sortDir === 'desc' ? '▼ Desc' : '▲ Asc') + '</button>' +
     '</div>' +
-    '<button type="button" class="nfl-chip-btn zs-fav-filter' + (ST.favOnly ? ' on' : '') + '" id="nfl-fav-filter" aria-pressed="' + ST.favOnly + '">' + heartSVG(ST.favOnly) + ' Favorites <span>' + favs().size + '</span></button>' +
     '<div class="nfl-count">Showing <b>' + rows.length + '</b> of ' + DATA.props.length + '</div>' +
   '</div>';
 
   html += '<div class="nfl-table-wrap"><table class="nfl-table"><thead><tr>' +
-    '<th class="c zs-fav-th" aria-label="Favorite"><span aria-hidden="true">♥</span></th>' +
     th('shark', 'Shark', 'c') +
     th('player', 'Player') +
     '<th>Prop</th>' +
@@ -688,7 +686,7 @@ function renderPropsGrid(){
   '</tr></thead><tbody>';
 
   if(!rows.length){
-    html += '<tr><td colspan="13" style="text-align:center;padding:32px;color:var(--zs-dim)">No props match your active filters. Try clearing the search or hit-rate filter.</td></tr>';
+    html += '<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--zs-dim)">No props match your active filters. Try clearing the search or hit-rate filter.</td></tr>';
   }
 
   for(const r of rows){
@@ -706,7 +704,6 @@ function renderPropsGrid(){
       : '';
 
     html += '<tr data-open-player="' + esc(pr.slug) + '" data-open-market="' + esc(pr.prop_type) + '" data-open-line="' + r.effLine + '">' +
-      '<td class="c zs-fav-td">' + favBtnHtml(pr.slug, pr.prop_type) + '</td>' +
       '<td class="c">' + renderGauge(r.shark) + '</td>' +
       '<td><div class="nfl-pcell">' +
         avatarHtml(p && p.headshot, pr.player) +
@@ -1213,6 +1210,202 @@ function injAsOfLabel(inj){
   if(!mon) return '(current)';
   return '(current, as of ' + mon + ' ' + (+m[3]) + ')';
 }
+
+/* ===================== ZS29: THE REEF (player reef log + opponent defense matchup) ===================== */
+let REEF = { slug: null, reefWindow: 'l10', reefLoc: 'all' };
+function reefSync(slug){ if(REEF.slug !== slug) REEF = { slug, reefWindow: 'l10', reefLoc: 'all' }; }
+function reefNum(v){ return (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : Number(v); }
+function reefFmt(v){ if(v === null) return '—'; return Math.abs(v - Math.round(v)) < 0.001 ? String(Math.round(v)) : Number(v).toFixed(1); }
+function reefCls(v, line){ if(v === null || line === null) return ''; if(v === line) return 'reef-push'; return v > line ? 'reef-over' : 'reef-under'; }
+function reefHrCls(pct){ if(pct === null) return 'n'; if(pct >= 60) return 'g'; if(pct >= 45) return 'a'; return 'r'; }
+function reefPropsOf(p){ const m = {}; DATA.props.filter(x => x.slug === p.slug).forEach(x => { if(!(x.prop_type in m)) m[x.prop_type] = x; }); return m; }
+function reefWinLabel(p){
+  return (REEF.reefWindow === 'h2h' ? 'H2H' : REEF.reefWindow.toUpperCase()) + (REEF.reefLoc === 'all' ? '' : ' · ' + (REEF.reefLoc === 'home' ? 'Home' : 'Away'));
+}
+// NFL logs are newest first. Missing counting stats are zeros in the StatRankings logs (same rule as the chart).
+function reefNflGames(p){
+  let gs = (p.games || []).slice();
+  if(REEF.reefLoc === 'home') gs = gs.filter(g => g.home);
+  else if(REEF.reefLoc === 'away') gs = gs.filter(g => !g.home);
+  if(REEF.reefWindow === 'h2h') gs = gs.filter(g => g.opp === p.opponent);
+  else if(REEF.reefWindow === 'l5') gs = gs.slice(0, 5);
+  else if(REEF.reefWindow === 'l20') gs = gs.slice(0, 20);
+  else if(REEF.reefWindow === 'l10') gs = gs.slice(0, 10);
+  return gs;
+}
+function reefNflVal(g, c){
+  const s = g.stats || {};
+  if(c.f === 'snap_pct') return reefNum(g.snap_pct);
+  if(c.f === 'td'){
+    if(s.total_tds !== undefined && s.total_tds !== null) return Number(s.total_tds);
+    const r = Number(s.rush_tds || 0) + Number(s.rec_tds || 0);
+    if(r > 0) return r;
+    return Number(s.player_anytime_td || 0);
+  }
+  return Number(s[c.f] || 0);
+}
+function reefNflCols(p){
+  const pos = p.position;
+  if(pos === 'QB') return [
+    { f: 'player_pass_yds', lbl: 'PASS YDS', m: ['player_pass_yds'] },
+    { f: 'player_pass_completions', lbl: 'COMP', m: ['player_pass_completions'] },
+    { f: 'player_pass_attempts', lbl: 'ATT', m: ['player_pass_attempts'] },
+    { f: 'player_pass_tds', lbl: 'PASS TD', m: ['player_pass_tds'] },
+    { f: 'player_pass_interceptions', lbl: 'INT', m: ['player_pass_interceptions'] },
+    { f: 'player_rush_attempts', lbl: 'RUSH ATT', m: ['player_rush_attempts'] },
+    { f: 'player_rush_yds', lbl: 'RUSH YDS', m: ['player_rush_yds'] },
+  ];
+  if(pos === 'RB') return [
+    { f: 'snap_pct', lbl: 'SNAP%', pct: true },
+    { f: 'td', lbl: 'TD', m: ['player_anytime_td', 'player_2plus_td'] },
+    { f: 'player_rush_attempts', lbl: 'RUSH ATT', m: ['player_rush_attempts'] },
+    { f: 'player_rush_yds', lbl: 'RUSH YDS', m: ['player_rush_yds'] },
+    { f: 'player_rush_longest', lbl: 'RUSH LNG', m: ['player_rush_longest'] },
+    { f: 'player_receptions', lbl: 'REC', m: ['player_receptions'] },
+    { f: 'player_reception_yds', lbl: 'REC YDS', m: ['player_reception_yds'] },
+  ];
+  return [
+    { f: 'snap_pct', lbl: 'SNAP%', pct: true },
+    { f: 'td', lbl: 'TD', m: ['player_anytime_td', 'player_2plus_td'] },
+    { f: 'player_targets', lbl: 'TGT' },
+    { f: 'player_receptions', lbl: 'REC', m: ['player_receptions'] },
+    { f: 'player_reception_yds', lbl: 'REC YDS', m: ['player_reception_yds'] },
+    { f: 'player_reception_longest', lbl: 'REC LNG', m: ['player_reception_longest'] },
+  ];
+}
+function reefColStats(vals, line){
+  let sum = 0, n = 0, hits = 0, dec = 0;
+  vals.forEach(v => { if(v === null) return; sum += v; n++; if(line === null || v === line) return; dec++; if(v > line) hits++; });
+  return { avg: n ? sum / n : null, hits, dec, pct: dec ? Math.round(hits / dec * 100) : null };
+}
+function reefRoleKey(p){
+  const dr = String(p.depthRole || '');
+  const pos = posGroup(p.position);
+  if(pos === 'QB') return 'QB1';
+  const m = dr.match(/(\d)/);
+  let n = m ? Number(m[1]) : 1;
+  if(pos === 'WR') return 'WR' + Math.min(Math.max(n, 1), 3);
+  if(pos === 'TE') return n >= 2 ? 'TE2' : 'TE1';
+  if(pos === 'RB') return n >= 2 ? 'RB2' : 'RB1';
+  return pos + '1';
+}
+function renderReefNflLog(p, games){
+  const cols = reefNflCols(p);
+  const props = reefPropsOf(p);
+  const lines = {};
+  cols.forEach(c => {
+    lines[c.f] = null; c.mk = null;
+    (c.m || []).forEach(mk => { if(lines[c.f] === null && props[mk] && props[mk].line !== null && props[mk].line !== undefined){ lines[c.f] = Number(props[mk].line); c.mk = props[mk]; } });
+  });
+  const head = '<tr><th class="l reef-c1">DATE</th><th class="l reef-c2">OPP</th><th>W/L</th>' +
+    cols.map(c => '<th' + (lines[c.f] !== null ? ' class="reef-hasline" title="Line ' + lines[c.f] + '"' : '') + '>' + c.lbl + (lines[c.f] !== null ? '<small>' + lines[c.f] + '</small>' : '') + '</th>').join('') + '</tr>';
+  let body = '';
+  if(!games.length) body = '<tr><td class="reef-empty" colspan="' + (cols.length + 3) + '">No games in this split' + (REEF.reefWindow === 'h2h' ? ' vs ' + esc(p.opponent) : '') + '.</td></tr>';
+  games.forEach(g => {
+    const res = String(g.result || '').toUpperCase();
+    body += '<tr><td class="l reef-c1">' + esc(String(g.date || '').slice(5).replace('-', '/').replace(/^0/, '').replace(/\/0/, '/')) + '<small class="reef-yr">\'' + String(g.date || '').slice(2, 4) + '</small></td>' +
+      '<td class="l reef-c2">' + (g.home ? 'vs ' : '@ ') + esc(g.opp) + '</td>' +
+      '<td class="' + (res === 'W' ? 'reef-w' : (res === 'L' ? 'reef-l' : '')) + '">' + esc(res || '—') + (res === 'T' ? '' : '') + '</td>' +
+      cols.map(c => { const v = reefNflVal(g, c); return '<td class="' + reefCls(v, lines[c.f]) + '">' + (v === null ? '—' : reefFmt(v) + (c.pct ? '%' : '')) + '</td>'; }).join('') + '</tr>';
+  });
+  const stats = {};
+  cols.forEach(c => { stats[c.f] = reefColStats(games.map(g => reefNflVal(g, c)), lines[c.f]); });
+  const avgRow = '<tr class="reef-sum reef-avg"><td class="l reef-c1" colspan="2">AVG</td><td>' + games.length + ' GP</td>' +
+    cols.map(c => { const a = stats[c.f].avg; return '<td class="' + reefCls(a, lines[c.f]) + '">' + (a === null ? '—' : a.toFixed(1) + (c.pct ? '%' : '')) + '</td>'; }).join('') + '</tr>';
+  const hrRow = '<tr class="reef-sum reef-hr"><td class="l reef-c1" colspan="2">HIT RATE</td><td><small>Over</small></td>' +
+    cols.map(c => { const st = stats[c.f]; if(lines[c.f] === null || st.pct === null) return '<td class="reef-na">—</td>';
+      return '<td><span class="reef-hr-pill ' + reefHrCls(st.pct) + '"><b>' + st.pct + '%</b><small>' + st.hits + '/' + st.dec + '</small></span></td>'; }).join('') + '</tr>';
+  const blRow = '<tr class="reef-sum reef-bl"><td class="l reef-c1" colspan="2">BEST LINES</td><td><small>O / U</small></td>' +
+    cols.map(c => { if(lines[c.f] === null || !c.mk) return '<td class="reef-na">—</td>';
+      const mk = c.mk;
+      return '<td class="reef-bl-cell" data-market="' + esc(mk.prop_type) + '" data-mline="' + lines[c.f] + '" title="Show ' + esc(mk.label || mk.prop_type) + ' on the chart"><b>' + lines[c.f] + '</b><small><span class="o">' + fmtOdds(mk.over && mk.over.price) + '</span> / <span class="u">' + fmtOdds(mk.under && mk.under.price) + '</span></small></td>'; }).join('') + '</tr>';
+  return '<div class="reef-scroll"><table class="reef-tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + avgRow + hrRow + blRow + '</tfoot></table></div>';
+}
+function renderReefNflDefense(p, games){
+  const opp = p.opponent;
+  const pos = posGroup(p.position);
+  const rm = DATA.roleMatchups && DATA.roleMatchups[opp];
+  const def = DATA.defense && DATA.defense[opp];
+  const role = reefRoleKey(p);
+  const props = reefPropsOf(p);
+  const logo = (DATA.teamLogos[opp] && DATA.teamLogos[opp].logo) ? '<img src="' + esc(DATA.teamLogos[opp].logo) + '" alt="' + esc(opp) + '">' : '';
+  const fpa = (def && def.fantasyPointsAllowed && def.fantasyPointsAllowed[pos]) || (rm && rm.fpaRanks && rm.fpaRanks[pos]) || null;
+  const title = esc(role) + 's vs ' + esc(opp) + ' Defense';
+  if(!rm){
+    return '<div class="reef-card reef-def"><div class="reef-card-head"><div class="reef-card-title">' + logo + '<span>' + title + '</span></div></div>' +
+      '<div class="reef-empty-box">Role matchup data for ' + esc(opp) + ' is not posted yet.</div>' +
+      (fpa ? '<div class="reef-note">FPPG allowed vs ' + esc(pos) + ': ' + esc(fpa.display) + ' · <span class="nfl-rk-badge ' + fpaRkClass(fpa.rank) + '">#' + fpa.rank + '</span></div>' : '') + '</div>';
+  }
+  const rec = (rm.receiving || []).find(r => r.role === role) || null;
+  const rushRole = pos === 'QB' ? 'QB1' : role;
+  const rush = (rm.rushing || []).find(r => r.role === rushRole) || null;
+  const pass = (rm.passing || []).find(r => r.role === 'QB1') || null;
+  const avgOf = (f, td) => { const st = reefColStats(games.map(g => reefNflVal(g, { f })), null); return st.avg; };
+  const lineOf = keys => { for(const k of keys){ if(props[k] && props[k].line !== null && props[k].line !== undefined) return { line: Number(props[k].line), mk: props[k] }; } return null; };
+  const rows = [];
+  const add = (lbl, allowed, opts) => rows.push(Object.assign({ lbl, allowed }, opts || {}));
+  add('FPPG Allowed vs ' + pos, fpa ? fpa.value : null, { rank: fpa ? fpa.rank : null, season: true });
+  if(pos === 'RB' || pos === 'QB'){
+    if(rush){
+      add('Rush Att / G', rush.rush_att_pg, { f: 'player_rush_attempts', m: ['player_rush_attempts'] });
+      add('Rush Yds / G', rush.rush_yds_pg, { f: 'player_rush_yds', m: ['player_rush_yds'] });
+      add('Yards / Carry', rush.ypc);
+      add('Rush TDs Allowed', rush.rush_tds_total, { season: true });
+    }
+  }
+  if(pos === 'QB'){
+    if(pass){
+      add('Completions / G', pass.comp_pg, { f: 'player_pass_completions', m: ['player_pass_completions'] });
+      add('Pass Att / G', pass.att_pg, { f: 'player_pass_attempts', m: ['player_pass_attempts'] });
+      add('Pass Yds / G', pass.pass_yds_pg, { f: 'player_pass_yds', m: ['player_pass_yds'] });
+      add('Pass TDs Allowed', pass.pass_tds_total, { season: true });
+      add('INTs Forced', pass.ints_total, { season: true });
+    }
+  } else {
+    if(rec){
+      add('Targets / G', rec.targets_pg, { f: 'player_targets' });
+      add('Receptions / G', rec.rec_pg, { f: 'player_receptions', m: ['player_receptions'] });
+      add('Rec Yds / G', rec.rec_yds_pg, { f: 'player_reception_yds', m: ['player_reception_yds'] });
+      add('Rec TDs Allowed', rec.rec_tds_total, { season: true });
+    }
+    if(pos !== 'RB' && rec) add('Role FPPG', rec.fp_pg);
+  }
+  if(pos === 'RB' && rush) add('Role FPPG', rush.fp_pg);
+  let body = '';
+  rows.forEach(r => {
+    const li = r.m ? lineOf(r.m) : null;
+    const line = li ? li.line : null;
+    const avg = r.f ? avgOf(r.f) : null;
+    const al = reefNum(r.allowed);
+    body += '<tr><td class="l reef-stat">' + esc(r.lbl) + (r.season && !/FPPG/.test(r.lbl) ? ' <small class="reef-tag">season</small>' : '') + '</td>' +
+      '<td>' + (line !== null ? '<b>' + line + '</b>' : '<span class="reef-na">—</span>') + '</td>' +
+      '<td class="' + (avg !== null ? reefCls(avg, line) : '') + '">' + (r.f ? (avg !== null ? avg.toFixed(1) : '—') : '<span class="reef-na">—</span>') + '</td>' +
+      '<td class="' + (al !== null && line !== null && !r.season ? reefCls(al, line) : '') + '">' + (al !== null ? (Math.abs(al) >= 100 ? al.toFixed(0) : al.toFixed(al % 1 === 0 && /TDs|INTs/.test(r.lbl) ? 0 : (r.lbl === 'Yards / Carry' ? 2 : 1))) : '—') + '</td>' +
+      '<td>' + (r.rank ? '<span class="nfl-rk-badge ' + fpaRkClass(r.rank) + '">#' + r.rank + '</span>' : '<span class="reef-na">—</span>') + '</td></tr>';
+  });
+  const gp = (rec && rec.games) || (rush && rush.games) || null;
+  return '<div class="reef-card reef-def">' +
+    '<div class="reef-card-head"><div class="reef-card-title">' + logo + '<span>' + title + '</span>' + (fpa ? '<span class="nfl-rk-badge ' + fpaRkClass(fpa.rank) + '">vs ' + esc(pos) + ' #' + fpa.rank + '</span>' : '') + '</div></div>' +
+    '<div class="reef-def-wrap"><table class="reef-tbl reef-def-tbl"><thead><tr><th class="l">STAT</th><th>LINE</th><th>AVG<br><small>' + esc(reefWinLabel(p)) + '</small></th><th>ALLOWED<br><small>' + esc(role) + 's</small></th><th>RANK</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+    '<div class="reef-note">StatRankings Role Matchups' + (gp ? ' · ' + gp + ' games' : '') + ' · FPPG rank: #32 = most allowed (softest) · #1 = toughest · AVG follows the Reef log filters</div></div>';
+}
+function renderReefNfl(p){
+  reefSync(p.slug);
+  const games = reefNflGames(p);
+  const filters = '<div class="reef-filters">' +
+    '<div class="reef-pills" role="group" aria-label="Reef log window">' + [['l5','L5'],['l10','L10'],['l20','L20'],['h2h','H2H']].map(([k,l]) => '<button type="button" data-reef-win="' + k + '" class="' + (REEF.reefWindow === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="reef-pills" role="group" aria-label="Reef home or away">' + [['all','All'],['home','Home'],['away','Away']].map(([k,l]) => '<button type="button" data-reef-loc="' + k + '" class="' + (REEF.reefLoc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+    '</div>';
+  const left = '<div class="reef-card reef-log">' +
+    '<div class="reef-card-head"><div class="reef-card-title"><span>Player Reef Log</span><small>' + esc(p.name) + ' · ' + esc(p.position) + ' · ' + games.length + ' game' + (games.length === 1 ? '' : 's') + ' · ' + esc(reefWinLabel(p)) + '</small></div>' + filters + '</div>' +
+    renderReefNflLog(p, games) +
+    '<div class="reef-legend"><span><i class="reef-over"></i>Over line</span><span><i class="reef-under"></i>Under line</span><span><i class="reef-push"></i>Push</span><span>Tap a Best Lines cell to load that prop</span></div></div>';
+  return '<section class="reef" id="nfl-reef" aria-label="The Reef">' +
+    '<div class="reef-head"><div class="reef-title"><svg class="reef-fin" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 C9 20 13 6 22 2 C20 12 24 18 31 22 C34 24 36 26 37 29 Z" fill="currentColor"></path><path d="M14 29 C18 25 24 24 31 26 C27 28 22 29 14 29 Z" fill="currentColor" opacity=".55"></path></svg>' +
+    '<h3>The Reef</h3><span class="reef-sub">Shark log &amp; matchup waters · StatRankings</span></div></div>' +
+    '<div class="reef-grid">' + left + renderReefNflDefense(p, games) + '</div></section>';
+}
+
 function renderPlayerView(){
   const p = DATA.players[ST.slug] || Object.values(DATA.players)[0];
   const pProps = DATA.props.filter(x => x.slug === p.slug);
@@ -1322,7 +1515,7 @@ function renderPlayerView(){
         '<button class="nfl-back-btn" data-zs-ov-close="1">← Props</button>' +
         avatarHtml(p.headshot, p.name, 'nfl-phead-ava') +
         '<div>' +
-          '<div class="nfl-phead-name">' + esc(p.name) + ' ' + favBtnHtml(p.slug, ST.market, 'zs-fav-head') + ' <span class="nfl-role-tag">' + esc(p.depthRole || p.position) + '</span>' + (p.jersey ? '<span style="font-size:13px;color:var(--zs-faint);font-family:var(--zs-font-num)">#' + esc(p.jersey) + '</span>' : '') + '</div>' +
+          '<div class="nfl-phead-name">' + esc(p.name) + ' <span class="nfl-role-tag">' + esc(p.depthRole || p.position) + '</span>' + (p.jersey ? '<span style="font-size:13px;color:var(--zs-faint);font-family:var(--zs-font-num)">#' + esc(p.jersey) + '</span>' : '') + '</div>' +
           '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · Implied ' + teamImp + ' · ' + esc(PG.kickoff_display) + ' · O/U ' + PG.total.value + '</div>' +
         '</div>' +
       '</div>' +
@@ -1392,7 +1585,7 @@ function renderPlayerView(){
     altHtml +
   '</div>';
 
-  return '<div class="nfl-player-wrap">' + railHtml + mainHtml + renderSidePanel(p) + '</div>';
+  return '<div class="nfl-player-wrap">' + railHtml + mainHtml + renderSidePanel(p) + '</div>' + (['QB','RB','WR','TE'].includes(p.position) ? renderReefNfl(p) : '');
 }
 
 /* ==================== 3. TOUCHDOWNS TAB ==================== */
@@ -2002,6 +2195,8 @@ function afterRenderMotion(root){
 }
 
 function bindEvents(root){
+  root.querySelectorAll('[data-reef-win]').forEach(b => b.addEventListener('click', () => { REEF.reefWindow = b.dataset.reefWin; render(); }));
+  root.querySelectorAll('[data-reef-loc]').forEach(b => b.addEventListener('click', () => { REEF.reefLoc = b.dataset.reefLoc; render(); }));
   root.querySelectorAll('[data-zs-ov-close]').forEach(b => { if(b._zsCloseBound) return; b._zsCloseBound = true; b.addEventListener('click', () => closeOverlay()); });
 
   // Favorites

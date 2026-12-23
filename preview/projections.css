@@ -92,3 +92,13 @@ th.zsp-pcol { z-index: 4; background: #0f1622; }
 .zsp-scroll { max-height: 80vh; overflow-y: auto; scrollbar-width: thin; }
 .zsp-tbl th { z-index: 3; }
 .zsp-tbl th.zsp-pcol { z-index: 5; }
+
+/* ZS29: team logos on Projections */
+.zsp-tlogo { width: 16px; height: 16px; object-fit: contain; flex: none; vertical-align: middle; }
+.zsp-gm { display: inline-flex; align-items: center; gap: 5px; }
+.zsp-gm .zsp-tlogo { width: 18px; height: 18px; }
+.zsp-mu { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
+.zsp-mu i { font-style: normal; opacity: .7; margin: 0 1px; }
+.zsp-mu .zsp-tlogo { width: 14px; height: 14px; }
+.zsp-teamcell { white-space: nowrap; }
+.zsp-teamcell .zsp-tlogo { margin-right: 5px; }

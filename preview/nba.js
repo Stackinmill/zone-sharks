@@ -82,6 +82,8 @@
     sideDvpWin: 'season',
     sideDvpPos: null,
     logCardTab: 'gamelog', // 'gamelog' | 'books'
+    szMode: 'fg', // 'fg' | 'vol'
+    reefWindow: 'l10', reefLoc: 'all', reefDefSplit: 'season', reefSlug: null,
     railModal: false,
     railQuery: '',
     filters: {
@@ -881,14 +883,12 @@
       '</select>' +
       '<button type="button" class="nba-sort-dir" id="nba-grid-sortdir" title="Toggle ascending / descending" aria-label="Toggle sort direction">' + (state.sortDir === -1 ? '▼ Desc' : '▲ Asc') + '</button>' +
       '</div>' +
-      '<button type="button" class="nba-chip-btn zs-fav-filter' + (state.favOnly ? ' on' : '') + '" id="nba-fav-filter" aria-pressed="' + state.favOnly + '">' + heartSVG(state.favOnly) + ' Favorites <span>' + favs().size + '</span></button>' +
       (anyActive ? '<button class="nba-reset-btn" id="nba-grid-reset">Reset</button>' : '') +
       '<span class="nba-count">' + rows.length.toLocaleString() + ' props</span>' +
       '</div>';
 
     // 4. High-Density Dense Sortable Table
     html += '<div class="nba-table-wrap"><table class="nba-tbl"><thead><tr>' +
-      '<th class="zs-fav-th" aria-label="Favorite"><span aria-hidden="true">♥</span></th>' +
       '<th class="' + thCls('edge') + '" data-sort="edge">Edge' + arrow('edge') + '</th>' +
       '<th class="' + thCls('player', 'l') + '" data-sort="player">Player' + arrow('player') + '</th>' +
       '<th class="' + thCls('prop', 'l') + '" data-sort="prop">Prop' + arrow('prop') + '</th>' +
@@ -910,7 +910,7 @@
       '</tr></thead><tbody>';
 
     if (!rows.length) {
-      html += '<tr><td colspan="14"><div class="nba-empty">No props match the current filters. Try loosening Hit Rate, Odds, or Book.</div></td></tr>';
+      html += '<tr><td colspan="13"><div class="nba-empty">No props match the current filters. Try loosening Hit Rate, Odds, or Book.</div></td></tr>';
     } else {
       const cap = Math.min(rows.length, 300);
       for (let i = 0; i < cap; i++) {
@@ -934,7 +934,6 @@
         const deltaStr = r.avgDelta != null ? ((r.avgDelta >= 0 ? '+' : '') + r.avgDelta.toFixed(1)) : '—';
 
         html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.mKey) + '" data-open-line="' + r.line + '">' +
-          '<td class="zs-fav-td">' + favBtnHtml(r.slug, r.mKey) + '</td>' +
           '<td>' + edgeGauge + '</td>' +
           '<td class="l"><div class="nba-pl-cell">' +
           '<span class="nba-av" style="--ring-col:' + ringCol + '"><img src="' + esc(r.headshot) + '" alt="' + esc(r.name) + '" loading="lazy"></span>' +
@@ -1400,7 +1399,7 @@
       '<button class="nba-back-btn no-capture" id="nba-back-props">← Props</button>' +
       '<div class="nba-big-av" style="--ring-col:' + teamColor(pl.team) + '"><img src="' + esc(pl.headshot) + '" alt="' + esc(pl.name) + '"></div>' +
       '<div>' +
-      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span> ' + favBtnHtml(pl.slug, propType, 'zs-fav-head no-capture') + '</div>' +
+      '<div class="nba-phead-name">' + esc(pl.name) + ' <span class="nba-pos-badge">' + esc(pl.position) + '</span></div>' +
       '<div class="nba-phead-meta">' +
       (tm.logo ? '<img src="' + esc(tm.logo) + '" alt="' + esc(pl.team) + '">' : '') +
       '<b>' + esc(pl.team) + '</b> ' + esc(gameLine) +
@@ -1573,9 +1572,179 @@
       headerHtml +
       kpiHtml +
       '<div class="nba-main-grid">' + leftChartCard + rightSideStack + '</div>' +
-      '</div></div>' + modalHtml;
+      '</div></div>' + renderReefNba(pl) + modalHtml;
   }
 
+
+
+  /* ===================== ZS29: THE REEF (player reef log + opponent defense matchup) ===================== */
+  const REEF_NBA_COLS = [
+    { k: 'min', lbl: 'MIN', f: 'minutes' },
+    { k: 'player_points', lbl: 'PTS', f: 'player_points', m: 'player_points', dvp: 'points' },
+    { k: 'player_threes', lbl: '3PM', f: 'player_threes', m: 'player_threes', dvp: 'threes' },
+    { k: 'player_rebounds', lbl: 'REB', f: 'player_rebounds', m: 'player_rebounds', dvp: 'rebounds' },
+    { k: 'player_assists', lbl: 'AST', f: 'player_assists', m: 'player_assists', dvp: 'assists' },
+    { k: 'player_points_rebounds_assists', lbl: 'PRA', f: 'player_points_rebounds_assists', m: 'player_points_rebounds_assists', dvp: 'pra' },
+    { k: 'player_steals', lbl: 'STL', f: 'player_steals', m: 'player_steals', dvp: 'steals' },
+    { k: 'player_blocks', lbl: 'BLK', f: 'player_blocks', m: 'player_blocks', dvp: 'blocks' },
+  ];
+  function reefSyncSlug(slug) {
+    if (state.reefSlug !== slug) { state.reefSlug = slug; state.reefWindow = 'l10'; state.reefLoc = 'all'; state.reefDefSplit = 'season'; }
+  }
+  function reefNbaGames(pl) {
+    const f = state.fieldIdx;
+    let log = getLog(pl.slug).slice();
+    const loc = state.reefLoc || 'all';
+    if (loc === 'home') log = log.filter(g => g[f.home] === 1);
+    else if (loc === 'away') log = log.filter(g => g[f.home] !== 1);
+    const w = state.reefWindow || 'l10';
+    if (w === 'h2h') log = log.filter(g => g[f.opp] === pl.opponent);
+    else if (w === 'l5') log = log.slice(-5);
+    else if (w === 'l20') log = log.slice(-20);
+    else if (w === 'l10') log = log.slice(-10);
+    return log.slice().reverse(); // newest first
+  }
+  function reefNum(v) { return (v == null || v === '' || isNaN(Number(v))) ? null : Number(v); }
+  function reefLineOf(pl, m) {
+    const mk = m && pl.markets && pl.markets[m];
+    return (mk && mk.line != null && !isNaN(Number(mk.line))) ? Number(mk.line) : null;
+  }
+  function reefCls(v, line) {
+    if (v == null || line == null) return '';
+    if (v === line) return 'reef-push';
+    return v > line ? 'reef-over' : 'reef-under';
+  }
+  function reefHrCls(pct) {
+    if (pct == null) return 'n';
+    if (pct >= 60) return 'g';
+    if (pct >= 45) return 'a';
+    return 'r';
+  }
+  function reefFmt(v, dec) {
+    if (v == null) return '—';
+    return dec === 0 ? String(Math.round(v)) : (Math.abs(v - Math.round(v)) < 0.001 && dec == null ? String(Math.round(v)) : Number(v).toFixed(dec == null ? 1 : dec));
+  }
+  function reefWinLabel() {
+    const w = state.reefWindow || 'l10';
+    const loc = state.reefLoc || 'all';
+    return (w === 'h2h' ? 'H2H' : w.toUpperCase()) + (loc === 'all' ? '' : ' · ' + (loc === 'home' ? 'Home' : 'Away'));
+  }
+  // Shared summary math: avg, hits/decided (pushes excluded from the rate).
+  function reefColStats(vals, line) {
+    let sum = 0, n = 0, hits = 0, dec = 0;
+    vals.forEach(v => {
+      if (v == null) return;
+      sum += v; n++;
+      if (line == null || v === line) return;
+      dec++;
+      if (v > line) hits++;
+    });
+    return { avg: n ? sum / n : null, hits, dec, pct: dec ? Math.round(hits / dec * 100) : null };
+  }
+  function renderReefNbaLog(pl, games) {
+    const f = state.fieldIdx;
+    const cols = REEF_NBA_COLS;
+    const lines = {};
+    cols.forEach(c => { lines[c.k] = c.m ? reefLineOf(pl, c.m) : null; });
+    const valOf = (g, c) => reefNum(g[f[c.f]]);
+    let head = '<tr><th class="l reef-c1">DATE</th><th class="l reef-c2">OPP</th><th>W/L</th><th>REST</th>' +
+      cols.map(c => '<th' + (lines[c.k] != null ? ' class="reef-hasline" title="Line ' + lines[c.k] + '"' : '') + '>' + c.lbl + (lines[c.k] != null ? '<small>' + lines[c.k] + '</small>' : '') + '</th>').join('') + '</tr>';
+    let body = '';
+    if (!games.length) {
+      body = '<tr><td class="reef-empty" colspan="' + (cols.length + 4) + '">No games in this split' + ((state.reefWindow === 'h2h') ? ' vs ' + esc(pl.opponent) : '') + '.</td></tr>';
+    }
+    games.forEach(g => {
+      const win = g[f.win];
+      const rest = g[f.rest_days];
+      body += '<tr><td class="l reef-c1">' + esc(fmtDateShort(g[f.date])) + '<small class="reef-yr">\'' + String(g[f.date] || '').slice(2, 4) + '</small></td>' +
+        '<td class="l reef-c2">' + (g[f.home] === 1 ? 'vs ' : '@ ') + esc(g[f.opp]) + '</td>' +
+        '<td class="' + (win === 1 ? 'reef-w' : 'reef-l') + '">' + (win === 1 ? 'W' : (win === 0 ? 'L' : '—')) + '</td>' +
+        '<td>' + (rest == null ? '—' : (Number(rest) === 0 ? 'B2B' : Number(rest) + 'd')) + '</td>' +
+        cols.map(c => {
+          const v = valOf(g, c);
+          return '<td class="' + reefCls(v, lines[c.k]) + '">' + (v == null ? '—' : reefFmt(v)) + '</td>';
+        }).join('') + '</tr>';
+    });
+    const stats = {};
+    cols.forEach(c => { stats[c.k] = reefColStats(games.map(g => valOf(g, c)), lines[c.k]); });
+    const avgRow = '<tr class="reef-sum reef-avg"><td class="l reef-c1" colspan="2">AVG</td><td colspan="2">' + games.length + ' GP</td>' +
+      cols.map(c => {
+        const a = stats[c.k].avg;
+        return '<td class="' + reefCls(a, lines[c.k]) + '">' + (a == null ? '—' : a.toFixed(1)) + '</td>';
+      }).join('') + '</tr>';
+    const hrRow = '<tr class="reef-sum reef-hr"><td class="l reef-c1" colspan="2">HIT RATE</td><td colspan="2"><small>Over line</small></td>' +
+      cols.map(c => {
+        const st = stats[c.k];
+        if (lines[c.k] == null || st.pct == null) return '<td class="reef-na">—</td>';
+        return '<td><span class="reef-hr-pill ' + reefHrCls(st.pct) + '"><b>' + st.pct + '%</b><small>' + st.hits + '/' + st.dec + '</small></span></td>';
+      }).join('') + '</tr>';
+    const blRow = '<tr class="reef-sum reef-bl"><td class="l reef-c1" colspan="2">BEST LINES</td><td colspan="2"><small>O / U</small></td>' +
+      cols.map(c => {
+        if (!c.m || lines[c.k] == null) return '<td class="reef-na">—</td>';
+        const mk = pl.markets[c.m];
+        return '<td class="reef-bl-cell" data-stat-pill="' + esc(c.m) + '" title="Show ' + esc(propLabel(c.m, mk.label)) + ' on the chart"><b>' + lines[c.k] + '</b><small><span class="o">' + fmtOdds(mk.over_price) + '</span> / <span class="u">' + fmtOdds(mk.under_price) + '</span></small></td>';
+      }).join('') + '</tr>';
+    return '<div class="reef-scroll"><table class="reef-tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + avgRow + hrRow + blRow + '</tfoot></table></div>';
+  }
+  function renderReefNbaDefense(pl, games) {
+    const f = state.fieldIdx;
+    const pos = pl.position;
+    const win = state.reefDefSplit || 'season';
+    const seg = '<div class="nba-seg reef-seg" role="group" aria-label="Defense window">' +
+      [['season', 'Season'], ['last_10', 'L10'], ['last_5', 'L5']].map(([k, l]) => '<button type="button" data-reef-dvp="' + k + '" class="' + (win === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+    const oppTm = (state.data.teams && state.data.teams[pl.opponent]) || {};
+    const rowsDef = [
+      ['player_points', 'PTS', 'points'], ['player_threes', '3PM', 'threes'], ['player_rebounds', 'REB', 'rebounds'],
+      ['player_assists', 'AST', 'assists'], ['player_points_rebounds_assists', 'PRA', 'pra'], ['player_steals', 'STL', 'steals'],
+      ['player_blocks', 'BLK', 'blocks'], ['player_blocks_steals', 'S+B', 'stocks'],
+    ];
+    let rows = '';
+    rowsDef.forEach(([m, lbl, dk]) => {
+      const line = reefLineOf(pl, m);
+      let vals;
+      if (m === 'player_blocks_steals') {
+        vals = games.map(g => {
+          const a = reefNum(g[f.player_blocks_steals]);
+          if (a != null) return a;
+          const s = reefNum(g[f.player_steals]), b = reefNum(g[f.player_blocks]);
+          return (s == null && b == null) ? null : (s || 0) + (b || 0);
+        });
+      } else vals = games.map(g => reefNum(g[f[m]]));
+      const st = reefColStats(vals, line);
+      const e = getDvpEntry(dk, pos, pl.opponent, win);
+      const avgCls = reefCls(st.avg, line);
+      const allowCls = (e && line != null) ? reefCls(e.value, line) : '';
+      rows += '<tr><td class="l reef-stat">' + lbl + '</td>' +
+        '<td>' + (line != null ? '<b>' + line + '</b>' : '<span class="reef-na">—</span>') + '</td>' +
+        '<td class="' + avgCls + '">' + (st.avg != null ? st.avg.toFixed(1) : '—') + '</td>' +
+        '<td class="' + allowCls + '">' + (e && e.value != null ? fmtNum(e.value) : '—') + '</td>' +
+        '<td>' + (e && e.rank != null ? '<span class="nba-rk ' + e.cls + '">#' + e.rank + '</span>' : '<span class="reef-na">—</span>') + '</td></tr>';
+    });
+    return '<div class="reef-card reef-def">' +
+      '<div class="reef-card-head"><div class="reef-card-title">' + (oppTm.logo ? '<img src="' + esc(oppTm.logo) + '" alt="' + esc(pl.opponent) + '">' : '') +
+      '<span>' + esc(pos) + 's vs ' + esc(pl.opponent) + ' Defense</span></div>' + seg + '</div>' +
+      '<div class="reef-def-wrap"><table class="reef-tbl reef-def-tbl"><thead><tr><th class="l">STAT</th><th>LINE</th><th>AVG<br><small>' + esc(reefWinLabel()) + '</small></th><th>ALLOWED/G<br><small>' + esc(pos) + 's</small></th><th>RANK</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="reef-note">StatRankings DvP · #1 = softest matchup · AVG follows the Reef log filters</div></div>';
+  }
+  function renderReefNba(pl) {
+    reefSyncSlug(pl.slug);
+    const games = reefNbaGames(pl);
+    const w = state.reefWindow || 'l10', loc = state.reefLoc || 'all';
+    const filters = '<div class="reef-filters">' +
+      '<div class="reef-pills" role="group" aria-label="Reef log window">' + [['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20'], ['h2h', 'H2H']].map(([k, l]) => '<button type="button" data-reef-win="' + k + '" class="' + (w === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+      '<div class="reef-pills" role="group" aria-label="Reef home or away">' + [['all', 'All'], ['home', 'Home'], ['away', 'Away']].map(([k, l]) => '<button type="button" data-reef-loc="' + k + '" class="' + (loc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+      '</div>';
+    const left = '<div class="reef-card reef-log">' +
+      '<div class="reef-card-head"><div class="reef-card-title"><span>Player Reef Log</span><small>' + esc(pl.name) + ' · ' + games.length + ' game' + (games.length === 1 ? '' : 's') + ' · ' + esc(reefWinLabel()) + '</small></div>' + filters + '</div>' +
+      renderReefNbaLog(pl, games) +
+      '<div class="reef-legend"><span><i class="reef-over"></i>Over line</span><span><i class="reef-under"></i>Under line</span><span><i class="reef-push"></i>Push</span><span>Tap a Best Lines cell to load that prop</span></div></div>';
+    return '<section class="reef" id="nba-reef" aria-label="The Reef">' + reefHeadHtml('NBA') +
+      '<div class="reef-grid">' + left + renderReefNbaDefense(pl, games) + '</div></section>';
+  }
+  function reefHeadHtml() {
+    return '<div class="reef-head"><div class="reef-title"><svg class="reef-fin" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 C9 20 13 6 22 2 C20 12 24 18 31 22 C34 24 36 26 37 29 Z" fill="currentColor"></path><path d="M14 29 C18 25 24 24 31 26 C27 28 22 29 14 29 Z" fill="currentColor" opacity=".55"></path></svg>' +
+      '<h3>The Reef</h3><span class="reef-sub">Shark log &amp; matchup waters · StatRankings</span></div></div>';
+  }
 
   /* ===================== ZS28: NBA EXTRAS (play types, shot zones, drives, clutch, minutes, with/without, quarter splits, stocks) ===================== */
   function extras() { return state.extras || null; }
@@ -1692,18 +1861,25 @@
     if (p >= 0.33) return 'rgba(217,119,6,.40)';
     return 'rgba(220,38,38,.44)';
   }
-  function shotCourtSvg(sz) {
+  function shotCourtSvg(sz, vol) {
     // Half court, 500 x 470 units (1 unit = 0.1 ft). Hoop at (250, 52.5).
-    const zone = (d, k) => '<path d="' + d + '" fill="' + zoneTint((sz[k] || {}).pct) + '" data-zone="' + k + '"></path>';
+    const shadeOf = k => vol ? (sz[k] || {}).freq : (sz[k] || {}).pct;
+    const mainOf = t => {
+      if (vol) return cVal(t.freq) != null ? fmtCell(t.freq, 'pct') : 'Low vol';
+      return cVal(t.pct) != null ? fmtCell(t.pct, 'pct') : 'Low vol';
+    };
+    const zone = (d, k) => '<path d="' + d + '" fill="' + zoneTint(shadeOf(k)) + '" data-zone="' + k + '"></path>';
     const pill = (x, y, k, name, w) => {
       const t = sz[k] || {};
-      const pct = fmtCell(t.pct, 'pct');
-      const sub = (cVal(t.att) != null ? fmtCell(t.att) + ' att/g' : '— att/g') + ' · ' + (cVal(t.freq) != null ? fmtCell(t.freq, 'pct') : '—');
+      const main = mainOf(t);
+      const sub = vol
+        ? (cVal(t.att) != null ? fmtCell(t.att) + ' att/g' : 'Low vol') + ' · share'
+        : (cVal(t.att) != null ? fmtCell(t.att) + ' att/g' : 'Low vol') + ' · ' + (cVal(t.freq) != null ? fmtCell(t.freq, 'pct') : 'Low vol');
       const h = 58;
       return '<g class="nba-x-pill" data-pill="' + k + '">' +
         '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="12" fill="rgba(15,20,30,.84)" stroke="rgba(255,255,255,.28)" stroke-width="1.5"></rect>' +
         '<text x="' + x + '" y="' + (y - 13) + '" class="nba-x-pn">' + esc(name) + '</text>' +
-        '<text x="' + x + '" y="' + (y + 8) + '" class="nba-x-pv">' + pct + '</text>' +
+        '<text x="' + x + '" y="' + (y + 8) + '" class="nba-x-pv' + (main === 'Low vol' ? ' nba-x-lowvol' : '') + '">' + main + '</text>' +
         '<text x="' + x + '" y="' + (y + 23) + '" class="nba-x-ps">' + esc(sub) + '</text>' +
         '</g>';
     };
@@ -1713,10 +1889,11 @@
       const w = 62, h = 40, y = 8;
       const x0 = anchor === 'l' ? x : x - w;
       const cx = x0 + w / 2;
+      const main = mainOf(t);
       return '<g class="nba-x-pill" data-pill="corner3">' +
         '<rect x="' + x0 + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="9" fill="rgba(15,20,30,.84)" stroke="rgba(255,255,255,.28)" stroke-width="1.5"></rect>' +
         '<text x="' + cx + '" y="' + (y + 16) + '" class="nba-x-pn-c">Corner 3</text>' +
-        '<text x="' + cx + '" y="' + (y + 33) + '" class="nba-x-pv-c">' + fmtCell(t.pct, 'pct') + '</text>' +
+        '<text x="' + cx + '" y="' + (y + 33) + '" class="nba-x-pv-c' + (main === 'Low vol' ? ' nba-x-lowvol-c' : '') + '">' + main + '</text>' +
         '</g>';
     };
     let planks = '';
@@ -1775,19 +1952,31 @@
     const xp = extrasPlayer(pl);
     const sz = xp && xp.shot_zones;
     if (!sz) return extrasNone(pl, 'Shot Zones', 'below the StatRankings minimum');
+    const vol = state.szMode === 'vol';
+    const seg = '<div class="nba-seg no-capture nba-sz-seg" role="group" aria-label="Shot zones view">' +
+      '<button type="button" data-sz-mode="fg" class="' + (!vol ? 'on' : '') + '">FG%</button>' +
+      '<button type="button" data-sz-mode="vol" class="' + (vol ? 'on' : '') + '">Volume</button></div>';
+    const low = '<span class="nba-x-lowvol-t" title="Below the StatRankings minimum attempts for FG%">Low vol</span>';
     let rows = '';
     SHOT_ZONES.forEach(([k, lbl]) => {
       const t = sz[k] || {};
-      rows += '<tr><td class="l"><i class="nba-x-dot" style="background:' + zoneFill(t.pct).stroke + '"></i>' + esc(lbl) + '</td>' +
-        '<td><b>' + fmtCell(t.pct, 'pct') + '</b></td><td>' + (cVal(t.pct) != null ? rankBadge(t.pct) : '<span class="nba-x-rk n">—</span>') + '</td>' +
-        '<td>' + fmtCell(t.att) + '</td><td>' + fmtCell(t.freq, 'pct') + '</td></tr>';
+      const shade = vol ? t.freq : t.pct;
+      rows += '<tr><td class="l"><i class="nba-x-dot" style="background:' + zoneFill(shade).stroke + '"></i>' + esc(lbl) + '</td>' +
+        '<td><b>' + (cVal(t.pct) != null ? fmtCell(t.pct, 'pct') : low) + '</b></td><td>' + (cVal(t.pct) != null ? rankBadge(t.pct) : '<span class="nba-x-rk n">Low vol</span>') + '</td>' +
+        '<td>' + (cVal(t.att) != null ? fmtCell(t.att) : low) + '</td>' +
+        '<td' + (vol ? ' class="nba-sz-vol"' : '') + '>' + (cVal(t.freq) != null ? (vol ? '<b>' : '') + fmtCell(t.freq, 'pct') + (vol ? '</b>' : '') : low) + '</td></tr>';
     });
-    return '<div class="nba-card">' + xHead('Shot Zones', pl.name + ' · 2026-27') +
-      '<div class="nba-x-courtwrap">' + shotCourtSvg(sz) + '</div>' +
-      '<div class="nba-x-legend"><span><i style="background:rgba(34,197,94,.7)"></i>Top third FG%</span><span><i style="background:rgba(245,158,11,.7)"></i>Middle</span><span><i style="background:rgba(239,68,68,.7)"></i>Bottom third</span><span><i style="background:rgba(91,103,124,.6)"></i>No data</span></div>' +
-      '<div class="nba-x-tblwrap"><table class="nba-mini nba-x-tbl"><thead><tr><th class="l">Zone</th><th>FG%</th><th>Rk</th><th>Att/G</th><th>Freq</th></tr></thead><tbody>' +
+    const legend = vol
+      ? '<div class="nba-x-legend"><span><i style="background:rgba(34,197,94,.7)"></i>Top third shot share</span><span><i style="background:rgba(245,158,11,.7)"></i>Middle</span><span><i style="background:rgba(239,68,68,.7)"></i>Bottom third</span></div>'
+      : '<div class="nba-x-legend"><span><i style="background:rgba(34,197,94,.7)"></i>Top third FG%</span><span><i style="background:rgba(245,158,11,.7)"></i>Middle</span><span><i style="background:rgba(239,68,68,.7)"></i>Bottom third</span><span><i style="background:rgba(91,103,124,.6)"></i>Low vol</span></div>';
+    return '<div class="nba-card">' + xHead('Shot Zones', pl.name + ' · 2026-27', seg) +
+      '<div class="nba-x-courtwrap">' + shotCourtSvg(sz, vol) + '</div>' +
+      legend +
+      '<div class="nba-x-tblwrap"><table class="nba-mini nba-x-tbl"><thead><tr><th class="l">Zone</th><th>FG%</th><th>Rk</th><th>Att/G</th><th>' + (vol ? 'Share' : 'Freq') + '</th></tr></thead><tbody>' +
       rows + '</tbody></table></div>' +
-      xNote('Zone colors follow league FG% rank · Freq = share of his shot attempts · — = below minimum') + '</div>';
+      xNote(vol
+        ? 'Volume = share of his shot attempts from each zone · zone colors follow league shot-share rank · Low vol = below the StatRankings minimum'
+        : 'Zone colors follow league FG% rank · Freq = share of his shot attempts · Low vol = below the StatRankings minimum attempts') + '</div>';
   }
 
   function tile(lbl, c, kind, invert, sub) {
@@ -2754,6 +2943,14 @@
     }
 
     // ZS28 side tabs and range switches
+    const szModeBtn = t.closest('[data-sz-mode]');
+    if (szModeBtn) { state.szMode = szModeBtn.dataset.szMode === 'vol' ? 'vol' : 'fg'; render(); return; }
+    const reefWinBtn = t.closest('[data-reef-win]');
+    if (reefWinBtn) { state.reefWindow = reefWinBtn.dataset.reefWin; render(); return; }
+    const reefLocBtn = t.closest('[data-reef-loc]');
+    if (reefLocBtn) { state.reefLoc = reefLocBtn.dataset.reefLoc; render(); return; }
+    const reefDvpBtn = t.closest('[data-reef-dvp]');
+    if (reefDvpBtn) { state.reefDefSplit = reefDvpBtn.dataset.reefDvp; render(); return; }
     const sideTabBtn = t.closest('[data-nba-side-tab]');
     if (sideTabBtn) {
       state.sideTab = sideTabBtn.dataset.nbaSideTab;

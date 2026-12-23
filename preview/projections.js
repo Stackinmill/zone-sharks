@@ -168,11 +168,27 @@
     return esc(team) + ' ' + (home === true ? 'vs' : home === false ? '@' : 'vs') + ' ' + esc(opp);
   }
   var sportHead = { nba: null, nfl: null };
+  var teamLogos = { nba: {}, nfl: {} };
+  function teamLogo(league, ab) {
+    var src = ab && teamLogos[league] && teamLogos[league][ab];
+    return src ? '<img class="zsp-tlogo" src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+  }
+  function matchupLogos(row, d, pmap, league) {
+    var p = pmap[row.slug];
+    var team = row.team || (p && p.team) || '';
+    var opp = row.opponent || (p && p.opponent) || '';
+    var g = gameOf(d, row.game_id || (p && p.game_id));
+    var home = p && typeof p.home === 'boolean' ? p.home : (g ? (g.home === team ? true : (g.away === team ? false : null)) : null);
+    return '<span class="zsp-mu">' + teamLogo(league, team) + '<span>' + esc(team) + '</span><i>' + (home === false ? '@' : 'vs') + '</i>' + teamLogo(league, opp) + '<span>' + esc(opp) + '</span></span>';
+  }
   function loadSportHeads(league) {
     if (sportHead[league]) return;
     sportHead[league] = {};
     fetch(league + '_data.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.players) return;
+      var tl = d.teams || d.teamLogos || {};
+      teamLogos[league] = {};
+      Object.keys(tl).forEach(function (k) { if (tl[k] && tl[k].logo) teamLogos[league][k] = tl[k].logo; });
       var ps = d.players, got = false;
       (Array.isArray(ps) ? ps : Object.keys(ps).map(function (k) { return ps[k]; })).forEach(function (p) {
         if (p && p.slug && p.headshot) { sportHead[league][p.slug] = p.headshot; got = true; }
@@ -313,7 +329,7 @@
       var diff = isNum(r.diff) ? r.diff : (isNum(r.proj) && isNum(r.line) ? r.proj - r.line : null);
       h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(r.slug) + '" data-zsp-market="' + esc(r.prop_type) + '"' + (isNum(r.line) ? ' data-zsp-line="' + r.line + '"' : '') + ' data-zsp-side="' + (side || 'o') + '" tabindex="0"' : '') + '>' +
         '<td class="zsp-rank">' + (i + 1) + '</td>' +
-        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(r, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(r.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchup(r, d, pmap) + (r.position ? ' · ' + esc(r.position) : '') + '</span></div></div></td>' +
+        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(r, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(r.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchupLogos(r, d, pmap, league) + (r.position ? ' · ' + esc(r.position) : '') + '</span></div></div></td>' +
         '<td class="l zsp-market">' + esc(r.label || r.prop_type || '—') + '</td>' +
         '<td class="zsp-num">' + num(r.line) + '</td>' +
         '<td class="zsp-num zsp-proj">' + fmtProj(r.proj) + '</td>' +
@@ -391,8 +407,8 @@
       var open = canOpen(league, p.slug, pmap);
       var row = { slug: p.slug, team: p.team, opponent: p.opponent, game_id: p.game_id };
       h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(p.slug) + '" tabindex="0"' : '') + '>' +
-        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(p, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(p.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchup(row, d, pmap) + (p.position ? ' · ' + esc(p.position) : '') + '</span></div></div></td>' +
-        '<td class="l">' + esc(p.team || '—') + '</td>';
+        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(p, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(p.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchupLogos(row, d, pmap, league) + (p.position ? ' · ' + esc(p.position) : '') + '</span></div></div></td>' +
+        '<td class="l zsp-teamcell">' + (p.team ? teamLogo(league, p.team) + '<span>' + esc(p.team) + '</span>' : '—') + '</td>';
       cols.forEach(function (c) {
         var v = p.stats ? p.stats[c[0]] : null;
         h += '<td class="zsp-num' + (c[0] === key ? ' sorted' : '') + '">' + (isNum(v) ? (Math.round(v * 10) / 10).toFixed(1) : '—') + '</td>';
@@ -428,7 +444,7 @@
     var h = '<div class="zsp-games" role="tablist" aria-label="Games">' +
       '<button type="button" class="zsp-game' + (st.game === 'all' ? ' on' : '') + '" data-zsp-game="all"><b>All Games</b><span>' + (d.games || []).length + ' slate</span></button>';
     (d.games || []).forEach(function (g) {
-      h += '<button type="button" class="zsp-game' + (st.game === g.id ? ' on' : '') + '" data-zsp-game="' + esc(g.id) + '"><b>' + esc(g.away) + ' <i>@</i> ' + esc(g.home) + '</b><span>' + esc(fmtKick(g.kickoff)) + '</span></button>';
+      h += '<button type="button" class="zsp-game' + (st.game === g.id ? ' on' : '') + '" data-zsp-game="' + esc(g.id) + '"><b class="zsp-gm">' + teamLogo(st.league, g.away) + '<span>' + esc(g.away) + '</span><i>@</i>' + teamLogo(st.league, g.home) + '<span>' + esc(g.home) + '</span></b><span>' + esc(fmtKick(g.kickoff)) + '</span></button>';
     });
     return h + '</div>';
   }

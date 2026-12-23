@@ -991,3 +991,97 @@ select#nba-wowy-sel { background-color: var(--zs-nba-bg); color: var(--zs-nba-te
 select#nba-wowy-sel option { background-color: #11151f; color: #edf2f7; }
 .nba-x-pn-c { font-size: 10px; font-weight: 700; fill: #e2e8f0; }
 .nba-x-pv-c { font-size: 11.5px; font-weight: 800; fill: #ffffff; }
+
+/* ===================== ZS29: THE REEF ===================== */
+.reef { margin-top: 14px; border: 1px solid rgba(45, 212, 191, .22); border-radius: 14px; padding: 12px 12px 14px; min-width: 0; max-width: 100%;
+  background: radial-gradient(120% 90% at 0% 0%, rgba(20, 184, 166, .10), transparent 55%), radial-gradient(90% 80% at 100% 100%, rgba(14, 116, 144, .12), transparent 60%), #0b111b; }
+.reef * { box-sizing: border-box; }
+.reef-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 10px; }
+.reef-title { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.reef-fin { width: 26px; height: 21px; color: #2dd4bf; flex: none; filter: drop-shadow(0 0 6px rgba(45,212,191,.45)); }
+.reef h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: .4px; color: #e6fffb;
+  background: linear-gradient(90deg, #5eead4, #67e8f9); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.reef-sub { font-size: 11.5px; color: #7f93a8; letter-spacing: .2px; }
+.reef-grid { display: grid; grid-template-columns: minmax(0, 1.78fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.reef-card { background: rgba(15, 21, 32, .92); border: 1px solid #1d2838; border-radius: 12px; padding: 10px; min-width: 0; display: flex; flex-direction: column; }
+.reef-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.reef-card-title { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 800; color: #e6edf5; min-width: 0; flex-wrap: wrap; }
+.reef-card-title img { width: 20px; height: 20px; object-fit: contain; }
+.reef-card-title small { font-size: 11px; font-weight: 600; color: #7f93a8; }
+.reef-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.reef-pills { display: inline-flex; background: #0a0f18; border: 1px solid #1f2b3c; border-radius: 999px; padding: 2px; gap: 2px; }
+.reef-pills button { border: 0; background: transparent; color: #8fa1b5; font: inherit; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; line-height: 1.2; }
+.reef-pills button:hover { color: #e6edf5; }
+.reef-pills button.on { background: rgba(45, 212, 191, .18); color: #5eead4; box-shadow: inset 0 0 0 1px rgba(45, 212, 191, .45); }
+.reef-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; border: 1px solid #1a2433; border-radius: 9px; }
+.reef-tbl { width: 100%; min-width: max-content; border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.reef-tbl th, .reef-tbl td { padding: 6px 6px; text-align: center; white-space: nowrap; border-bottom: 1px solid rgba(255,255,255,.045); color: #d5dee9; }
+.reef-tbl th { font-size: 10.5px; letter-spacing: .5px; color: #8fa1b5; font-weight: 800; background: #0e1521; position: sticky; top: 0; }
+.reef-tbl th small { display: block; font-size: 9.5px; font-weight: 700; color: #5eead4; letter-spacing: 0; }
+.reef-tbl th.reef-hasline { color: #c7d5e3; }
+.reef-tbl td.l, .reef-tbl th.l { text-align: left; }
+.reef-tbl tbody tr:nth-child(even) td { background-color: rgba(255,255,255,.015); }
+.reef-tbl td.reef-over { background-color: rgba(34, 197, 94, .20) !important; color: #86efac; font-weight: 700; }
+.reef-tbl td.reef-under { background-color: rgba(239, 68, 68, .18) !important; color: #fca5a5; font-weight: 700; }
+.reef-tbl td.reef-push { background-color: rgba(148, 163, 184, .18) !important; color: #e2e8f0; font-weight: 700; }
+.reef-tbl td.reef-w { color: #4ade80; font-weight: 800; }
+.reef-tbl td.reef-l { color: #f87171; font-weight: 800; }
+.reef-yr { font-size: 9px; color: #64748b; margin-left: 2px; }
+.reef-c1 { position: sticky; left: 0; z-index: 2; background-color: #0f1520; }
+.reef-log .reef-c1 { width: 62px; min-width: 62px; max-width: 62px; }
+.reef-c2 { position: sticky; left: 62px; z-index: 2; background-color: #0f1520; box-shadow: 1px 0 0 #1d2838; }
+th.reef-c1, th.reef-c2 { z-index: 3; background-color: #0e1521; }
+.reef-tbl tbody tr td.reef-c1, .reef-tbl tbody tr td.reef-c2 { background-color: #0f1520; }
+.reef-tbl tbody tr:nth-child(even) td.reef-c1, .reef-tbl tbody tr:nth-child(even) td.reef-c2 { background-color: #111824; }
+.reef-tbl tfoot tr td.reef-c1 { background-color: #0c121c !important; }
+.reef-tbl tfoot td { background-color: #0c121c; border-top: 1px solid #223044; border-bottom: 0; font-weight: 800; }
+.reef-tbl tfoot td.reef-c1 { background-color: #0c121c; color: #9fb3c8; font-size: 10.5px; letter-spacing: .5px; }
+.reef-sum td small { font-weight: 600; color: #64748b; font-size: 9.5px; }
+.reef-hr-pill { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; padding: 2px 6px; border-radius: 6px; min-width: 38px; }
+.reef-hr-pill b { font-size: 12px; }
+.reef-hr-pill small { font-size: 9.5px; opacity: .85; }
+.reef-hr-pill.g { background: rgba(34,197,94,.18); color: #4ade80; }
+.reef-hr-pill.a { background: rgba(245,158,11,.16); color: #fbbf24; }
+.reef-hr-pill.r { background: rgba(239,68,68,.16); color: #f87171; }
+.reef-hr-pill.n { color: #64748b; }
+.reef-bl-cell { cursor: pointer; }
+.reef-bl-cell b { display: block; color: #e6fffb; font-size: 12.5px; }
+.reef-bl-cell small { display: block; font-size: 9.5px; white-space: nowrap; }
+.reef-bl-cell small .o { color: #4ade80; }
+.reef-bl-cell small .u { color: #f87171; }
+.reef-bl-cell:hover { outline: 1px solid rgba(45,212,191,.5); outline-offset: -1px; }
+.reef-na { color: #4b5a6e !important; font-weight: 600 !important; }
+.reef-empty { text-align: center !important; color: #7f93a8 !important; padding: 18px 8px !important; }
+.reef-empty-box { color: #7f93a8; font-size: 12px; padding: 18px 8px; text-align: center; }
+.reef-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 7px; font-size: 10.5px; color: #7f93a8; }
+.reef-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.reef-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.reef-legend i.reef-over { background: rgba(34,197,94,.55); }
+.reef-legend i.reef-under { background: rgba(239,68,68,.5); }
+.reef-legend i.reef-push { background: rgba(148,163,184,.5); }
+.reef-def-wrap { overflow-x: auto; max-width: 100%; border: 1px solid #1a2433; border-radius: 9px; }
+.reef-def-tbl { min-width: 0; }
+.reef-def-tbl td, .reef-def-tbl th { padding: 7px 6px; }
+.reef-def-tbl td.reef-stat { white-space: normal; }
+.reef-def-tbl td.reef-stat { font-weight: 700; color: #c7d5e3; }
+.reef-def-tbl th { line-height: 1.2; }
+.reef-tag { font-size: 9px; color: #64748b; font-weight: 600; }
+.reef-note { margin-top: auto; padding-top: 8px; font-size: 10.5px; color: #6f8296; }
+@media (max-width: 1060px) {
+  .reef-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .reef { padding: 10px 8px 12px; }
+  .reef h3 { font-size: 16px; }
+  .reef-sub { font-size: 10.5px; }
+  .reef-card { padding: 8px; }
+  .reef-tbl th, .reef-tbl td { padding: 6px 5px; font-size: 11.5px; }
+  .reef-pills button { padding: 4px 9px; }
+  
+}
+/* Shot zones: Low vol + FG%/Volume toggle */
+.nba-x-pv.nba-x-lowvol { font-size: 14px; fill: #e2e8f0; }
+.nba-x-pv-c.nba-x-lowvol-c { font-size: 9.5px; fill: #e2e8f0; }
+.nba-x-lowvol-t { font-size: 10.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
+.nba-x-rk.n { font-size: 9px; white-space: nowrap; }
+td.nba-sz-vol { color: #5eead4; }
