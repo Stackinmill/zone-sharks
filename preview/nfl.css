@@ -1652,3 +1652,21 @@ th.reef-c1, th.reef-c2 { z-index: 3; background-color: #0e1521; }
   .reef-pills button { padding: 4px 9px; }
   
 }
+
+/* ZS30: Reef right card - opposing-position defense game log */
+.reef-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.reef-dlog .reef-c1 { width: 54px; min-width: 54px; max-width: 54px; }
+.reef-dlog .reef-c2 { left: 54px; min-width: 118px; }
+.reef-dlog td.reef-c2.reef-pl b { font-weight: 700; color: #e6edf5; }
+.reef-dlog td.reef-c2.reef-pl small { font-size: 9.5px; font-weight: 700; color: #7f93a8; margin-left: 3px; }
+.reef-dlog tfoot td.reef-c1 { min-width: 0; }
+.reef-view button { padding: 4px 9px; }
+.reef-dbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: -2px 0 7px; }
+.reef-dbar small { font-size: 11px; font-weight: 600; color: #7f93a8; }
+.reef-dlog .reef-scroll { flex: none; }
+@media (max-width: 1060px) {
+  .reef-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .reef-dlog .reef-c2 { min-width: 104px; }
+}

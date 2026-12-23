@@ -84,6 +84,7 @@
     logCardTab: 'gamelog', // 'gamelog' | 'books'
     szMode: 'fg', // 'fg' | 'vol'
     reefWindow: 'l10', reefLoc: 'all', reefDefSplit: 'season', reefSlug: null,
+    reefDef: null, reefDefLoading: false, reefDefErr: null,
     railModal: false,
     railQuery: '',
     filters: {
@@ -1686,7 +1687,108 @@
       }).join('') + '</tr>';
     return '<div class="reef-scroll"><table class="reef-tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + avgRow + hrRow + blRow + '</tfoot></table></div>';
   }
-  function renderReefNbaDefense(pl, games) {
+  /* ===================== ZS30: REEF RIGHT CARD - opposing-position defense game log (ESPN public box scores) ===================== */
+  const RDEF = { slug: null, view: 'log', win: 'l10', loc: 'all' };
+  function rdefSync(slug) { if (RDEF.slug !== slug) { RDEF.slug = slug; RDEF.view = 'log'; RDEF.win = 'l10'; RDEF.loc = 'all'; } }
+  async function loadReefDef() {
+    if (state.reefDef || state.reefDefLoading || state.reefDefErr) return;
+    state.reefDefLoading = true;
+    try {
+      const r = await fetch('./nba_reef_def.json?t=' + Math.floor(Date.now() / 60000));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.reefDef = await r.json();
+    } catch (e) {
+      state.reefDefErr = e.message || String(e);
+    } finally {
+      state.reefDefLoading = false;
+      if (state.data) render();
+    }
+  }
+  function rdefPos(pl) {
+    const p = String(pl.position || '').toUpperCase();
+    if (['PG', 'SG', 'SF', 'PF', 'C'].includes(p)) return p;
+    if (p === 'G') return 'SG';
+    if (p === 'F') return 'SF';
+    return 'SF';
+  }
+  function rdefRows(pl) {
+    const d = state.reefDef;
+    const t = d && d.teams && d.teams[pl.opponent];
+    let rows = (t && t[rdefPos(pl)]) ? t[rdefPos(pl)].slice() : [];
+    if (RDEF.loc === 'home') rows = rows.filter(r => r.h === 1);
+    else if (RDEF.loc === 'away') rows = rows.filter(r => r.h !== 1);
+    const n = RDEF.win === 'l5' ? 5 : (RDEF.win === 'l15' ? 15 : 10);
+    return rows.slice(0, n);
+  }
+  function rdefLabel() {
+    return RDEF.win.toUpperCase() + (RDEF.loc === 'all' ? '' : ' · ' + (RDEF.loc === 'home' ? 'Home' : 'Away'));
+  }
+  const RDEF_NBA_FIELD = { min: 'min', player_points: 'pts', player_threes: 'tpm', player_rebounds: 'reb', player_assists: 'ast',
+    player_points_rebounds_assists: 'pra', player_steals: 'stl', player_blocks: 'blk' };
+  function renderReefNbaDefLog(pl, rows) {
+    const cols = REEF_NBA_COLS;
+    const lines = {};
+    cols.forEach(c => { lines[c.k] = c.m ? reefLineOf(pl, c.m) : null; });
+    const valOf = (r, c) => reefNum(r[RDEF_NBA_FIELD[c.k]]);
+    const head = '<tr><th class="l reef-c1">DATE</th><th class="l reef-c2">PLAYER</th><th>W/L</th>' +
+      cols.map(c => '<th' + (lines[c.k] != null ? ' class="reef-hasline" title="' + esc(pl.name) + ' line ' + lines[c.k] + '"' : '') + '>' + c.lbl + (lines[c.k] != null ? '<small>' + lines[c.k] + '</small>' : '') + '</th>').join('') + '</tr>';
+    let body = '';
+    if (!rows.length) body = '<tr><td class="reef-empty" colspan="' + (cols.length + 3) + '">No games in this split.</td></tr>';
+    rows.forEach(r => {
+      const w = r.w;
+      body += '<tr><td class="l reef-c1">' + esc(fmtDateShort(r.d)) + '<small class="reef-yr">\'' + String(r.d || '').slice(2, 4) + '</small></td>' +
+        '<td class="l reef-c2 reef-pl" title="' + esc(r.p + ' (' + r.opp + ')') + (r.h === 1 ? ' · ' + esc(pl.opponent) + ' home' : ' · ' + esc(pl.opponent) + ' away') + '"><b>' + esc(r.p) + '</b> <small>' + esc(r.opp) + '</small></td>' +
+        '<td class="' + (w === 1 ? 'reef-w' : (w === 0 ? 'reef-l' : '')) + '">' + (w === 1 ? 'W' : (w === 0 ? 'L' : 'T')) + '</td>' +
+        cols.map(c => { const v = valOf(r, c); return '<td class="' + reefCls(v, lines[c.k]) + '">' + (v == null ? '—' : reefFmt(v)) + '</td>'; }).join('') + '</tr>';
+    });
+    const stats = {};
+    cols.forEach(c => { stats[c.k] = reefColStats(rows.map(r => valOf(r, c)), lines[c.k]); });
+    const avgRow = '<tr class="reef-sum reef-avg"><td class="l reef-c1" colspan="2">AVG</td><td>' + rows.length + ' GP</td>' +
+      cols.map(c => { const a = stats[c.k].avg; return '<td class="' + reefCls(a, lines[c.k]) + '">' + (a == null ? '—' : a.toFixed(1)) + '</td>'; }).join('') + '</tr>';
+    const hrRow = '<tr class="reef-sum reef-hr"><td class="l reef-c1" colspan="2">HIT RATE</td><td><small>Over</small></td>' +
+      cols.map(c => {
+        const st = stats[c.k];
+        if (lines[c.k] == null || st.pct == null) return '<td class="reef-na">—</td>';
+        return '<td><span class="reef-hr-pill ' + reefHrCls(st.pct) + '"><b>' + st.pct + '%</b><small>' + st.hits + '/' + st.dec + '</small></span></td>';
+      }).join('') + '</tr>';
+    const blRow = '<tr class="reef-sum reef-bl"><td class="l reef-c1" colspan="2">BEST LINES</td><td><small>O / U</small></td>' +
+      cols.map(c => {
+        if (!c.m || lines[c.k] == null) return '<td class="reef-na">—</td>';
+        const mk = pl.markets[c.m];
+        return '<td class="reef-bl-cell" data-stat-pill="' + esc(c.m) + '" title="Show ' + esc(propLabel(c.m, mk.label)) + ' on the chart"><b>' + lines[c.k] + '</b><small><span class="o">' + fmtOdds(mk.over_price) + '</span> / <span class="u">' + fmtOdds(mk.under_price) + '</span></small></td>';
+      }).join('') + '</tr>';
+    return '<div class="reef-scroll" data-reef-scroll="def"><table class="reef-tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody><tfoot>' + avgRow + hrRow + blRow + '</tfoot></table></div>';
+  }
+  function renderReefNbaRight(pl, games) {
+    rdefSync(pl.slug);
+    loadReefDef();
+    const pos = rdefPos(pl);
+    const oppTm = (state.data.teams && state.data.teams[pl.opponent]) || {};
+    const logo = oppTm.logo ? '<img src="' + esc(oppTm.logo) + '" alt="' + esc(pl.opponent) + '">' : '';
+    const title = '<div class="reef-card-title">' + logo + '<span>' + esc(pos) + 's vs ' + esc(pl.opponent) + ' Defense</span></div>';
+    const toggle = '<div class="reef-pills reef-view" role="group" aria-label="Defense card view">' +
+      [['log', 'Game Log'], ['ranks', 'Ranks']].map(([k, l]) => '<button type="button" data-rdef-view="' + k + '" class="' + (RDEF.view === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+    if (RDEF.view === 'ranks') {
+      return renderReefNbaDefense(pl, games, toggle);
+    }
+    let inner;
+    if (state.reefDefErr) inner = '<div class="reef-empty-box">Defense game log could not be loaded. Flip to Ranks for the StatRankings view.</div>';
+    else if (!state.reefDef) inner = '<div class="reef-empty-box">Loading ' + esc(pos) + 's vs ' + esc(pl.opponent) + ' game log…</div>';
+    else {
+      const rows = rdefRows(pl);
+      const filters = '<div class="reef-filters reef-dfilters">' +
+        '<div class="reef-pills" role="group" aria-label="Defense log window">' + [['l5', 'L5'], ['l10', 'L10'], ['l15', 'L15']].map(([k, l]) => '<button type="button" data-rdef-win="' + k + '" class="' + (RDEF.win === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+        '<div class="reef-pills" role="group" aria-label="Defense home or away">' + [['all', 'All'], ['home', 'Home'], ['away', 'Away']].map(([k, l]) => '<button type="button" data-rdef-loc="' + k + '" class="' + (RDEF.loc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+        '</div>';
+      inner = '<div class="reef-dbar"><small>' + rows.length + ' game' + (rows.length === 1 ? '' : 's') + ' · ' + esc(rdefLabel()) + ' · opposing ' + esc(pos) + 's</small>' + filters + '</div>' +
+        renderReefNbaDefLog(pl, rows) +
+        '<div class="reef-note">ESPN box scores · opposing primary ' + esc(pos) + ' in each game · W/L = that player\'s team result · Home/Away = ' + esc(pl.opponent) + ' home/away · green/red vs ' + esc(pl.name) + '\'s lines · HIT RATE = share of opposing ' + esc(pos) + 's who cleared his line</div>';
+    }
+    return '<div class="reef-card reef-def reef-dlog">' +
+      '<div class="reef-card-head">' + title + toggle + '</div>' + inner + '</div>';
+  }
+
+  function renderReefNbaDefense(pl, games, toggle) {
     const f = state.fieldIdx;
     const pos = pl.position;
     const win = state.reefDefSplit || 'season';
@@ -1720,9 +1822,9 @@
         '<td class="' + allowCls + '">' + (e && e.value != null ? fmtNum(e.value) : '—') + '</td>' +
         '<td>' + (e && e.rank != null ? '<span class="nba-rk ' + e.cls + '">#' + e.rank + '</span>' : '<span class="reef-na">—</span>') + '</td></tr>';
     });
-    return '<div class="reef-card reef-def">' +
+    return '<div class="reef-card reef-def reef-dlog">' +
       '<div class="reef-card-head"><div class="reef-card-title">' + (oppTm.logo ? '<img src="' + esc(oppTm.logo) + '" alt="' + esc(pl.opponent) + '">' : '') +
-      '<span>' + esc(pos) + 's vs ' + esc(pl.opponent) + ' Defense</span></div>' + seg + '</div>' +
+      '<span>' + esc(pos) + 's vs ' + esc(pl.opponent) + ' Defense</span></div>' + (toggle || '') + seg + '</div>' +
       '<div class="reef-def-wrap"><table class="reef-tbl reef-def-tbl"><thead><tr><th class="l">STAT</th><th>LINE</th><th>AVG<br><small>' + esc(reefWinLabel()) + '</small></th><th>ALLOWED/G<br><small>' + esc(pos) + 's</small></th><th>RANK</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="reef-note">StatRankings DvP · #1 = softest matchup · AVG follows the Reef log filters</div></div>';
   }
@@ -1739,11 +1841,11 @@
       renderReefNbaLog(pl, games) +
       '<div class="reef-legend"><span><i class="reef-over"></i>Over line</span><span><i class="reef-under"></i>Under line</span><span><i class="reef-push"></i>Push</span><span>Tap a Best Lines cell to load that prop</span></div></div>';
     return '<section class="reef" id="nba-reef" aria-label="The Reef">' + reefHeadHtml('NBA') +
-      '<div class="reef-grid">' + left + renderReefNbaDefense(pl, games) + '</div></section>';
+      '<div class="reef-grid">' + left + renderReefNbaRight(pl, games) + '</div></section>';
   }
   function reefHeadHtml() {
     return '<div class="reef-head"><div class="reef-title"><svg class="reef-fin" viewBox="0 0 40 32" aria-hidden="true"><path d="M3 29 C9 20 13 6 22 2 C20 12 24 18 31 22 C34 24 36 26 37 29 Z" fill="currentColor"></path><path d="M14 29 C18 25 24 24 31 26 C27 28 22 29 14 29 Z" fill="currentColor" opacity=".55"></path></svg>' +
-      '<h3>The Reef</h3><span class="reef-sub">Shark log &amp; matchup waters · StatRankings</span></div></div>';
+      '<h3>The Reef</h3><span class="reef-sub">Shark log &amp; matchup waters · StatRankings + ESPN box scores</span></div></div>';
   }
 
   /* ===================== ZS28: NBA EXTRAS (play types, shot zones, drives, clutch, minutes, with/without, quarter splits, stocks) ===================== */
@@ -2949,6 +3051,12 @@
     if (reefWinBtn) { state.reefWindow = reefWinBtn.dataset.reefWin; render(); return; }
     const reefLocBtn = t.closest('[data-reef-loc]');
     if (reefLocBtn) { state.reefLoc = reefLocBtn.dataset.reefLoc; render(); return; }
+    const rdefViewBtn = t.closest('[data-rdef-view]');
+    if (rdefViewBtn) { RDEF.view = rdefViewBtn.dataset.rdefView === 'ranks' ? 'ranks' : 'log'; render(); return; }
+    const rdefWinBtn = t.closest('[data-rdef-win]');
+    if (rdefWinBtn) { RDEF.win = rdefWinBtn.dataset.rdefWin; render(); return; }
+    const rdefLocBtn = t.closest('[data-rdef-loc]');
+    if (rdefLocBtn) { RDEF.loc = rdefLocBtn.dataset.rdefLoc; render(); return; }
     const reefDvpBtn = t.closest('[data-reef-dvp]');
     if (reefDvpBtn) { state.reefDefSplit = reefDvpBtn.dataset.reefDvp; render(); return; }
     const sideTabBtn = t.closest('[data-nba-side-tab]');

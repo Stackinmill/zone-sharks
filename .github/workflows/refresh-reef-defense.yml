@@ -1,0 +1,41 @@
+name: Refresh Reef defense game logs
+
+on:
+  schedule:
+    - cron: '15 11 * * *' # 6:15 AM ET (EST) daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-reef-defense
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build Reef defense logs from ESPN public box scores
+        run: python3 scripts/build_reef_defense_logs.py
+
+      - name: Commit and push if changed
+        run: |
+          if git diff --quiet -- preview/nba_reef_def.json preview/nfl_reef_def.json; then
+            echo "No changes."
+            exit 0
+          fi
+          git config user.name "Zone Sharks Bot"
+          git config user.email "Stackinmill@users.noreply.github.com"
+          git add preview/nba_reef_def.json preview/nfl_reef_def.json
+          git commit -m "Refresh Reef defense game logs (ESPN public box scores)"
+          git pull --rebase origin main
+          git push origin HEAD:main
