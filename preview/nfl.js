@@ -2555,6 +2555,7 @@ function loadWx(){
         delete p.log;
       });
       WX = d; WX_LOADING = false;
+      wxbLoad();
       if(ST.view === 'weather') render();
     })
     .catch(err => { WX_LOADING = false; WX_ERR = String(err); if(ST.view === 'weather') render(); });
@@ -2828,7 +2829,9 @@ function wxChartHtml(p, def, S, width){
     const over = v > line;
     const yy = y(v), bh = Math.max(1, padT + plotH - yy);
     const tip = g.d + ' ' + (g.ha === 'H' ? 'vs ' : '@ ') + g.opp + ' · ' + def[1] + ' ' + v + ' · ' + wxCondLabel(g) + (wxIsIndoor(g) ? '' : ' · wind ' + (g.wind === null ? '?' : g.wind + ' mph')) + ' · ' + (g.temp === null ? '?°' : g.temp + '°F');
-    s += '<g class="wx-bar"><title>' + esc(tip) + '</title>' +
+    const gid = g.gid || '';
+    s += '<g class="wx-bar wx-bar-click" data-wx-gid="' + esc(gid) + '" role="button" tabindex="0" aria-label="' + esc(tip + ' · open full game box score') + '"><title>' + esc(tip + ' · Tap for full box score') + '</title>' +
+      '<rect class="wx-bar-hit" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (H - padT).toFixed(1) + '"/>' +
       '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yy.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="' + Math.min(4, bw / 3).toFixed(1) + '" class="' + (over ? 'wx-over' : 'wx-under') + '"/>';
     if(showVals) s += '<text x="' + cx.toFixed(1) + '" y="' + (yy - 4).toFixed(1) + '" class="wx-val ' + (over ? 'o' : 'u') + '" text-anchor="middle">' + v + '</text>';
     s += '</g>';
@@ -2868,7 +2871,7 @@ function wxTableHtml(p, def, S){
   const head = '<tr><th>Date</th><th>Season</th><th>Opp</th><th>Venue</th><th>Wind</th><th>Temp</th><th>Condition</th>' + defs.map(d => '<th class="num' + (d[0] === def[0] ? ' sel' : '') + '">' + esc(d[1]) + '</th>').join('') + '</tr>';
   const rows = games.map(g => {
     const v = Number(g[def[0]] || 0);
-    return '<tr>' +
+    return '<tr class="wx-row-click" data-wx-gid="' + esc(g.gid || '') + '" tabindex="0" role="button" title="Open full game box score">' +
       '<td class="nw">' + esc(g.d) + '</td>' +
       '<td class="nw">' + g.s + ' · ' + (g.pt ? 'P' : 'W') + g.w + '</td>' +
       '<td class="nw">' + (g.ha === 'H' ? 'vs ' : '@ ') + esc(g.opp) + '</td>' +
@@ -2892,12 +2895,14 @@ function wxResultsHtml(p, def){
     '<div class="wx-card wx-chart-card">' +
       '<div class="wx-card-head"><span class="wx-card-title">Game Log · ' + esc(def[1]) + '</span>' +
         '<span class="wx-legend"><i class="o"></i>Over ' + esc(WXD.line) + '<i class="u"></i>Under<i class="lp"></i>Prop line<i class="la"></i>Filtered avg</span>' +
-        '<span class="wx-card-count" id="wx-chart-count">' + S.m.n + ' games · ' + esc(wxFilterLabel()) + '</span></div>' +
+        '<span class="wx-card-count" id="wx-chart-count">' + S.m.n + ' games · ' + esc(wxFilterLabel()) + '</span>' +
+        '<span class="wx-box-cue">👆 Tap any bar or game row for full two-team box score</span></div>' +
       '<div class="wx-chart" id="wx-chart">' + wxChartHtml(p, def, S, wxChartWidth()) + '</div>' +
       '<div class="wx-chart-note">Oldest → newest (left to right). Wind shown in mph under each bar; teal = 15+ mph.</div>' +
     '</div>' +
     '<div class="wx-card">' +
-      '<div class="wx-card-head"><span class="wx-card-title">Matching Game Log</span><span class="wx-card-count" id="wx-tbl-count">' + S.m.n + ' games</span></div>' +
+      '<div class="wx-card-head"><span class="wx-card-title">Matching Game Log</span><span class="wx-card-count" id="wx-tbl-count">' + S.m.n + ' games</span>' +
+        '<span class="wx-box-cue">👆 Tap any game row for full two-team box score</span></div>' +
       '<div class="wx-tbl-wrap" id="wx-tbl">' + wxTableHtml(p, def, S) + '</div>' +
     '</div>';
 }
@@ -2953,6 +2958,13 @@ function wxSelectPlayer(slug){
 }
 function wxBindResults(root){
   root.querySelectorAll('#wx-results [data-wx-reset]').forEach(b => { b.onclick = wxReset; });
+  root.querySelectorAll('#wx-results [data-wx-gid]').forEach(el => {
+    if(!el.getAttribute('data-wx-gid')) return;
+    el.addEventListener('click', ev => { ev.stopPropagation(); wxbOpen(el.getAttribute('data-wx-gid')); });
+    el.addEventListener('keydown', ev => {
+      if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); wxbOpen(el.getAttribute('data-wx-gid')); }
+    });
+  });
 }
 let wxResizeBound = false;
 function bindWeather(root){
@@ -3006,5 +3018,195 @@ function bindWeather(root){
 function wxBindPicks(lab){
   lab.querySelectorAll('[data-wx-pick]').forEach(b => { b.onclick = () => wxSelectPlayer(b.dataset.wxPick); });
 }
+
+
+/* ==========================================================================
+   NFL Weather — Full Game Box Score panel (click any chart bar / game-log row)
+   Data: nfl_weather_boxes.json (nflverse weekly player stats + games.csv), lazy-loaded.
+   ========================================================================== */
+let WXB = null, WXB_P = null, WXB_ERR = null;
+const WXBS = { gid: null, side: 'both', from: null, slug: null, scrollY: 0 };
+function wxbLoad(){
+  if(WXB) return Promise.resolve(WXB);
+  if(WXB_P) return WXB_P;
+  WXB_ERR = null;
+  WXB_P = fetch('nfl_weather_boxes.json', { cache: 'default' })
+    .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => { WXB = d; return d; })
+    .catch(err => { WXB_P = null; WXB_ERR = String(err && err.message || err); throw err; });
+  return WXB_P;
+}
+function wxbNorm(n){
+  return String(n || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[.'\u2019]/g, '').replace(/[^a-z ]/g, ' ').replace(/\b(jr|sr|ii|iii|iv|v)\b/g, ' ').split(/\s+/).filter(Boolean).join(' ');
+}
+let WXB_NAME_IX = null;
+function wxbSlugFor(name, team){
+  if(!WX) return null;
+  if(!WXB_NAME_IX){
+    WXB_NAME_IX = {};
+    Object.keys(WX.players).forEach(sl => {
+      const q = WX.players[sl];
+      if(!(q.games || []).length) return;
+      const k = wxbNorm(q.name);
+      (WXB_NAME_IX[k] = WXB_NAME_IX[k] || []).push(sl);
+    });
+  }
+  const c = WXB_NAME_IX[wxbNorm(name)] || [];
+  if(!c.length) return null;
+  if(c.length === 1) return c[0];
+  return c.find(sl => (WX.players[sl].games || []).some(g => g.tm === team)) || c[0];
+}
+function wxbTeamName(t){
+  try { return (DATA && DATA.teamLogos && DATA.teamLogos[t] && DATA.teamLogos[t].name) || t; } catch(e){ return t; }
+}
+function wxbRoofBadge(g){
+  return { outdoors: 'Outdoors', open: 'Retractable · open', closed: 'Retractable · closed', dome: 'Dome' }[g.roof] || (g.roof || '');
+}
+function wxbIndoor(g){ return g.cond === 'dome' || g.roof === 'dome' || g.roof === 'closed'; }
+function wxbLongDate(d){
+  const dt = new Date(String(d) + 'T12:00:00');
+  if(isNaN(dt)) return d;
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+function wxbWeatherBadges(g){
+  const b = [];
+  if(wxbIndoor(g)){
+    b.push('<span class="wxb-badge dome">🏟️ ' + (g.roof === 'closed' ? 'Roof closed' : 'Dome') + '</span>');
+    if(g.temp !== null && g.temp !== undefined) b.push('<span class="wxb-badge">🌡️ ' + g.temp + '°F</span>');
+    b.push('<span class="wxb-badge">💨 0 mph wind</span>');
+    return b.join('');
+  }
+  const ic = { rain: '🌧️', snow: '❄️', cloudy: '☁️', clear: '☀️' }[g.cond] || '🌤️';
+  const raw = (g.cond_txt || '').split(' · ')[0] || ({ rain: 'Rain', snow: 'Snow', cloudy: 'Cloudy', clear: 'Clear' }[g.cond] || 'Outdoor');
+  b.push('<span class="wxb-badge c-' + esc(g.cond) + '">' + ic + ' ' + esc(raw) + '</span>');
+  b.push('<span class="wxb-badge' + (g.wind >= 15 ? ' windy' : '') + '">💨 ' + (g.wind === null || g.wind === undefined ? 'Wind n/a' : g.wind + ' mph wind') + '</span>');
+  b.push('<span class="wxb-badge">🌡️ ' + (g.temp === null || g.temp === undefined ? 'Temp n/a' : g.temp + '°F') + '</span>');
+  return b.join('');
+}
+function wxbPosBadge(pos){
+  const p = String(pos || '').toUpperCase();
+  const cls = { QB: 'qb', RB: 'rb', FB: 'rb', WR: 'wr', TE: 'te' }[p] || 'oth';
+  return '<span class="wxb-pos p-' + cls + '">' + esc(p || '—') + '</span>';
+}
+function wxbNameCell(row, team){
+  const name = row[0];
+  const cur = WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
+  const isCur = cur && wxbNorm(name) === cur;
+  const slug = wxbSlugFor(name, team);
+  const inner = slug && slug !== WXBS.slug
+    ? '<button type="button" class="wxb-name-btn" data-wxb-jump="' + esc(slug) + '" title="Open ' + esc(name) + ' in the Weather tab">' + esc(name) + '</button>'
+    : '<span class="wxb-name-txt">' + esc(name) + '</span>';
+  return '<td class="wxb-nm' + (isCur ? ' cur' : '') + '">' + inner + (isCur ? '<span class="wxb-cur-tag">Selected</span>' : '') + '</td>';
+}
+function wxbTable(title, cols, rows, team, hiIdx){
+  const head = '<tr><th class="wxb-nm">Player</th><th>Pos</th>' + cols.map(c => '<th class="num">' + c + '</th>').join('') + '</tr>';
+  let body;
+  if(!rows || !rows.length){
+    body = '<tr><td class="wxb-none" colspan="' + (cols.length + 2) + '">None recorded</td></tr>';
+  } else {
+    body = rows.map(r => {
+      const cur = WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
+      const isCur = cur && wxbNorm(r[0]) === cur;
+      return '<tr' + (isCur ? ' class="cur"' : '') + '>' + wxbNameCell(r, team) + '<td>' + wxbPosBadge(r[1]) + '</td>' +
+        r.slice(2).map((v, i) => '<td class="num' + (i + 2 === hiIdx ? ' hi' : '') + '">' + esc(v) + '</td>').join('') + '</tr>';
+    }).join('');
+  }
+  return '<div class="wxb-tbl-block"><div class="wxb-tbl-title">' + title + '<small>' + (rows ? rows.length : 0) + '</small></div>' +
+    '<table class="wxb-tbl"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+}
+function wxbTeamHtml(g, team){
+  const t = (g.teams && g.teams[team]) || { pass: [], rush: [], rec: [] };
+  const logo = wxTeamLogo(team);
+  const isAway = team === g.away;
+  const score = isAway ? g.away_score : g.home_score;
+  const other = isAway ? g.home_score : g.away_score;
+  const won = score !== null && other !== null && score > other;
+  return '<section class="wxb-team" data-wxb-team="' + esc(team) + '">' +
+    '<div class="wxb-team-head">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') +
+      '<div class="wxb-team-id"><div class="wxb-team-name">' + esc(wxbTeamName(team)) + '</div><div class="wxb-team-sub">' + (isAway ? 'Away' : 'Home') + '</div></div>' +
+      '<div class="wxb-team-score' + (won ? ' won' : '') + '">' + (score === null || score === undefined ? '—' : score) + '</div></div>' +
+    wxbTable('Passing', ['CMP', 'ATT', 'YDS', 'TD', 'INT'], t.pass, team, 4) +
+    wxbTable('Rushing', ['ATT', 'YDS', 'TD'], t.rush, team, 3) +
+    wxbTable('Receiving', ['REC', 'TGT', 'YDS', 'TD'], t.rec, team, 4) +
+  '</section>';
+}
+function wxbPanelHtml(){
+  const gid = WXBS.gid;
+  if(!WXB){
+    return '<div class="wxb-loading">' + (WXB_ERR ? 'Box score data failed to load (' + esc(WXB_ERR) + '). <button type="button" class="wx-pill" data-wxb-retry="1">Retry</button>' : 'Loading full game box score…') + '</div>';
+  }
+  const g = WXB.games[gid];
+  if(!g) return '<div class="wxb-loading">No box score found for ' + esc(gid) + '.</div>';
+  const aL = wxTeamLogo(g.away), hL = wxTeamLogo(g.home);
+  const sel = WX && WX.players[WXBS.slug];
+  const sideBtn = (k, lbl) => '<button type="button" class="wxb-side' + (WXBS.side === k ? ' on' : '') + '" data-wxb-side="' + esc(k) + '">' + lbl + '</button>';
+  const teams = WXBS.side === 'both' ? [g.away, g.home] : [WXBS.side === 'away' ? g.away : g.home];
+  return '<div class="wxb-head">' +
+      '<div class="wxb-kicker">📋 Full Game Box Score · ' + esc(g.s) + ' ' + (g.pt ? 'Playoffs' : 'Week ' + esc(g.w)) + '</div>' +
+      '<div class="wxb-score">' +
+        '<span class="wxb-sc-team">' + (aL ? '<img src="' + esc(aL) + '" alt="">' : '') + '<b>' + esc(g.away) + '</b> <span class="wxb-sc-n' + (g.away_score > g.home_score ? ' won' : '') + '">' + esc(g.away_score) + '</span></span>' +
+        '<span class="wxb-sc-at">@</span>' +
+        '<span class="wxb-sc-team"><span class="wxb-sc-n' + (g.home_score > g.away_score ? ' won' : '') + '">' + esc(g.home_score) + '</span> <b>' + esc(g.home) + '</b>' + (hL ? '<img src="' + esc(hL) + '" alt="">' : '') + '</span>' +
+      '</div>' +
+      '<div class="wxb-sub">' + esc(wxbLongDate(g.d)) + (g.stadium ? ' · ' + esc(g.stadium) : '') + (wxbRoofBadge(g) ? ' · <span class="wxb-roof">' + esc(wxbRoofBadge(g)) + '</span>' : '') + '</div>' +
+      '<div class="wxb-badges">' + wxbWeatherBadges(g) + '</div>' +
+      (sel ? '<div class="wxb-sel-note">Viewing from <b>' + esc(sel.name) + '</b>’s weather log · highlighted in teal</div>' : '') +
+    '</div>' +
+    '<div class="wxb-sides" role="tablist">' + sideBtn('both', 'Both Teams') + sideBtn('away', esc(g.away)) + sideBtn('home', esc(g.home)) + '</div>' +
+    '<div class="wxb-body' + (WXBS.side === 'both' ? ' both' : ' single') + '">' + teams.map(t => wxbTeamHtml(g, t)).join('') + '</div>' +
+    '<div class="wxb-foot">Box scores: nflverse weekly player stats · Scores, stadium &amp; roof: nflverse schedules · Weather: nflverse game weather. Tap a player name to open their Weather tab.</div>';
+}
+function wxbRenderPanel(){
+  const panel = document.getElementById('wxb-panel');
+  if(!panel) return;
+  const body = panel.querySelector('#wxb-content');
+  const keepScroll = body ? body.scrollTop : 0;
+  if(body){ body.innerHTML = wxbPanelHtml(); body.scrollTop = keepScroll; }
+  wxbBindPanel(panel);
+}
+function wxbBindPanel(panel){
+  panel.querySelectorAll('[data-wxb-side]').forEach(b => { b.onclick = () => { WXBS.side = b.dataset.wxbSide; wxbRenderPanel(); }; });
+  panel.querySelectorAll('[data-wxb-jump]').forEach(b => { b.onclick = () => { const sl = b.dataset.wxbJump; wxbClose(true); wxSelectPlayer(sl); window.scrollTo(0, 0); }; });
+  const rt = panel.querySelector('[data-wxb-retry]');
+  if(rt) rt.onclick = () => { wxbLoad().then(wxbRenderPanel, wxbRenderPanel); wxbRenderPanel(); };
+}
+function wxbOpen(gid){
+  if(!gid) return;
+  WXBS.gid = gid; WXBS.side = 'both'; WXBS.slug = WXD.slug;
+  WXBS.from = document.activeElement;
+  let back = document.getElementById('wxb-back');
+  if(!back){
+    back = document.createElement('div');
+    back.id = 'wxb-back';
+    back.className = 'wxb-back';
+    back.innerHTML = '<div class="wxb-panel" id="wxb-panel" role="dialog" aria-modal="true" aria-label="Full game box score" tabindex="-1">' +
+      '<button type="button" class="wxb-close" id="wxb-close" aria-label="Close box score">✕</button>' +
+      '<div class="wxb-content" id="wxb-content"></div></div>';
+    document.body.appendChild(back);
+    back.addEventListener('click', ev => { if(ev.target === back) wxbClose(); });
+    back.querySelector('#wxb-close').addEventListener('click', () => wxbClose());
+  }
+  back.hidden = false;
+  document.documentElement.classList.add('wxb-lock');
+  wxbRenderPanel();
+  const panel = back.querySelector('#wxb-panel');
+  try { panel.focus({ preventScroll: true }); } catch(e){ panel.focus(); }
+  if(!WXB){
+    wxbLoad().then(() => { if(WXBS.gid === gid) wxbRenderPanel(); }, () => { if(WXBS.gid === gid) wxbRenderPanel(); });
+  }
+}
+function wxbClose(skipFocus){
+  const back = document.getElementById('wxb-back');
+  if(!back || back.hidden) return;
+  back.hidden = true;
+  WXBS.gid = null;
+  document.documentElement.classList.remove('wxb-lock');
+  if(!skipFocus && WXBS.from && WXBS.from.focus){ try { WXBS.from.focus({ preventScroll: true }); } catch(e){} }
+}
+document.addEventListener('keydown', ev => {
+  if(ev.key === 'Escape' && WXBS.gid){ ev.preventDefault(); ev.stopPropagation(); wxbClose(); }
+}, true);
+window.addEventListener('hashchange', () => { if(WXBS.gid && ST.view !== 'weather') wxbClose(true); });
 
 })();

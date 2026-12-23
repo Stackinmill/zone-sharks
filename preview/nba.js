@@ -466,6 +466,7 @@
     if (location.hash !== h) history.replaceState(null, '', h);
     if (h === '#nba' && state.subtab === 'defensive') history.replaceState(null, '', '#nba/defensive');
     if (h === '#nba' && state.subtab === 'projections') history.replaceState(null, '', '#nba/projections');
+    if (h === '#nba' && state.subtab === 'quarters') history.replaceState(null, '', '#nba/quarters');
   }
 
   function parseSubHash(sub) {
@@ -477,6 +478,11 @@
     const clean = String(sub).replace(/^\/+/, '');
     if (clean === 'defensive') {
       state.subtab = 'defensive';
+      return;
+    }
+    if (clean === 'quarters') {
+      state.subtab = 'quarters';
+      state.view = 'grid';
       return;
     }
     if (clean === 'projections') {
@@ -516,7 +522,7 @@
     return '#nba/' + params.toString();
   }
   let projReturn = false;
-  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : (state.subtab === 'projections' ? '#nba/projections' : '#nba'); }
+  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : (state.subtab === 'projections' ? '#nba/projections' : (state.subtab === 'quarters' ? '#nba/quarters' : '#nba')); }
 
   function openPlayer(slug, propType, side, customLine) {
     if (!state.data || !state.data.players[slug]) return;
@@ -3042,6 +3048,354 @@
   }
   let prevPanelScroll = 0, prevChartScroll = 0, focusKey = null;
   let chartScrollKey = null, prevChartScrollKey = null, prevPanelHad = false;
+  // ===================== ZS34: NBA "Every Quarter" tab (#nba/quarters) =====================
+  const EQ = {
+    data: null, loading: false, err: null, tried: false,
+    thr: 3, win: 'l10', game: 'all', q: '', minGp: 0,
+    sortKey: 'all', sortDir: -1, open: {},
+  };
+  const EQ_WINS = [['season', 'Season', 0], ['l10', 'L10', 10], ['l5', 'L5', 5]];
+
+  async function loadQuarters() {
+    if (EQ.data || EQ.loading || EQ.tried) return;
+    EQ.loading = true;
+    try {
+      const r = await fetch('./nba_quarters.json?t=' + Math.floor(Date.now() / 60000));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      EQ.data = await r.json();
+      EQ.err = null;
+    } catch (e) {
+      EQ.err = e.message || String(e);
+    } finally {
+      EQ.loading = false;
+      EQ.tried = true;
+      if (state.data) render();
+    }
+  }
+
+  function eqWinLabel() { const w = EQ_WINS.find(x => x[0] === EQ.win); return w ? w[1] : 'L10'; }
+
+  // Quarter outcome vs threshold: 'hit' | 'miss' | 'unk' (NBA.com missing that quarter row)
+  function eqQState(g, i, thr) {
+    const fl = g.flags;
+    if (fl && fl.length) {
+      for (const f of fl) {
+        const qs = Array.isArray(f.q) ? f.q : [f.q];
+        if (qs.indexOf(i + 1) >= 0) {
+          if (qs.length === 1 && f.pts_max != null && f.pts_max < thr) return 'miss';
+          if (qs.length > 1 && f.pts_max != null && f.pts_max < thr) return 'miss';
+          return 'unk';
+        }
+      }
+    }
+    return (g.q[i] || 0) >= thr ? 'hit' : 'miss';
+  }
+  function eqAllState(g, thr) {
+    let unk = false;
+    for (let i = 0; i < 4; i++) {
+      const s = eqQState(g, i, thr);
+      if (s === 'miss') return 'miss';
+      if (s === 'unk') unk = true;
+    }
+    return unk ? 'unk' : 'hit';
+  }
+
+  function eqWindowGames(slug) {
+    const p = EQ.data && EQ.data.players && EQ.data.players[slug];
+    if (!p) return [];
+    const games = p.games || [];
+    const w = EQ_WINS.find(x => x[0] === EQ.win);
+    const n = w ? w[2] : 10;
+    return n ? games.slice(Math.max(0, games.length - n)) : games.slice();
+  }
+
+  function eqStats(slug, thr) {
+    const games = eqWindowGames(slug);
+    const qh = [0, 0, 0, 0], qn = [0, 0, 0, 0], qpts = [0, 0, 0, 0], qmin = [0, 0, 0, 0];
+    let hits = 0, n = 0;
+    games.forEach(g => {
+      const a = eqAllState(g, thr);
+      if (a !== 'unk') { n++; if (a === 'hit') hits++; }
+      for (let i = 0; i < 4; i++) {
+        const s = eqQState(g, i, thr);
+        if (s !== 'unk') { qn[i]++; if (s === 'hit') qh[i]++; }
+        qpts[i] += g.q[i] || 0;
+        qmin[i] += g.m[i] || 0;
+      }
+    });
+    const gp = games.length;
+    // current streak: consecutive most-recent games hitting all 4 quarters
+    let streak = 0;
+    for (let k = games.length - 1; k >= 0; k--) {
+      if (eqAllState(games[k], thr) === 'hit') streak++; else break;
+    }
+    return {
+      gp, hits, n, pct: n ? hits / n * 100 : null,
+      qh, qn, qpct: qn.map((x, i) => x ? qh[i] / x * 100 : null),
+      qavg: qpts.map(v => gp ? v / gp : null), qmin: qmin.map(v => gp ? v / gp : null),
+      streak, games,
+    };
+  }
+
+  function eqRows() {
+    const d = state.data;
+    const rows = [];
+    Object.keys(d.players || {}).forEach(slug => {
+      const pl = d.players[slug];
+      if (EQ.game !== 'all' && pl.game_id !== EQ.game) return;
+      if (EQ.q) {
+        const hay = (pl.name + ' ' + pl.team + ' ' + (pl.opponent || '')).toLowerCase();
+        if (!hay.includes(EQ.q.toLowerCase())) return;
+      }
+      const has = !!(EQ.data && EQ.data.players && EQ.data.players[slug]);
+      const st = has ? eqStats(slug, EQ.thr) : null;
+      if (EQ.minGp && (!st || st.gp < EQ.minGp)) return;
+      rows.push({ slug, pl, st });
+    });
+    const key = EQ.sortKey, dir = EQ.sortDir;
+    const val = r => {
+      if (!r.st) return null;
+      if (key === 'all') return r.st.pct;
+      if (key === 'streak') return r.st.streak;
+      if (key === 'gp') return r.st.gp;
+      const m = /^q([1-4])$/.exec(key);
+      if (m) return r.st.qpct[+m[1] - 1];
+      return r.st.pct;
+    };
+    rows.sort((a, b) => {
+      if (key === 'name') return dir * a.pl.name.localeCompare(b.pl.name);
+      const va = val(a), vb = val(b);
+      if (va == null && vb == null) return a.pl.name.localeCompare(b.pl.name);
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      if (va !== vb) return dir * (va - vb);
+      if (key === 'all' && a.st.hits !== b.st.hits) return b.st.hits - a.st.hits;
+      if (a.st.n !== b.st.n) return b.st.n - a.st.n;
+      return a.pl.name.localeCompare(b.pl.name);
+    });
+    return rows;
+  }
+
+  function eqRateCls(pct) {
+    if (pct == null) return 'na';
+    if (pct >= 60) return 'hi';
+    if (pct >= 40) return 'mid';
+    if (pct >= 20) return 'low';
+    return 'zero';
+  }
+  function eqPctTxt(pct) { return pct == null ? '—' : Math.round(pct) + '%'; }
+
+  function eqSortArrow(k) {
+    if (EQ.sortKey !== k) return '';
+    return '<span class="nba-eq-arrow">' + (EQ.sortDir < 0 ? '▼' : '▲') + '</span>';
+  }
+
+  function eqDetailHtml(r) {
+    const st = r.st, pl = r.pl, thr = EQ.thr;
+    const games = st.games.slice().reverse(); // newest first
+    let rows = '';
+    games.forEach(g => {
+      const a = eqAllState(g, thr);
+      let cells = '';
+      for (let i = 0; i < 4; i++) {
+        const s = eqQState(g, i, thr);
+        const fl = s === 'unk';
+        cells += '<td class="nba-eq-qc ' + (s === 'hit' ? 'hit' : (s === 'miss' ? 'miss' : 'unk')) + '">' +
+          '<b>' + (fl ? '?' : (g.q[i] || 0)) + '</b><small>' + (g.m[i] ? Number(g.m[i]).toFixed(1) : '0') + 'm</small></td>';
+      }
+      const dt = fmtDateShort(g.d);
+      rows += '<tr><td class="nba-eq-gd">' + esc(dt) + '</td>' +
+        '<td class="nba-eq-go">' + (g.ha === 'A' ? '@' : 'vs') + ' ' + esc(g.opp) + '</td>' +
+        cells +
+        '<td class="nba-eq-gt">' + g.tot + '</td>' +
+        '<td class="nba-eq-gb"><span class="nba-eq-badge ' + (a === 'hit' ? 'hit' : (a === 'miss' ? 'miss' : 'unk')) + '">' + (a === 'hit' ? 'HIT' : (a === 'miss' ? 'MISS' : 'N/A')) + '</span></td></tr>';
+    });
+    const mk = pl.markets && pl.markets.player_points;
+    const matchup = (pl.home ? 'vs ' : '@ ') + (pl.opponent || '');
+    return '<div class="nba-eq-card" id="nba-eq-card-' + esc(r.slug) + '">' +
+      '<div class="nba-eq-card-h">' +
+      '<span class="nba-av nba-eq-card-av" style="--ring-col:' + teamColor(pl.team) + '"><img crossorigin="anonymous" src="' + esc(pl.headshot || '') + '" alt="' + esc(pl.name) + '"></span>' +
+      '<div class="nba-eq-card-t"><div class="nba-eq-card-name">' + esc(pl.name) + '</div>' +
+      '<div class="nba-eq-card-sub">' + esc(pl.team) + ' · ' + esc(pl.position || '') + ' · Tonight ' + esc(matchup) + (mk && mk.line != null ? ' · Pts line ' + mk.line : '') + '</div>' +
+      '<div class="nba-eq-card-readout">Score <b>' + thr + '+ PTS</b> in Every Quarter · <b>' + esc(eqWinLabel()) + '</b></div></div>' +
+      '<div class="nba-eq-card-rate ' + eqRateCls(st.pct) + '"><b>' + eqPctTxt(st.pct) + '</b><small>' + st.hits + '/' + st.n + ' all 4 Q</small></div>' +
+      '<button type="button" class="nba-eq-copy no-capture" data-eq-copy="' + esc(r.slug) + '">⧉ Copy Image</button>' +
+      '<button type="button" class="nba-eq-close no-capture" data-eq-close="' + esc(r.slug) + '" aria-label="Close">✕</button>' +
+      '</div>' +
+      '<div class="nba-eq-card-sum">' +
+      [0, 1, 2, 3].map(i => '<span class="nba-eq-qs"><i>Q' + (i + 1) + '</i> <b class="' + eqRateCls(st.qpct[i]) + '">' + eqPctTxt(st.qpct[i]) + '</b> <small>' + st.qh[i] + '/' + st.qn[i] + ' · ' + (st.qavg[i] == null ? '—' : st.qavg[i].toFixed(1)) + ' pts · ' + (st.qmin[i] == null ? '—' : st.qmin[i].toFixed(1)) + ' min</small></span>').join('') +
+      '<span class="nba-eq-qs"><i>Streak</i> <b>' + st.streak + '</b> <small>straight all-4 games</small></span>' +
+      '</div>' +
+      '<div class="nba-eq-gt-wrap"><table class="nba-eq-grid"><thead><tr><th>Date</th><th>Opp</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Tot</th><th>All 4</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="8" class="nba-eq-none">No 2026-27 games in this window</td></tr>') +
+      '</tbody></table></div>' +
+      '<div class="nba-eq-card-f">Green = ' + thr + '+ points in that quarter · Red = under ' + thr + ' (0 if he sat that quarter) · small text = minutes · Q1–Q4 only (OT excluded) · Official NBA.com ' + esc((EQ.data && EQ.data.season) || '2026-27') + ' · Zone Sharks</div>' +
+      '</div>';
+  }
+
+  function eqResultsHtml() {
+    if (!EQ.data) {
+      return '<div class="nba-empty">' + (EQ.err ? 'Could not load quarter logs: ' + esc(EQ.err) : 'Loading per-quarter game logs…') + '</div>';
+    }
+    const rows = eqRows();
+    const thr = EQ.thr;
+    let body = '';
+    rows.forEach((r, idx) => {
+      const pl = r.pl, st = r.st;
+      const open = !!EQ.open[r.slug];
+      const matchup = (pl.home ? 'vs ' : '@ ') + (pl.opponent || '');
+      let qcells = '';
+      for (let i = 0; i < 4; i++) {
+        if (!st) { qcells += '<td class="nba-eq-q">—</td>'; continue; }
+        qcells += '<td class="nba-eq-q"><b class="' + eqRateCls(st.qpct[i]) + '">' + eqPctTxt(st.qpct[i]) + '</b>' +
+          '<small><span>' + (st.qavg[i] == null ? '—' : st.qavg[i].toFixed(1)) + 'p</span><span class="nba-eq-sep"> · </span><span>' + (st.qmin[i] == null ? '—' : st.qmin[i].toFixed(1)) + 'm</span></small></td>';
+      }
+      body += '<tr class="nba-eq-row' + (open ? ' open' : '') + '" data-eq-row="' + esc(r.slug) + '" tabindex="0">' +
+        '<td class="nba-eq-rk">' + (idx + 1) + '</td>' +
+        '<td class="nba-eq-pl"><div class="nba-eq-plc">' +
+        '<span class="nba-av" style="--ring-col:' + teamColor(pl.team) + '"><img crossorigin="anonymous" src="' + esc(pl.headshot || '') + '" alt="" loading="lazy"></span>' +
+        '<span class="nba-eq-pn"><b>' + esc(pl.name) + '</b><small>' + esc(pl.team) + ' · ' + esc(pl.position || '') + ' · ' + esc(matchup) + '</small></span>' +
+        '<span class="nba-eq-caret">' + (open ? '▾' : '▸') + '</span></div></td>' +
+        '<td class="nba-eq-all">' + (st ? '<b class="' + eqRateCls(st.pct) + '">' + eqPctTxt(st.pct) + '</b><small>' + st.hits + '/' + st.n + (st.gp !== st.n ? ' known' : '') + '</small>' : '—') + '</td>' +
+        qcells +
+        '<td class="nba-eq-str">' + (st ? (st.streak > 0 ? '<b class="on">' + st.streak + '</b>' : '<b>0</b>') + '<small>' + st.gp + ' GP</small>' : '—') + '</td>' +
+        '</tr>';
+      if (open && st) {
+        body += '<tr class="nba-eq-detail" data-eq-detail="' + esc(r.slug) + '"><td colspan="9">' + eqDetailHtml(r) + '</td></tr>';
+      }
+    });
+    if (!rows.length) body = '<tr><td colspan="9" class="nba-eq-none">No players match these filters</td></tr>';
+    return '<div class="nba-eq-count"><b>' + rows.length + '</b> players · Score <b>' + thr + '+</b> in every quarter · <b>' + esc(eqWinLabel()) + '</b> · tap a player for the game-by-game quarter grid</div>' +
+      '<div class="nba-eq-tbl-wrap"><table class="nba-eq-tbl"><thead><tr>' +
+      '<th class="nba-eq-rk">#</th>' +
+      '<th class="nba-eq-pl sortable' + (EQ.sortKey === 'name' ? ' on' : '') + '" data-eq-sort="name">Player</th>' +
+      '<th class="nba-eq-all sortable' + (EQ.sortKey === 'all' ? ' on' : '') + '" data-eq-sort="all">All 4 Qtrs' + eqSortArrow('all') + '</th>' +
+      [1, 2, 3, 4].map(i => '<th class="nba-eq-q sortable' + (EQ.sortKey === 'q' + i ? ' on' : '') + '" data-eq-sort="q' + i + '">Q' + i + eqSortArrow('q' + i) + '</th>').join('') +
+      '<th class="nba-eq-str sortable' + (EQ.sortKey === 'streak' ? ' on' : '') + '" data-eq-sort="streak">Streak' + eqSortArrow('streak') + '</th>' +
+      '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function eqSyncControls() {
+    const root = rootEl.querySelector('.nba-eq');
+    if (!root) return;
+    const thr = EQ.thr;
+    const sl = root.querySelector('#nba-eq-slider');
+    if (sl && Number(sl.value) !== thr) sl.value = String(thr);
+    if (sl) sl.style.setProperty('--eq-fill', ((thr - 1) / 9 * 100) + '%');
+    const ro = root.querySelector('#nba-eq-readout');
+    if (ro) ro.innerHTML = 'Score <b>' + thr + '+ PTS</b> in Every Quarter';
+    const big = root.querySelector('#nba-eq-thr');
+    if (big) big.textContent = thr + '+';
+    root.querySelectorAll('[data-eq-preset]').forEach(b => b.classList.toggle('on', Number(b.dataset.eqPreset) === thr));
+    root.querySelectorAll('[data-eq-win]').forEach(b => b.classList.toggle('on', b.dataset.eqWin === EQ.win));
+    root.querySelectorAll('[data-eq-min]').forEach(b => b.classList.toggle('on', Number(b.dataset.eqMin) === EQ.minGp));
+    const gs = root.querySelector('#nba-eq-game');
+    if (gs && gs.value !== EQ.game) gs.value = EQ.game;
+  }
+
+  function eqUpdateResults() {
+    const box = rootEl.querySelector('#nba-eq-results');
+    if (!box) return;
+    const oldImgs = Array.from(box.querySelectorAll('img'));
+    box.innerHTML = eqResultsHtml();
+    keepImages(box, oldImgs);
+    eqSyncControls();
+  }
+
+  function renderQuarters() {
+    if (!EQ.data && !EQ.tried) loadQuarters();
+    const d = state.data;
+    let gameOpts = '<option value="all">All ' + (d.games || []).length + ' Games</option>';
+    (d.games || []).forEach(g => {
+      gameOpts += '<option value="' + esc(g.id) + '"' + (EQ.game === g.id ? ' selected' : '') + '>' + esc(g.away) + ' @ ' + esc(g.home) + ' · ' + esc(fmtTipShort(g.tip_et)) + '</option>';
+    });
+    const gen = EQ.data && EQ.data.generated_at ? String(EQ.data.generated_at).slice(0, 16).replace('T', ' ') : '';
+    return '<div class="nba-eq">' +
+      '<div class="nba-eq-hero">' +
+      '<div class="nba-eq-hero-top"><div><div class="nba-eq-title">Every Quarter</div>' +
+      '<div class="nba-eq-sub">How often each player scores the line in <b>all four quarters</b> · official NBA.com per-quarter logs' + (gen ? ' · updated ' + esc(gen) + ' ET' : '') + '</div></div></div>' +
+      '<div class="nba-eq-thr-bar">' +
+      '<div class="nba-eq-readout" id="nba-eq-readout">Score <b>' + EQ.thr + '+ PTS</b> in Every Quarter</div>' +
+      '<div class="nba-eq-slider-row">' +
+      '<button type="button" class="nba-eq-step" data-eq-step="-1" aria-label="Lower point line">−</button>' +
+      '<div class="nba-eq-thr-big" id="nba-eq-thr">' + EQ.thr + '+</div>' +
+      '<input type="range" id="nba-eq-slider" min="1" max="10" step="1" value="' + EQ.thr + '" aria-label="Points in every quarter">' +
+      '<button type="button" class="nba-eq-step" data-eq-step="1" aria-label="Raise point line">+</button>' +
+      '</div>' +
+      '<div class="nba-eq-scale"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div>' +
+      '<div class="nba-eq-presets">' + [2, 3, 4, 5].map(n => '<button type="button" class="nba-eq-pill' + (EQ.thr === n ? ' on' : '') + '" data-eq-preset="' + n + '">' + n + '+</button>').join('') + '</div>' +
+      '</div>' +
+      '<div class="nba-eq-filters">' +
+      '<div class="nba-eq-seg" role="group" aria-label="Window">' + EQ_WINS.map(w => '<button type="button" data-eq-win="' + w[0] + '" class="' + (EQ.win === w[0] ? 'on' : '') + '">' + w[1] + '</button>').join('') + '</div>' +
+      '<select id="nba-eq-game" class="nba-eq-select" aria-label="Game filter">' + gameOpts + '</select>' +
+      '<input type="search" id="nba-eq-search" class="nba-eq-search" placeholder="Search player…" value="' + esc(EQ.q) + '" autocomplete="off">' +
+      '<div class="nba-eq-seg nba-eq-min" role="group" aria-label="Minimum games"><span class="nba-eq-lbl">Min GP</span>' + [[0, 'All'], [5, '5+'], [10, '10+']].map(m => '<button type="button" data-eq-min="' + m[0] + '" class="' + (EQ.minGp === m[0] ? 'on' : '') + '">' + m[1] + '</button>').join('') + '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div id="nba-eq-results">' + eqResultsHtml() + '</div>' +
+      '</div>';
+  }
+
+  function eqSetThr(v) {
+    v = Math.max(1, Math.min(10, Math.round(Number(v) || 1)));
+    if (v === EQ.thr) { eqSyncControls(); return; }
+    EQ.thr = v;
+    eqUpdateResults();
+  }
+
+  function bindQuarters() {
+    const root = rootEl.querySelector('.nba-eq');
+    if (!root || root._eqBound) return;
+    root._eqBound = true;
+    const sl = root.querySelector('#nba-eq-slider');
+    if (sl) sl.addEventListener('input', e => eqSetThr(e.target.value));
+    const se = root.querySelector('#nba-eq-search');
+    if (se) se.addEventListener('input', e => { EQ.q = e.target.value.trim(); eqUpdateResults(); });
+    const gs = root.querySelector('#nba-eq-game');
+    if (gs) gs.addEventListener('change', e => { EQ.game = e.target.value || 'all'; eqUpdateResults(); });
+    eqSyncControls();
+  }
+
+  function eqHandleClick(t) {
+    if (state.subtab !== 'quarters') return false;
+    const step = t.closest('[data-eq-step]');
+    if (step) { eqSetThr(EQ.thr + Number(step.dataset.eqStep)); return true; }
+    const pre = t.closest('[data-eq-preset]');
+    if (pre) { eqSetThr(pre.dataset.eqPreset); return true; }
+    const win = t.closest('[data-eq-win]');
+    if (win) { EQ.win = win.dataset.eqWin; eqUpdateResults(); return true; }
+    const mn = t.closest('[data-eq-min]');
+    if (mn) { EQ.minGp = Number(mn.dataset.eqMin) || 0; eqUpdateResults(); return true; }
+    const so = t.closest('[data-eq-sort]');
+    if (so) {
+      const k = so.dataset.eqSort;
+      if (EQ.sortKey === k) EQ.sortDir = -EQ.sortDir;
+      else { EQ.sortKey = k; EQ.sortDir = k === 'name' ? 1 : -1; }
+      eqUpdateResults();
+      return true;
+    }
+    const cp = t.closest('[data-eq-copy]');
+    if (cp) {
+      const node = rootEl.querySelector('#nba-eq-card-' + CSS.escape(cp.dataset.eqCopy));
+      if (node && window.ZS_COPY && window.ZS_COPY.copyImage) {
+        window.ZS_COPY.copyImage(node, cp, Math.min(900, Math.max(560, Math.round(node.getBoundingClientRect().width))));
+      } else toast('Image export unavailable');
+      return true;
+    }
+    const cl = t.closest('[data-eq-close]');
+    if (cl) { delete EQ.open[cl.dataset.eqClose]; eqUpdateResults(); return true; }
+    if (t.closest('.nba-eq-detail')) return true;
+    const row = t.closest('[data-eq-row]');
+    if (row) {
+      const s = row.dataset.eqRow;
+      if (EQ.open[s]) delete EQ.open[s]; else EQ.open[s] = true;
+      eqUpdateResults();
+      return true;
+    }
+    return false;
+  }
+  // ===================== end ZS34 =====================
+
   function render() {
     if (!rootEl) return;
     hideTooltip();
@@ -3076,12 +3430,14 @@
     let bodyHtml = '';
     if (state.subtab === 'projections') {
       bodyHtml = '<div id="zs-proj-nba"></div>';
+    } else if (state.subtab === 'quarters') {
+      bodyHtml = renderQuarters();
     } else if (state.subtab === 'defensive') {
       bodyHtml = renderDefensiveMatchups();
     } else {
       bodyHtml = renderPropsGrid();
     }
-    const overlayOpen = state.subtab !== 'defensive' ? (state.view === 'player' && state.playerSlug) : (state.view === 'player' && state.playerSlug);
+    const overlayOpen = state.subtab === 'quarters' ? false : state.subtab !== 'defensive' ? (state.view === 'player' && state.playerSlug) : (state.view === 'player' && state.playerSlug);
     let overlayHtml = '';
     if (overlayOpen) {
       overlayHtml = '<div class="zs-ov" id="nba-ov">' +
@@ -3098,6 +3454,7 @@
       '<button data-subtab="props" class="' + (state.subtab === 'props' ? 'on' : '') + '">Player Props</button>' +
       '<button data-subtab="defensive" class="' + (state.subtab === 'defensive' ? 'on' : '') + '">Defensive Matchups</button>' +
       '<button data-subtab="projections" class="' + (state.subtab === 'projections' ? 'on' : '') + '">Projections</button>' +
+      '<button data-subtab="quarters" class="' + (state.subtab === 'quarters' ? 'on' : '') + '">Every Quarter</button>' +
       '</div>' +
       '<div class="nba-slate-meta">' +
       '<span class="nba-pill-meta">Slate: <b>' + esc(d.date || '') + '</b></span>' +
@@ -3115,6 +3472,7 @@
 
     document.body.classList.toggle('zs-ov-lock', !!overlayOpen);
     bindInteractive();
+    if (state.subtab === 'quarters') bindQuarters();
     afterRenderMotion();
     if (window.ZS_PROJ) {
       if (state.subtab === 'projections') window.ZS_PROJ.mount('nba');
@@ -3293,10 +3651,13 @@
     const t = e.target;
 
     // Subtab switch
+    if (eqHandleClick(t)) return;
+
+    // Subtab switch
     const subBtn = t.closest('[data-subtab]');
     if (subBtn) {
       state.subtab = subBtn.dataset.subtab;
-      if (state.subtab === 'props' || state.subtab === 'projections') state.view = 'grid';
+      if (state.subtab === 'props' || state.subtab === 'projections' || state.subtab === 'quarters') state.view = 'grid';
       updateHash();
       render();
       return;

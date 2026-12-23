@@ -132,6 +132,7 @@ def main():
             'd': r['gameday'], 's': int(r['season']), 'w': int(r['week']), 't': r['game_type'],
             'home': r['home_team'], 'away': r['away_team'], 'roof': roof, 'stadium': r.get('stadium'),
             'temp': temp, 'wind': wind, 'cond': cond, 'cond_raw': cond_text,
+            'away_score': iv(r.get('away_score')), 'home_score': iv(r.get('home_score')),
             'played': played, 'espn': str(r.get('espn') or ''), 'loc': r.get('location'),
         }
 
@@ -237,6 +238,7 @@ def main():
                 st = lambda k: int(num(r.get(k)) or 0)
                 rush_td, rec_td = st('rushing_tds'), st('receiving_tds')
                 rows.append({
+                    'gid': r['game_id'],
                     'd': gm['d'], 's': gm['s'], 'w': gm['w'], 'pt': 1 if gm['t'] != 'REG' else 0,
                     'tm': team, 'opp': r['opponent_team'], 'ha': ha, 'roof': roof or None,
                     'wind': wind, 'temp': temp, 'cond': cond, 'cond_txt': ctxt,
@@ -261,7 +263,7 @@ def main():
             'game': ext, 'lines': props.get(slug, {}), 'log': rows,
         }
 
-    cols = ['d', 's', 'w', 'pt', 'tm', 'opp', 'ha', 'roof', 'wind', 'temp', 'cond', 'cond_raw',
+    cols = ['gid', 'd', 's', 'w', 'pt', 'tm', 'opp', 'ha', 'roof', 'wind', 'temp', 'cond', 'cond_raw',
             'pass_yds', 'pass_td', 'cmp', 'att', 'int', 'rush_yds', 'rush_att', 'rush_td',
             'rec', 'rec_yds', 'tgt', 'rec_td', 'total_td']
     raw_lookup = {}
@@ -278,6 +280,93 @@ def main():
             comp.append([row.get(c) for c in cols])
         p['log'] = comp
         p.pop('espn_id', None)
+
+    # ---- Full-game box scores for every game referenced by a player log ----
+    def ctxt_for(gm):
+        roof = gm['roof'] or ''
+        indoor = roof in ('dome', 'closed')
+        temp, wind = gm['temp'], gm['wind']
+        cond = 'dome' if indoor else gm['cond']
+        if indoor:
+            t = 'Dome' if roof == 'dome' else 'Roof closed'
+            if temp is not None:
+                t += f' \u00b7 {temp}\u00b0'
+            return t
+        base = {'rain': 'Rain', 'snow': 'Snow', 'cloudy': 'Cloudy', 'clear': 'Clear'}.get(cond, 'Outdoor')
+        if gm['cond_raw'] and cond in ('rain', 'snow'):
+            base = gm['cond_raw'][:28]
+        bits = [base]
+        if wind is not None:
+            bits.append(f'{wind} mph')
+        if temp is not None:
+            bits.append(f'{temp}\u00b0')
+        return ' \u00b7 '.join(bits)
+
+    ref_gids = set()
+    for slug, p in out_players.items():
+        for row in p['log']:
+            ref_gids.add(row[0])
+    boxes = {}
+    Pb = P[P.game_id.isin(ref_gids)]
+    by_game = {gid: g for gid, g in Pb.groupby('game_id')}
+    missing_boxes = []
+    for gid in sorted(ref_gids):
+        gm = games.get(gid)
+        if not gm:
+            missing_boxes.append(gid)
+            continue
+        roof = gm['roof'] or None
+        indoor = roof in ('dome', 'closed')
+        box = {
+            'd': gm['d'], 's': gm['s'], 'w': gm['w'], 'pt': 0 if gm['t'] == 'REG' else 1,
+            'away': gm['away'], 'home': gm['home'],
+            'away_score': gm['away_score'], 'home_score': gm['home_score'],
+            'stadium': gm['stadium'] if isinstance(gm['stadium'], str) else None,
+            'roof': roof, 'wind': 0 if indoor else gm['wind'], 'temp': gm['temp'],
+            'cond': 'dome' if indoor else gm['cond'], 'cond_txt': ctxt_for(gm),
+            'teams': {},
+        }
+        g = by_game.get(gid)
+        recs = g.to_dict('records') if g is not None else []
+        for tm in (gm['away'], gm['home']):
+            st = lambda r, k: int(num(r.get(k)) or 0)
+            ps, ru, rc = [], [], []
+            for r in recs:
+                if r['team'] != tm:
+                    continue
+                nm = r['player_display_name']
+                pos = r['position'] if isinstance(r['position'], str) else ''
+                if st(r, 'attempts') > 0:
+                    ps.append([nm, pos, st(r, 'completions'), st(r, 'attempts'), st(r, 'passing_yards'), st(r, 'passing_tds'), st(r, 'passing_interceptions')])
+                if st(r, 'carries') > 0:
+                    ru.append([nm, pos, st(r, 'carries'), st(r, 'rushing_yards'), st(r, 'rushing_tds')])
+                if st(r, 'targets') > 0 or st(r, 'receptions') > 0:
+                    rc.append([nm, pos, st(r, 'receptions'), st(r, 'targets'), st(r, 'receiving_yards'), st(r, 'receiving_tds')])
+            ps.sort(key=lambda x: (-x[3], -x[4], x[0]))
+            ru.sort(key=lambda x: (-x[3], -x[2], x[0]))
+            rc.sort(key=lambda x: (-x[4], -x[3], x[0]))
+            box['teams'][tm] = {'pass': ps, 'rush': ru, 'rec': rc}
+        boxes[gid] = box
+    bout = {
+        'meta': {
+            'generated_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+            'source': 'nflverse weekly player stats (stats_player_week 2023-2026) + nflverse schedules games.csv (scores, stadium, roof, temp, wind) + nflverse play-by-play weather strings',
+            'rows': {
+                'pass': ['name', 'pos', 'cmp', 'att', 'yds', 'td', 'int'],
+                'rush': ['name', 'pos', 'att', 'yds', 'td'],
+                'rec': ['name', 'pos', 'rec', 'tgt', 'yds', 'td'],
+            },
+            'games': len(boxes),
+        },
+        'games': boxes,
+    }
+    bdst = os.path.join(SITE, 'preview', 'nfl_weather_boxes.json')
+    with open(bdst, 'w') as f:
+        json.dump(bout, f, separators=(',', ':'), ensure_ascii=False)
+    import gzip as _gz, shutil as _sh
+    with open(bdst, 'rb') as fi, _gz.open(bdst + '.gz', 'wb', compresslevel=9) as fo:
+        _sh.copyfileobj(fi, fo)
+    print(f'boxes {len(boxes)} games · missing {len(missing_boxes)} · {os.path.getsize(bdst)/1024:.0f} KB · gz {os.path.getsize(bdst+".gz")/1024:.0f} KB')
 
     out = {
         'meta': {
