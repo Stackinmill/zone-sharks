@@ -4,8 +4,7 @@
    ========================================================================== */
 
 @media (max-width: 760px) {
-  .bottom { grid-template-columns: repeat(6, 1fr) !important; }
-  .bottom button { font-size: 9.5px; letter-spacing: .3px; }
+  .bottom { grid-template-columns: repeat(3, 1fr) !important; }
 }
 
 .nfl-shell {

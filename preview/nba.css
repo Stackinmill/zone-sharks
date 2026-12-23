@@ -20,8 +20,7 @@
 .wrap.nba-wide { max-width: 1520px; }
 
 @media (max-width: 760px) {
-  .bottom { grid-template-columns: repeat(5, 1fr) !important; }
-  .bottom button { font-size: 10px; letter-spacing: .4px; }
+  .bottom { grid-template-columns: repeat(3, 1fr) !important; }
 }
 
 .nba-shell {
