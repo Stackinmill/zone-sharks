@@ -94,8 +94,10 @@
       min25: false,
       s26Only: false,
     },
-    mate: null,       // teammate slug for with/without split
-    mateMode: 'without', // 'with' | 'without'
+    splits: [],       // [{slug, mode:'with'|'without', kind:'tm'|'opp'}] profile With/Without
+    todayOut: false,
+    reefSplits: [],   // independent Reef With/Without
+    reefTodayOut: false,
     showAlt: true,
     overlayPushed: false,
     gridScrollY: 0,
@@ -402,53 +404,299 @@
     return '<button type="button" class="zs-fav-btn' + (on ? ' on' : '') + (extra ? ' ' + extra : '') + '" data-fav="' + esc(favId(slug, mKey)) + '" aria-pressed="' + on + '" title="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '" aria-label="' + (on ? 'Remove from Favorites' : 'Add to Favorites') + '">' + heartSVG(on) + '</button>';
   }
 
-  /* ===================== TEAMMATE WITH/WITHOUT SPLITS ===================== */
-  // A teammate's log "covers" a date only if that date lies within the span of the
-  // teammate's own logged games for the same team. Games outside that span are never
+  /* ===================== WITH/WITHOUT SPLITS (teammates + opponents) ===================== */
+  // A player's log "covers" a date only if that date lies within the span of that
+  // player's own logged games for the relevant team. Games outside that span are never
   // counted as "without", so a missing log is never treated as proof a player was out.
+  const TEAM_DATE_CACHE = {};
   function teamGameDates(team) {
+    if (TEAM_DATE_CACHE[team]) return TEAM_DATE_CACHE[team];
     const f = state.fieldIdx;
     const set = new Set();
     Object.keys(state.data.logs || {}).forEach(slug => {
       (state.data.logs[slug] || []).forEach(g => { if (g[f.team] === team) set.add(g[f.date]); });
     });
+    TEAM_DATE_CACHE[team] = set;
     return set;
   }
-  function teammateInfo(pl, mateSlug) {
-    const f = state.fieldIdx;
-    const log = getLog(mateSlug);
-    const dates = log.filter(g => g[f.team] === pl.team).map(g => g[f.date]).sort();
-    if (!dates.length) return null;
-    return { played: new Set(dates), first: dates[0], last: dates[dates.length - 1], teamDates: teamGameDates(pl.team) };
+  function nbaNameOf(slug) {
+    const p = state.data.players && state.data.players[slug];
+    if (p && p.name) return p.name;
+    const lp = state.data.log_players && state.data.log_players[slug];
+    return (lp && lp.name) || slug;
   }
+  function nbaTeamOf(slug) {
+    const p = state.data.players && state.data.players[slug];
+    if (p && p.team) return p.team;
+    const lp = state.data.log_players && state.data.log_players[slug];
+    return (lp && lp.team) || null;
+  }
+  function otherInfo(slug, team) {
+    const f = state.fieldIdx;
+    const log = getLog(slug);
+    const dates = log.filter(g => g[f.team] === team).map(g => g[f.date]).sort();
+    if (!dates.length) return null;
+    return { played: new Set(dates), first: dates[0], last: dates[dates.length - 1], teamDates: teamGameDates(team) };
+  }
+  function teammateInfo(pl, mateSlug) { return otherInfo(mateSlug, pl.team); }
   function mateStatus(info, g, f) {
     const dt = g[f.date];
     if (!info || g[f.team] == null) return null;
-    if (dt < info.first || dt > info.last) return null;        // outside teammate's logged span
-    if (!info.teamDates.has(dt)) return null;                    // team game not covered by loaded logs
+    if (dt < info.first || dt > info.last) return null;
+    if (!info.teamDates.has(dt)) return null;
     return info.played.has(dt) ? 'with' : 'without';
   }
-  function teammateOptions(pl, log) {
+  function splitStatus(pl, split, g) {
     const f = state.fieldIdx;
+    if (!split || !g) return null;
+    if (split.kind === 'opp') {
+      const oppTeam = nbaTeamOf(split.slug) || pl.opponent;
+      if (g[f.opp] !== oppTeam) return null;
+      const info = otherInfo(split.slug, oppTeam);
+      if (!info) return null;
+      const dt = g[f.date];
+      if (dt < info.first || dt > info.last) return null;
+      if (!info.teamDates.has(dt)) return null;
+      return info.played.has(dt) ? 'with' : 'without';
+    }
+    return mateStatus(otherInfo(split.slug, g[f.team] || pl.team), g, f);
+  }
+  function coverageCounts(pl, log, slug, kind) {
+    let w = 0, wo = 0;
+    const split = { slug, kind, mode: 'with' };
+    log.forEach(g => { const st = splitStatus(pl, split, g); if (st === 'with') w++; else if (st === 'without') wo++; });
+    return { with: w, without: wo, covered: w + wo };
+  }
+  function rosterSlugsForTeam(team) {
+    const seen = new Set();
     const out = [];
-    Object.values(state.data.players || {}).forEach(tp => {
-      if (tp.slug === pl.slug || tp.team !== pl.team) return;
-      const info = teammateInfo(pl, tp.slug);
-      if (!info) return;
-      let w = 0, wo = 0;
-      log.forEach(g => { const st = mateStatus(info, g, f); if (st === 'with') w++; else if (st === 'without') wo++; });
-      if (w + wo === 0) return;
-      out.push({ slug: tp.slug, name: tp.name, with: w, without: wo, covered: w + wo });
+    const add = (slug, name) => {
+      if (!slug || seen.has(slug) || !getLog(slug).length) return;
+      seen.add(slug);
+      out.push({ slug, name: name || nbaNameOf(slug) });
+    };
+    Object.values(state.data.players || {}).forEach(tp => { if (tp.team === team) add(tp.slug, tp.name); });
+    Object.keys(state.data.log_players || {}).forEach(slug => {
+      const lp = state.data.log_players[slug];
+      if (lp && lp.team === team) add(slug, lp.name);
     });
-    out.sort((a, b) => b.covered - a.covered || a.name.localeCompare(b.name));
     return out;
   }
-  function applyMateFilter(log, pl) {
-    if (!state.mate) return log;
+  function teammateOptions(pl, log) {
+    const out = [];
+    rosterSlugsForTeam(pl.team).forEach(tp => {
+      if (tp.slug === pl.slug) return;
+      const c = coverageCounts(pl, log, tp.slug, 'tm');
+      if (!c.covered) return;
+      out.push({ slug: tp.slug, name: tp.name, with: c.with, without: c.without, covered: c.covered, kind: 'tm' });
+    });
+    out.sort((a, b) => b.without - a.without || b.covered - a.covered || a.name.localeCompare(b.name));
+    return out;
+  }
+  function opponentOptions(pl, log) {
+    const out = [];
+    rosterSlugsForTeam(pl.opponent).forEach(tp => {
+      const c = coverageCounts(pl, log, tp.slug, 'opp');
+      if (!c.covered) return;
+      out.push({ slug: tp.slug, name: tp.name, with: c.with, without: c.without, covered: c.covered, kind: 'opp' });
+    });
+    out.sort((a, b) => b.without - a.without || b.covered - a.covered || a.name.localeCompare(b.name));
+    return out;
+  }
+  function splitsOf(scope) { return scope === 'reef' ? state.reefSplits : state.splits; }
+  function todayOutOf(scope) { return scope === 'reef' ? state.reefTodayOut : state.todayOut; }
+  function setTodayOut(scope, on) { if (scope === 'reef') state.reefTodayOut = !!on; else state.todayOut = !!on; }
+  function applySplits(log, pl, splits) {
+    if (!splits || !splits.length) return log;
+    return log.filter(g => splits.every(sp => splitStatus(pl, sp, g) === sp.mode));
+  }
+  function applyMateFilter(log, pl) { return applySplits(log, pl, state.splits); }
+  function nbaOutSlugs(pl) {
+    const roster = Array.isArray(state.data.def_roster) ? state.data.def_roster : [];
+    const teams = new Set([pl.team, pl.opponent]);
+    const out = [];
+    roster.forEach(rp => {
+      if (!teams.has(rp.team)) return;
+      if (!['OUT', 'O'].includes(String(rp.injury_status || '').toUpperCase())) return;
+      if (rp.slug === pl.slug) return;
+      if (!getLog(rp.slug).length) return;
+      out.push({ slug: rp.slug, name: rp.name || nbaNameOf(rp.slug), kind: rp.team === pl.team ? 'tm' : 'opp' });
+    });
+    return out;
+  }
+  function todayOutActive(pl, scope) {
+    const outs = nbaOutSlugs(pl);
+    if (!outs.length) return false;
+    const splits = splitsOf(scope);
+    return outs.every(o => splits.some(s => s.slug === o.slug && s.mode === 'without'));
+  }
+  function toggleTodayOut(pl, scope) {
+    const outs = nbaOutSlugs(pl);
+    const splits = splitsOf(scope);
+    if (todayOutActive(pl, scope)) {
+      const drop = new Set(outs.map(o => o.slug));
+      const next = splits.filter(s => !drop.has(s.slug));
+      if (scope === 'reef') state.reefSplits = next; else state.splits = next;
+      setTodayOut(scope, false);
+    } else {
+      outs.forEach(o => {
+        const hit = splits.find(s => s.slug === o.slug);
+        if (hit) hit.mode = 'without';
+        else splits.push({ slug: o.slug, mode: 'without', kind: o.kind });
+      });
+      setTodayOut(scope, true);
+    }
+  }
+  function addSplit(scope, slug, kind) {
+    if (!slug) return;
+    const splits = splitsOf(scope);
+    if (splits.some(s => s.slug === slug)) return;
+    splits.push({ slug, mode: 'without', kind: kind === 'opp' ? 'opp' : 'tm' });
+  }
+  function notableOutsForGame(pl, g) {
     const f = state.fieldIdx;
-    const info = teammateInfo(pl, state.mate);
-    if (!info) return log;
-    return log.filter(g => mateStatus(info, g, f) === state.mateMode);
+    const date = g[f.date], team = g[f.team], opp = g[f.opp];
+    if (!date || !team || !opp || opp !== pl.opponent) return [];
+    const outs = [];
+    const consider = (slug, kind, sideTeam) => {
+      if (!slug || slug === pl.slug) return;
+      const info = otherInfo(slug, sideTeam);
+      if (!info) return;
+      if (date < info.first || date > info.last) return;
+      if (!info.teamDates.has(date)) return;
+      if (!info.played.has(date)) outs.push({ slug, name: nbaNameOf(slug), kind });
+    };
+    const loggedFor = sideTeam => {
+      const seen = new Set();
+      Object.keys(state.data.logs || {}).forEach(slug => {
+        if (seen.has(slug)) return;
+        if (getLog(slug).some(row => row[f.team] === sideTeam)) { seen.add(slug); }
+      });
+      return Array.from(seen);
+    };
+    loggedFor(team).forEach(slug => consider(slug, 'tm', team));
+    loggedFor(opp).forEach(slug => consider(slug, 'opp', opp));
+    outs.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : (a.kind === 'tm' ? -1 : 1)));
+    return outs;
+  }
+  function outsLabel(outs) {
+    if (!outs || !outs.length) return '';
+    const names = outs.map(o => o.name);
+    if (names.length <= 4) return names.join(', ');
+    return names.slice(0, 4).join(', ') + ' +' + (names.length - 4);
+  }
+  function h2hOutMark(cx, y) {
+    return '<circle class="zs-h2h-out" cx="' + cx.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5" fill="#f59e0b" stroke="#0b0e14" stroke-width="1"/>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (y + 3.1).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-size="8" font-weight="800">!</text>';
+  }
+  function renderSplitControls(pl, log, scope, shown) {
+    const mateOpts = teammateOptions(pl, log);
+    const oppOpts = opponentOptions(pl, log);
+    const splits = splitsOf(scope).filter(s => {
+      const pool = s.kind === 'opp' ? oppOpts : mateOpts;
+      return pool.some(o => o.slug === s.slug) || getLog(s.slug).length;
+    });
+    if (scope === 'reef') state.reefSplits = splits; else state.splits = splits;
+    const outs = nbaOutSlugs(pl);
+    const onOut = todayOutActive(pl, scope);
+    setTodayOut(scope, onOut);
+    const prefix = scope === 'reef' ? 'reef' : 'prof';
+    if (!mateOpts.length && !oppOpts.length && !outs.length && !splits.length) return '';
+    let html = '<div class="zs-split no-capture' + (scope === 'reef' ? ' reef-split' : '') + '" data-split-scope="' + scope + '">';
+    html += '<div class="zs-split-row">';
+    if (mateOpts.length) {
+      html += '<span class="zs-split-ctl"><label for="nba-' + prefix + '-tm">Teammate</label>' +
+        '<select id="nba-' + prefix + '-tm" class="nba-sel" data-split-add="' + scope + '" data-split-kind="tm" aria-label="Add teammate With or Without split">' +
+        '<option value="">Add teammate</option>' +
+        mateOpts.filter(m => !splits.some(s => s.slug === m.slug)).map(m => '<option value="' + esc(m.slug) + '">' + esc(m.name) + '</option>').join('') +
+        '</select></span>';
+    }
+    if (oppOpts.length) {
+      html += '<span class="zs-split-ctl"><label for="nba-' + prefix + '-opp">Opponent</label>' +
+        '<select id="nba-' + prefix + '-opp" class="nba-sel" data-split-add="' + scope + '" data-split-kind="opp" aria-label="Add opponent With or Without split">' +
+        '<option value="">Add opponent</option>' +
+        oppOpts.filter(m => !splits.some(s => s.slug === m.slug)).map(m => '<option value="' + esc(m.slug) + '">' + esc(m.name) + '</option>').join('') +
+        '</select></span>';
+    }
+    if (outs.length) {
+      html += '<button type="button" class="zs-today-out' + (onOut ? ' on' : '') + '" data-today-out="' + scope + '" aria-pressed="' + onOut + '">Today\'s Out</button>';
+    }
+    if (splits.length) html += '<button type="button" class="zs-split-clear" data-split-clear="' + scope + '">Clear</button>';
+    html += '</div>';
+    if (splits.length === 1) {
+      const sp = splits[0];
+      const pool = sp.kind === 'opp' ? oppOpts : mateOpts;
+      const sel = pool.find(m => m.slug === sp.slug) || { with: 0, without: 0, covered: 0, name: nbaNameOf(sp.slug) };
+      html += '<div class="zs-split-row"><span class="nba-seg zs-mate-mode">' +
+        '<button type="button" data-split-mode="' + scope + '" data-split-slug="' + esc(sp.slug) + '" data-mode="with" class="' + (sp.mode === 'with' ? 'on' : '') + '">With <span>' + sel.with + '</span></button>' +
+        '<button type="button" data-split-mode="' + scope + '" data-split-slug="' + esc(sp.slug) + '" data-mode="without" class="' + (sp.mode === 'without' ? 'on' : '') + '">Without <span>' + sel.without + '</span></button>' +
+        '</span><span class="zs-split-n">' + esc(sel.name) + (sp.kind === 'opp' ? ' · Opp' : '') + ' · ' + sel.covered + ' covered games · showing ' + shown + '</span>' +
+        '<button type="button" class="zs-split-clear" data-split-remove="' + scope + '" data-split-slug="' + esc(sp.slug) + '">Remove</button></div>';
+    } else if (splits.length > 1) {
+      html += '<div class="zs-split-chips">' + splits.map(sp => {
+        const nm = nbaNameOf(sp.slug);
+        return '<span class="zs-split-chip ' + sp.mode + (sp.kind === 'opp' ? ' opp' : '') + '">' +
+          '<button type="button" data-split-toggle="' + scope + '" data-split-slug="' + esc(sp.slug) + '" title="Toggle With / Without">' +
+          (sp.mode === 'with' ? 'With ' : 'Without ') + esc(nm) + (sp.kind === 'opp' ? ' <small>Opp</small>' : '') +
+          '</button><button type="button" class="zs-split-x" data-split-remove="' + scope + '" data-split-slug="' + esc(sp.slug) + '" aria-label="Remove ' + esc(nm) + '">×</button></span>';
+      }).join('') + '</div>';
+      html += '<div class="zs-split-n">Showing ' + shown + ' games matching every chip</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+  function handleSplitClick(t) {
+    const add = null;
+    const today = t.closest('[data-today-out]');
+    if (today) {
+      const pl = state.data.players[state.playerSlug];
+      if (pl) toggleTodayOut(pl, today.dataset.todayOut);
+      render();
+      return true;
+    }
+    const clr = t.closest('[data-split-clear]');
+    if (clr) {
+      if (clr.dataset.splitClear === 'reef') { state.reefSplits = []; state.reefTodayOut = false; }
+      else { state.splits = []; state.todayOut = false; }
+      render();
+      return true;
+    }
+    const rm = t.closest('[data-split-remove]');
+    if (rm) {
+      const scope = rm.dataset.splitRemove;
+      const slug = rm.dataset.splitSlug;
+      if (scope === 'reef') state.reefSplits = state.reefSplits.filter(s => s.slug !== slug);
+      else state.splits = state.splits.filter(s => s.slug !== slug);
+      render();
+      return true;
+    }
+    const tog = t.closest('[data-split-toggle]');
+    if (tog) {
+      const scope = tog.dataset.splitToggle;
+      const slug = tog.dataset.splitSlug;
+      splitsOf(scope).forEach(s => { if (s.slug === slug) s.mode = s.mode === 'with' ? 'without' : 'with'; });
+      render();
+      return true;
+    }
+    const md = t.closest('[data-split-mode]');
+    if (md) {
+      const scope = md.dataset.splitMode;
+      const slug = md.dataset.splitSlug;
+      splitsOf(scope).forEach(s => { if (s.slug === slug) s.mode = md.dataset.mode === 'with' ? 'with' : 'without'; });
+      render();
+      return true;
+    }
+    return !!add;
+  }
+  function bindSplitSelects(scopeRoot) {
+    (scopeRoot || rootEl).querySelectorAll('[data-split-add]').forEach(sel => {
+      if (sel._zsSplitBound) return;
+      sel._zsSplitBound = true;
+      sel.addEventListener('change', ev => {
+        addSplit(sel.dataset.splitAdd, ev.target.value, sel.dataset.splitKind);
+        render();
+      });
+    });
   }
 
   const REDUCED = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -528,6 +776,7 @@
     if (!state.data || !state.data.players[slug]) return;
     const pl = state.data.players[slug];
     const wasOpen = state.view === 'player';
+    const prevSlug = state.playerSlug;
     if (!wasOpen) {
       state.gridScrollY = window.scrollY || window.pageYOffset || 0;
       state.lastFocusEl = document.activeElement;
@@ -546,8 +795,11 @@
     state.railModal = false;
     if (!wasOpen) {
       state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
-      state.mate = null;
-      state.mateMode = 'without';
+      state.splits = [];
+      state.todayOut = false;
+    } else if (prevSlug && prevSlug !== slug) {
+      state.splits = [];
+      state.todayOut = false;
     }
     if (!wasOpen) {
       history.pushState({ zsNbaOverlay: 1 }, '', playerHash());
@@ -627,6 +879,7 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
       state.data = d;
+      Object.keys(TEAM_DATE_CACHE).forEach(k => { delete TEAM_DATE_CACHE[k]; });
       loadExtras();
       loadTracking();
       state.fieldIdx = {};
@@ -1053,6 +1306,9 @@
       const y = baseY - bh;
       const opp = g[f.opp] || '';
       const mins = g[f.minutes] != null ? Math.round(Number(g[f.minutes])) + 'm' : '—';
+      const plNow = state.data.players[state.playerSlug];
+      const isH2H = !!(plNow && opp === plNow.opponent);
+      const h2hOuts = isH2H && plNow ? notableOutsForGame(plNow, g) : [];
       const rad = Math.min(3, barW / 2, bh);
       const dPath = 'M ' + x.toFixed(1) + ' ' + baseY.toFixed(1) +
         ' L ' + x.toFixed(1) + ' ' + (y + rad).toFixed(1) +
@@ -1062,7 +1318,8 @@
         ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
       svg += '<g class="nba-bar-g" data-gidx="' + i + '" data-yn="' + (knownG ? (yes ? 'yes' : 'no') : 'na') + '">';
       svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
-      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
+      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
+      if (h2hOuts.length) svg += h2hOutMark(cx, Math.max(padT + 6, y - 8));
       const lbl = knownG ? (yes ? 'Yes' : 'No') : '—';
       const vfs = fit ? (slot >= 22 ? 11 : slot >= 15 ? 9 : 7.5) : (barW >= 30 ? 13 : 11);
       if (!showVals) {
@@ -1083,11 +1340,11 @@
       const prefix = g[f.home] ? 'vs ' : '@ ';
       if (rot) {
         if (i % labStep === 0) {
-          svg += zsRotLabel(cx, baseY + 6, esc(opp), '#cbd5e1', 8.5, 600);
+          svg += zsRotLabel(cx, baseY + 6, esc(opp), isH2H ? '#fbbf24' : '#cbd5e1', 8.5, 600);
           if (i % dateStep === 0) svg += zsRotLabel(cx, baseY + 32, esc(fmtDateShort(g[f.date])), '#64748b', 8, 400);
         }
       } else {
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + (h2hOuts.length ? ' •' : '') + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
       }
@@ -1100,6 +1357,7 @@
         ou: (knownG ? lbl : '—') + ' · ' + propLabel(propType) + ' · PTS-REB-AST-STL-BLK ' + cats.join('-'),
         hitLbl: !knownG ? '—' : (hit ? sideWord(propType, side, true) + ' hit' : sideWord(propType, side, true) + ' missed'),
         extra: resStr + ' · ' + mins,
+        outs: h2hOuts.length ? ('Out: ' + outsLabel(h2hOuts)) : '',
       });
     }
     svg += '</svg>';
@@ -1188,6 +1446,9 @@
       const mins = g[f.minutes] != null ? Math.round(Number(g[f.minutes])) + 'm' : '—';
       const dvp = state.showDvp ? getDvpEntry(dvpKey, pos, opp, 'season') : null;
       if (dvp) anyRank = true;
+      const plNow = state.data.players[state.playerSlug];
+      const isH2H = !!(plNow && opp === plNow.opponent);
+      const h2hOuts = isH2H && plNow ? notableOutsForGame(plNow, g) : [];
 
       const rad = Math.min(3, barW / 2, bh);
       const dPath = 'M ' + x.toFixed(1) + ' ' + baseY.toFixed(1) +
@@ -1199,7 +1460,8 @@
 
       svg += '<g class="nba-bar-g" data-gidx="' + i + '">';
       svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
-      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"/>';
+      svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
+      if (h2hOuts.length) svg += h2hOutMark(cx, Math.max(padT + 6, y - 8));
 
       // Value printed inside the bar when it fits, otherwise just above it
       const inside = bh >= 24 && !(fit && barW < 20);
@@ -1231,11 +1493,11 @@
       const prefix = g[f.home] ? 'vs ' : '@ ';
       if (rot) {
         if (i % labStep === 0) {
-          svg += zsRotLabel(cx, baseY + 6, esc(opp), '#cbd5e1', 8.5, 600);
+          svg += zsRotLabel(cx, baseY + 6, esc(opp), isH2H ? '#fbbf24' : '#cbd5e1', 8.5, 600);
           if (i % dateStep === 0) svg += zsRotLabel(cx, baseY + 32, esc(fmtDateShort(g[f.date])), '#64748b', 8, 400);
         }
       } else {
-      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="#cbd5e1" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + '</text>';
+      svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 34) + '" text-anchor="middle" fill="' + (isH2H ? '#fbbf24' : '#cbd5e1') + '" font-size="' + (fit ? 9 : 9.5) + '" font-weight="600">' + ((fit ? slot >= 34 : n <= 16) ? prefix : '') + esc(opp) + (h2hOuts.length ? ' •' : '') + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 21) + '" text-anchor="middle" fill="#64748b" font-size="8.5">' + esc(fmtDateShort(g[f.date])) + '</text>';
       svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - 9) + '" text-anchor="middle" fill="#475569" font-size="8.5" font-weight="600">' + esc(mins) + '</text>';
       }
@@ -1249,6 +1511,7 @@
         ou: isPush ? 'Push · on the line' : (over ? 'Over ' + line : (v < line ? 'Under ' + line : 'Push · on the line')),
         hitLbl: isPush ? 'Push' : (hit ? (side === 'o' ? 'Over hit' : 'Under hit') : (side === 'o' ? 'Over missed' : 'Under missed')),
         extra: resStr + ' · ' + mins + (dvp ? ' · R:' + dvp.rank : ''),
+        outs: h2hOuts.length ? ('Out: ' + outsLabel(h2hOuts)) : '',
       });
     }
 
@@ -1439,23 +1702,8 @@
     qchips.forEach(c => {
       qfHtml += '<button class="nba-qchip' + (c.on ? ' on' : '') + '" data-qchip="' + c.id + '">' + esc(c.lbl) + ' <span>' + c.n + '</span></button>';
     });
-    // With/without teammate split (only teammates whose loaded logs cover these games)
-    const mateOpts = teammateOptions(pl, applyQuickFilters(rawLog, state.filters));
-    if (state.mate && !mateOpts.some(m => m.slug === state.mate)) state.mate = null;
-    if (mateOpts.length) {
-      const sel = mateOpts.find(m => m.slug === state.mate);
-      qfHtml += '<span class="zs-mate-ctl no-capture"><label for="nba-mate-sel">Teammate</label>' +
-        '<select id="nba-mate-sel" class="nba-sel" aria-label="With or without teammate">' +
-        '<option value="">Any teammate status</option>' +
-        mateOpts.map(m => '<option value="' + esc(m.slug) + '"' + (state.mate === m.slug ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') +
-        '</select>' +
-        (sel ? '<span class="nba-seg zs-mate-mode">' +
-          '<button type="button" data-mate-mode="with" class="' + (state.mateMode === 'with' ? 'on' : '') + '">With <span>' + sel.with + '</span></button>' +
-          '<button type="button" data-mate-mode="without" class="' + (state.mateMode === 'without' ? 'on' : '') + '">Without <span>' + sel.without + '</span></button>' +
-          '</span><span class="zs-mate-n">' + sel.covered + ' covered games · showing ' + filteredLog.length + '</span>' : '') +
-        '</span>';
-    }
     qfHtml += '</div>';
+    qfHtml += renderSplitControls(pl, applyQuickFilters(rawLog, state.filters), 'profile', filteredLog.length);
 
     // Bar Chart SVG
     const svgHtml = renderBarChartSVG(winGames, propType, line, side, pl.position);
@@ -1598,7 +1846,7 @@
     { k: 'player_blocks', lbl: 'BLK', f: 'player_blocks', m: 'player_blocks', dvp: 'blocks' },
   ];
   function reefSyncSlug(slug) {
-    if (state.reefSlug !== slug) { state.reefSlug = slug; state.reefWindow = 'l10'; state.reefLoc = 'all'; state.reefDefSplit = 'season'; }
+    if (state.reefSlug !== slug) { state.reefSlug = slug; state.reefWindow = 'l10'; state.reefLoc = 'all'; state.reefDefSplit = 'season'; state.reefSplits = []; state.reefTodayOut = false; }
   }
   function reefNbaGames(pl) {
     const f = state.fieldIdx;
@@ -1606,6 +1854,7 @@
     const loc = state.reefLoc || 'all';
     if (loc === 'home') log = log.filter(g => g[f.home] === 1);
     else if (loc === 'away') log = log.filter(g => g[f.home] !== 1);
+    log = applySplits(log, pl, state.reefSplits);
     const w = state.reefWindow || 'l10';
     if (w === 'h2h') log = log.filter(g => g[f.opp] === pl.opponent);
     else if (w === 'l5') log = log.slice(-5);
@@ -1665,8 +1914,9 @@
     games.forEach(g => {
       const win = g[f.win];
       const rest = g[f.rest_days];
-      body += '<tr><td class="l reef-c1">' + esc(fmtDateShort(g[f.date])) + '<small class="reef-yr">\'' + String(g[f.date] || '').slice(2, 4) + '</small></td>' +
-        '<td class="l reef-c2">' + (g[f.home] === 1 ? 'vs ' : '@ ') + esc(g[f.opp]) + '</td>' +
+      const h2hOuts = (g[f.opp] === pl.opponent) ? notableOutsForGame(pl, g) : [];
+      body += '<tr' + (h2hOuts.length ? ' class="reef-h2h-inj"' : '') + '><td class="l reef-c1">' + esc(fmtDateShort(g[f.date])) + '<small class="reef-yr">\'' + String(g[f.date] || '').slice(2, 4) + '</small></td>' +
+        '<td class="l reef-c2">' + (g[f.home] === 1 ? 'vs ' : '@ ') + esc(g[f.opp]) + (h2hOuts.length ? '<small class="reef-h2h-out">Out: ' + esc(outsLabel(h2hOuts)) + '</small>' : '') + '</td>' +
         '<td class="' + (win === 1 ? 'reef-w' : 'reef-l') + '">' + (win === 1 ? 'W' : (win === 0 ? 'L' : '—')) + '</td>' +
         '<td>' + (rest == null ? '—' : (Number(rest) === 0 ? 'B2B' : Number(rest) + 'd')) + '</td>' +
         cols.map(c => {
@@ -1840,12 +2090,20 @@
     reefSyncSlug(pl.slug);
     const games = reefNbaGames(pl);
     const w = state.reefWindow || 'l10', loc = state.reefLoc || 'all';
+    const reefBase = (() => {
+      const f = state.fieldIdx;
+      let log = getLog(pl.slug).slice();
+      if (loc === 'home') log = log.filter(g => g[f.home] === 1);
+      else if (loc === 'away') log = log.filter(g => g[f.home] !== 1);
+      return log;
+    })();
     const filters = '<div class="reef-filters">' +
       '<div class="reef-pills" role="group" aria-label="Reef log window">' + [['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20'], ['h2h', 'H2H']].map(([k, l]) => '<button type="button" data-reef-win="' + k + '" class="' + (w === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       '<div class="reef-pills" role="group" aria-label="Reef home or away">' + [['all', 'All'], ['home', 'Home'], ['away', 'Away']].map(([k, l]) => '<button type="button" data-reef-loc="' + k + '" class="' + (loc === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
       '</div>';
     const left = '<div class="reef-card reef-log">' +
       '<div class="reef-card-head"><div class="reef-card-title"><span>Player Reef Log</span><small>' + esc(pl.name) + ' · ' + games.length + ' game' + (games.length === 1 ? '' : 's') + ' · ' + esc(reefWinLabel()) + '</small></div>' + filters + '</div>' +
+      renderSplitControls(pl, reefBase, 'reef', games.length) +
       renderReefNbaLog(pl, games) +
       '<div class="reef-legend"><span><i class="reef-over"></i>Over line</span><span><i class="reef-under"></i>Under line</span><span><i class="reef-push"></i>Push</span><span>Tap a Best Lines cell to load that prop</span></div></div>';
     return '<section class="reef" id="nba-reef" aria-label="The Reef">' + reefHeadHtml('NBA') +
@@ -2880,7 +3138,8 @@
         readEl.innerHTML = '<div class="zs-sr-top">' + esc(d.date) + ' · ' + esc(d.opp) + '</div>' +
           '<div class="zs-sr-val">' + esc(d.v) + '</div>' +
           '<div class="zs-sr-ou">' + esc(d.ou) + ' · <b>' + esc(d.hitLbl) + '</b></div>' +
-          '<div class="zs-sr-x">' + esc(d.extra) + '</div>';
+          '<div class="zs-sr-x">' + esc(d.extra) + '</div>' +
+          (d.outs ? '<div class="zs-sr-out">' + esc(d.outs) + '</div>' : '');
         const rw = readEl.offsetWidth || 150;
         let left = x + 12;
         const visRight = box.scrollLeft + box.clientWidth;
@@ -3486,12 +3745,7 @@
     bindShotTips();
     const wowySel = rootEl.querySelector('#nba-wowy-sel');
     if (wowySel && !wowySel._zsBound) { wowySel._zsBound = true; wowySel.addEventListener('change', ev => { state.wowyMate = ev.target.value || null; render(); }); }
-    const mateSel = rootEl.querySelector('#nba-mate-sel');
-    if (mateSel) mateSel.addEventListener('change', ev => {
-      state.mate = ev.target.value || null;
-      if (state.mate) state.mateMode = 'without';
-      render();
-    });
+    bindSplitSelects(rootEl);
     const gq = rootEl.querySelector('#nba-grid-q');
     if (gq) {
       gq.addEventListener('input', e => {
@@ -3543,7 +3797,7 @@
     const svgWrap = rootEl.querySelector('#nba-chart-svg');
     if (svgWrap && !svgWrap.querySelector('.zs-scrub') && state.view === 'player' && state.playerSlug) {
       const pl = state.data.players[state.playerSlug];
-      const filteredLog = applyQuickFilters(getLog(pl.slug), state.filters);
+      const filteredLog = applyMateFilter(applyQuickFilters(getLog(pl.slug), state.filters), pl);
       const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
       const f = state.fieldIdx;
       const tt = ensureTooltip();
@@ -3567,7 +3821,8 @@
             '<div>BLK<b>' + (g[f.player_blocks] ?? '—') + '</b></div>' +
             '<div>TOV<b>' + (g[f.player_turnovers] ?? '—') + '</b></div>' +
             '<div>PRA<b>' + (g[f.player_points_rebounds_assists] ?? '—') + '</b></div>' +
-            '</div>';
+            '</div>' +
+            ((g[f.opp] === pl.opponent && notableOutsForGame(pl, g).length) ? '<div class="nba-tt-sub">Out: ' + esc(outsLabel(notableOutsForGame(pl, g))) + '</div>' : '');
           tt.classList.add('on');
           const cx = ev.clientX || (ev.touches && ev.touches[0] && ev.touches[0].clientX) || 120;
           const cy = ev.clientY || (ev.touches && ev.touches[0] && ev.touches[0].clientY) || 120;
@@ -3586,12 +3841,7 @@
     bindShotTips();
     const wowySel = rootEl.querySelector('#nba-wowy-sel');
     if (wowySel && !wowySel._zsBound) { wowySel._zsBound = true; wowySel.addEventListener('change', ev => { state.wowyMate = ev.target.value || null; render(); }); }
-    const mateSel = rootEl.querySelector('#nba-mate-sel');
-    if (mateSel) mateSel.addEventListener('change', ev => {
-      state.mate = ev.target.value || null;
-      if (state.mate) state.mateMode = 'without';
-      render();
-    });
+    bindSplitSelects(rootEl);
     const rq = rootEl.querySelector('#nba-rail-q');
     if (rq) {
       rq.addEventListener('input', e => {
@@ -3607,7 +3857,7 @@
     const svgWrap = rootEl.querySelector('#nba-chart-svg');
     if (svgWrap && !svgWrap.querySelector('.zs-scrub') && state.view === 'player' && state.playerSlug) {
       const pl = state.data.players[state.playerSlug];
-      const filteredLog = applyQuickFilters(getLog(pl.slug), state.filters);
+      const filteredLog = applyMateFilter(applyQuickFilters(getLog(pl.slug), state.filters), pl);
       const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
       const f = state.fieldIdx;
       const tt = ensureTooltip();
@@ -3631,7 +3881,8 @@
             '<div>BLK<b>' + (g[f.player_blocks] ?? '—') + '</b></div>' +
             '<div>TOV<b>' + (g[f.player_turnovers] ?? '—') + '</b></div>' +
             '<div>PRA<b>' + (g[f.player_points_rebounds_assists] ?? '—') + '</b></div>' +
-            '</div>';
+            '</div>' +
+            ((g[f.opp] === pl.opponent && notableOutsForGame(pl, g).length) ? '<div class="nba-tt-sub">Out: ' + esc(outsLabel(notableOutsForGame(pl, g))) + '</div>' : '');
           tt.classList.add('on');
           const cx = ev.clientX || (ev.touches && ev.touches[0] && ev.touches[0].clientX) || 120;
           const cy = ev.clientY || (ev.touches && ev.touches[0] && ev.touches[0].clientY) || 120;
@@ -3791,8 +4042,7 @@
     }
     if (t.closest('#nba-fav-filter')) { state.favOnly = !state.favOnly; render(); return; }
     if (t.closest('#nba-alt-switch')) { state.showAlt = !state.showAlt; render(); return; }
-    const mm = t.closest('[data-mate-mode]');
-    if (mm) { state.mateMode = mm.dataset.mateMode; render(); return; }
+    if (handleSplitClick(t)) return;
 
     // Open Player Research from row
     const openRow = t.closest('[data-open-player]');
