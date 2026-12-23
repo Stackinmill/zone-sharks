@@ -3089,14 +3089,68 @@ function wxbPosBadge(pos){
   const cls = { QB: 'qb', RB: 'rb', FB: 'rb', WR: 'wr', TE: 'te' }[p] || 'oth';
   return '<span class="wxb-pos p-' + cls + '">' + esc(p || '—') + '</span>';
 }
+function wxbEnsurePlayer(name, pos, team){
+  if(!WX || !WXB) return null;
+  const existing = wxbSlugFor(name, team);
+  if(existing) return existing;
+  const target = wxbNorm(name);
+  if(!target) return null;
+  const dynSlug = 'box-' + target.replace(/[^a-z0-9]+/g, '-');
+  if(WX.players[dynSlug]) return dynSlug;
+  const games = [];
+  let latestTeam = team || '';
+  let latestPos = pos || '';
+  Object.keys(WXB.games).forEach(gid => {
+    const g = WXB.games[gid];
+    if(!g || !g.teams) return;
+    Object.keys(g.teams).forEach(tm => {
+      const tb = g.teams[tm];
+      if(!tb) return;
+      const pr = (tb.pass || []).find(r => wxbNorm(r[0]) === target);
+      const rr = (tb.rush || []).find(r => wxbNorm(r[0]) === target);
+      const cr = (tb.rec || []).find(r => wxbNorm(r[0]) === target);
+      if(!pr && !rr && !cr) return;
+      const pPos = (pr && pr[1]) || (rr && rr[1]) || (cr && cr[1]) || pos || '';
+      const pass_yds = pr ? Number(pr[4]) || 0 : 0, pass_td = pr ? Number(pr[5]) || 0 : 0;
+      const cmp = pr ? Number(pr[2]) || 0 : 0, att = pr ? Number(pr[3]) || 0 : 0, intr = pr ? Number(pr[6]) || 0 : 0;
+      const rush_att = rr ? Number(rr[2]) || 0 : 0, rush_yds = rr ? Number(rr[3]) || 0 : 0, rush_td = rr ? Number(rr[4]) || 0 : 0;
+      const rec = cr ? Number(cr[2]) || 0 : 0, tgt = cr ? Number(cr[3]) || 0 : 0, rec_yds = cr ? Number(cr[4]) || 0 : 0, rec_td = cr ? Number(cr[5]) || 0 : 0;
+      const ha = tm === g.home ? 'H' : 'A';
+      const opp = tm === g.home ? g.away : g.home;
+      games.push({
+        gid, d: g.d, s: g.s, w: g.w, pt: g.pt ? 1 : 0, tm, opp, ha,
+        roof: g.roof || 'outdoors', wind: g.wind, temp: g.temp,
+        cond: g.cond || 'clear', cond_raw: g.cond_txt || '',
+        pass_yds, pass_td, cmp, att, int: intr,
+        rush_yds, rush_att, rush_td, rec, rec_yds, tgt, rec_td,
+        total_td: rush_td + rec_td
+      });
+      if(pPos) latestPos = pPos;
+    });
+  });
+  if(!games.length) return null;
+  games.sort((a, b) => String(a.d).localeCompare(String(b.d)) || (a.w - b.w));
+  latestTeam = games[games.length - 1].tm || latestTeam;
+  WX.players[dynSlug] = {
+    slug: dynSlug, name, team: latestTeam, opp: '', pos: latestPos || 'WR',
+    headshot: '', home: false, game: null, lines: {}, games
+  };
+  if(WXB_NAME_IX) (WXB_NAME_IX[target] = WXB_NAME_IX[target] || []).push(dynSlug);
+  return dynSlug;
+}
 function wxbNameCell(row, team){
   const name = row[0];
   const cur = WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
   const isCur = cur && wxbNorm(name) === cur;
   const slug = wxbSlugFor(name, team);
-  const inner = slug && slug !== WXBS.slug
-    ? '<button type="button" class="wxb-name-btn" data-wxb-jump="' + esc(slug) + '" title="Open ' + esc(name) + ' in the Weather tab">' + esc(name) + '</button>'
-    : '<span class="wxb-name-txt">' + esc(name) + '</span>';
+  let inner;
+  if(isCur){
+    inner = '<span class="wxb-name-txt">' + esc(name) + '</span>';
+  } else if(slug && slug !== WXBS.slug){
+    inner = '<button type="button" class="wxb-name-btn" data-wxb-jump="' + esc(slug) + '" title="Open ' + esc(name) + ' in the Weather tab">' + esc(name) + '</button>';
+  } else {
+    inner = '<button type="button" class="wxb-name-btn" data-wxb-jump-name="' + esc(name) + '" data-wxb-jump-pos="' + esc(row[1] || '') + '" data-wxb-jump-team="' + esc(team || '') + '" title="Open ' + esc(name) + ' in the Weather tab">' + esc(name) + '</button>';
+  }
   return '<td class="wxb-nm' + (isCur ? ' cur' : '') + '">' + inner + (isCur ? '<span class="wxb-cur-tag">Selected</span>' : '') + '</td>';
 }
 function wxbTable(title, cols, rows, team, hiIdx){
@@ -3168,6 +3222,13 @@ function wxbRenderPanel(){
 function wxbBindPanel(panel){
   panel.querySelectorAll('[data-wxb-side]').forEach(b => { b.onclick = () => { WXBS.side = b.dataset.wxbSide; wxbRenderPanel(); }; });
   panel.querySelectorAll('[data-wxb-jump]').forEach(b => { b.onclick = () => { const sl = b.dataset.wxbJump; wxbClose(true); wxSelectPlayer(sl); window.scrollTo(0, 0); }; });
+  panel.querySelectorAll('[data-wxb-jump-name]').forEach(b => {
+    b.onclick = () => {
+      const sl = wxbEnsurePlayer(b.dataset.wxbJumpName, b.dataset.wxbJumpPos, b.dataset.wxbJumpTeam);
+      if(!sl) return;
+      wxbClose(true); wxSelectPlayer(sl); window.scrollTo(0, 0);
+    };
+  });
   const rt = panel.querySelector('[data-wxb-retry]');
   if(rt) rt.onclick = () => { wxbLoad().then(wxbRenderPanel, wxbRenderPanel); wxbRenderPanel(); };
 }

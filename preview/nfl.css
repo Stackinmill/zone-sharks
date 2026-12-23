@@ -1859,9 +1859,9 @@ th.reef-c1, th.reef-c2 { z-index: 3; background-color: #0e1521; }
 .wx-box-cue { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--zs-accent); background: rgba(43,196,174,.08); border: 1px solid rgba(43,196,174,.25); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
 .wx-chart-svg .wx-bar-click { cursor: pointer; outline: none; }
 .wx-chart-svg .wx-bar-hit { fill: transparent; pointer-events: all; }
-.wx-chart-svg .wx-bar-click rect:not(.wx-bar-hit) { transition: filter .15s ease, transform .15s ease, stroke .15s ease; transform-box: fill-box; transform-origin: center bottom; stroke: transparent; stroke-width: 1.5; }
+.wx-chart-svg .wx-bar-click rect:not(.wx-bar-hit) { transition: filter .15s ease, stroke .15s ease; stroke: transparent; stroke-width: 1.5; }
 .wx-chart-svg .wx-bar-click:hover rect:not(.wx-bar-hit),
-.wx-chart-svg .wx-bar-click:focus-visible rect:not(.wx-bar-hit) { filter: brightness(1.25) drop-shadow(0 0 6px rgba(255,255,255,.35)); transform: translateY(-2px) scaleX(1.06); stroke: rgba(255,255,255,.75); }
+.wx-chart-svg .wx-bar-click:focus-visible rect:not(.wx-bar-hit) { filter: brightness(1.22); stroke: rgba(255,255,255,.78); }
 .wx-chart-svg .wx-bar-click:hover .wx-over, .wx-chart-svg .wx-bar-click:focus-visible .wx-over { filter: brightness(1.2) drop-shadow(0 0 7px rgba(74,222,128,.75)); }
 .wx-chart-svg .wx-bar-click:hover .wx-under, .wx-chart-svg .wx-bar-click:focus-visible .wx-under { filter: brightness(1.2) drop-shadow(0 0 7px rgba(248,113,113,.75)); }
 .wx-chart-svg .wx-bar-click:active rect:not(.wx-bar-hit) { filter: brightness(1.35); }
