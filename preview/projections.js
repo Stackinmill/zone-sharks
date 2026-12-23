@@ -237,7 +237,8 @@
   function priceFor(r) {
     var s = sideOf(r);
     if (!s) {
-      if (r._unposted) return r.over && r.over.price != null ? r.over : (r.under && r.under.price != null ? r.under : null);
+      // No favored side (projections not posted for this prop): show the best Over price, else the Under price.
+      return r.over && r.over.price != null ? r.over : (r.under && r.under.price != null ? r.under : null);
       return null;
     }
     return s === 'u' ? r.under : r.over;
@@ -377,7 +378,15 @@
       th('team', 'TEAM', 'l', key, st.allSortDir);
     cols.forEach(function (c) { h += th(c[0], c[1], '', key, st.allSortDir); });
     h += '</tr></thead><tbody>';
-    if (!rows.length) h += '<tr><td colspan="' + (cols.length + 2) + '" class="zsp-empty">No players match these filters.</td></tr>';
+    if (!rows.length) {
+      var anyPosted = (d.players || []).some(function (p) {
+        if (!p || (st.game !== 'all' && p.game_id !== st.game)) return false;
+        var ps = p.stats || {};
+        return Object.keys(ps).some(function (k) { return isNum(ps[k]); });
+      });
+      var msg = (st.league === 'nfl' && !anyPosted && !st.q.trim()) ? 'Projections not posted yet for this game.' : 'No players match these filters.';
+      h += '<tr><td colspan="' + (cols.length + 2) + '" class="zsp-empty">' + msg + '</td></tr>';
+    }
     rows.forEach(function (p) {
       var open = canOpen(league, p.slug, pmap);
       var row = { slug: p.slug, team: p.team, opponent: p.opponent, game_id: p.game_id };
