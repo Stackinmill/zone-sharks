@@ -599,6 +599,7 @@ function baseHash(){
   if(ST.underView === 'roles') return '#nfl/roles';
   if(ST.underView === 'projections') return '#nfl/projections';
   if(ST.underView === 'weather') return '#nfl/weather';
+  if(ST.underView === 'trenches') return '#nfl/trenches';
   return '#nfl';
 }
 let restorePending = false;
@@ -660,6 +661,7 @@ function syncHash(){
   else if(ST.view === 'roles') h = '#nfl/roles';
   else if(ST.view === 'projections') h = '#nfl/projections';
   else if(ST.view === 'weather') h = '#nfl/weather' + (WXD.slug ? '&p=' + encodeURIComponent(WXD.slug) : '');
+  else if(ST.view === 'trenches') h = '#nfl/trenches' + (TRS.mode === 'game' && TRS.game ? '&g=' + encodeURIComponent(TRS.game) : TRS.mode !== 'game' ? '&v=' + TRS.mode : '');
   else if(ST.view === 'player'){
     const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
     if(ST.line !== null) parts.push('l=' + ST.line);
@@ -674,6 +676,14 @@ function parseSubHash(sub){
   if(sub === 'touchdowns' || sub === 'td'){ ST.view = 'touchdowns'; return; }
   if(sub === 'roles' || sub === 'role-matchups'){ ST.view = 'roles'; return; }
   if(sub === 'projections'){ ST.view = 'projections'; return; }
+  if(sub === 'trenches' || sub.startsWith('trenches&')){
+    ST.view = 'trenches';
+    const tp = new URLSearchParams(sub.slice(8));
+    const tg = tp.get('g'), tv = tp.get('v');
+    if(tg){ TRS.game = tg.toUpperCase(); TRS.mode = 'game'; }
+    else if(tv === 'slate' || tv === 'board'){ TRS.mode = tv; }
+    return;
+  }
   if(sub === 'weather' || sub.startsWith('weather&')){
     ST.view = 'weather';
     const wp = new URLSearchParams(sub.slice(7)).get('p');
@@ -699,7 +709,7 @@ function parseSubHash(sub){
 function openPlayer(slug, market, line, side){
   const wasOpen = ST.view === 'player';
   if(!wasOpen){
-    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather') ? ST.view : 'props';
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather' || ST.view === 'trenches') ? ST.view : 'props';
     gridScrollY = window.scrollY || window.pageYOffset || 0;
     lastFocusEl = document.activeElement;
     lastOpenedSlug = slug;
@@ -758,6 +768,7 @@ function renderHeaderBar(){
       '<button data-nfl-nav="roles" class="' + (ST.view === 'roles' ? 'on' : '') + '">Role Matchups</button>' +
       '<button data-nfl-nav="projections" class="' + (ST.view === 'projections' || (ST.view === 'player' && ST.underView === 'projections') ? 'on' : '') + '">Projections</button>' +
       '<button data-nfl-nav="weather" class="' + (ST.view === 'weather' ? 'on' : '') + '">🌦️ Weather</button>' +
+      '<button data-nfl-nav="trenches" class="' + (ST.view === 'trenches' ? 'on' : '') + '">🧱 Trenches</button>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
@@ -765,7 +776,7 @@ function renderHeaderBar(){
       '<span class="nfl-pill"><b>' + DATA.props.length + '</b> Props · <b>' + Object.keys(DATA.players).length + '</b> Players</span>' +
     '</div>' +
   '</div>' +
-  (ST.view === 'weather' ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
+  ((ST.view === 'weather' || ST.view === 'trenches') ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
       '<div class="nfl-gb-team"><img src="' + esc(awayLogo) + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
@@ -2261,6 +2272,7 @@ function render(){
   const under = overlayOpen ? (ST.underView || 'props') : ST.view;
   let body = '';
   if(under === 'weather') body = renderWeather();
+  else if(under === 'trenches') body = renderTrenches();
   else if(under === 'touchdowns') body = renderTouchdowns();
   else if(under === 'roles') body = renderRoleMatchups();
   else if(under === 'projections') body = '<div id="zs-proj-nfl"></div>';
@@ -2286,7 +2298,7 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    (under === 'projections' || under === 'weather' ? '' : renderGameStrip()) +
+    (under === 'projections' || under === 'weather' || under === 'trenches' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
@@ -2296,6 +2308,7 @@ function render(){
 
   bindEvents(root);
   if(under === 'weather') bindWeather(root);
+  if(under === 'trenches') bindTrenches(root);
   document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
   afterRenderMotion(root);
   if(window.ZS_PROJ){
@@ -3747,5 +3760,249 @@ document.addEventListener('keydown', ev => {
   if(ev.key === 'Escape' && WXBS.gid){ ev.preventDefault(); ev.stopPropagation(); wxbClose(); }
 }, true);
 window.addEventListener('hashchange', () => { if(WXBS.gid && ST.view !== 'weather') wxbClose(true); });
+
+
+/* ==========================================================================
+   NFL Trenches & Run Gaps (#nfl/trenches) — StatRankings TrenchPlay+, ARBY, Run Gaps, Run Concepts
+   Data: nfl_trenches.json (lazy-loaded once when the tab opens)
+   ========================================================================== */
+let TR = null, TR_LOADING = false, TR_ERR = null;
+const TRS = { game: null, mode: 'game', lbSort: 'rank' };
+
+function loadTrenches(){
+  if(TR || TR_LOADING) return;
+  TR_LOADING = true;
+  fetch('nfl_trenches.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { TR = d; TR_LOADING = false; if(ST.view === 'trenches') render(); })
+    .catch(err => { TR_LOADING = false; TR_ERR = String(err && err.message || err); if(ST.view === 'trenches') render(); });
+}
+function trOrd(n){
+  if(n === null || n === undefined || !isFinite(n)) return '';
+  const v = n % 100, s = ['th','st','nd','rd'];
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+function trLogo(abbr){
+  const L = DATA && DATA.teamLogos ? (DATA.teamLogos[abbr] || (abbr === 'LA' ? DATA.teamLogos.LAR : null)) : null;
+  return L && L.logo ? L.logo : '';
+}
+function trImg(abbr, cls){
+  const u = trLogo(abbr);
+  return u ? '<img class="' + (cls || 'tr-logo') + '" src="' + esc(u) + '" alt="' + esc(abbr) + '" loading="lazy">' : '';
+}
+function trGame(){
+  if(!TR || !TR.games.length) return null;
+  return TR.games.find(g => g.id === TRS.game) || TR.games[0];
+}
+function trTier(c){ return c && c.tier ? ' tr-' + c.tier : ''; }
+function trVal(c, opts){
+  opts = opts || {};
+  if(!c) return '<span class="tr-na">—</span>';
+  const rk = (opts.rank !== false && c.r) ? ' <small>(' + trOrd(c.r) + ')</small>' : '';
+  return '<span class="tr-v' + (opts.plain ? '' : trTier(c)) + '">' + esc(c.d) + rk + '</span>';
+}
+function trPair(p){
+  if(!p) return '<span class="tr-na">—</span>';
+  return '<span class="tr-pair">' + trVal(p.season) + '<span class="tr-sep">/</span>' + trVal(p.l3 !== undefined ? p.l3 : p.l5) + '</span>';
+}
+
+function trPickerHtml(){
+  const days = [];
+  TR.games.forEach(g => { if(!days.includes(g.day)) days.push(g.day); });
+  let h = '<div class="tr-picker no-capture-keep">';
+  days.forEach(day => {
+    h += '<div class="tr-day"><span class="tr-day-lbl">' + esc(day) + '</span><div class="tr-chips">';
+    TR.games.filter(g => g.day === day).forEach(g => {
+      const on = TRS.mode === 'game' && trGame() && trGame().id === g.id;
+      h += '<button type="button" class="tr-chip' + (on ? ' on' : '') + '" data-tr-game="' + esc(g.id) + '">' + trImg(g.away, 'tr-chip-logo') + '<b>' + esc(g.away) + '</b><span class="tr-at">@</span><b>' + esc(g.home) + '</b>' + trImg(g.home, 'tr-chip-logo') + '</button>';
+    });
+    h += '</div></div>';
+  });
+  return h + '</div>';
+}
+
+function trToolbarHtml(){
+  return '<div class="tr-toolbar">' +
+    '<div class="tr-title-wrap"><span class="tr-title">🧱 Trenches &amp; Run Gaps</span><span class="tr-sub">Week ' + esc(TR.meta.week) + ' · ' + TR.games.length + ' games · Source: StatRankings</span></div>' +
+    '<div class="tr-modes">' +
+      '<button type="button" class="tr-mode' + (TRS.mode === 'game' ? ' on' : '') + '" data-tr-mode="game">Game View</button>' +
+      '<button type="button" class="tr-mode' + (TRS.mode === 'slate' ? ' on' : '') + '" data-tr-mode="slate">Slate View</button>' +
+      '<button type="button" class="tr-mode' + (TRS.mode === 'board' ? ' on' : '') + '" data-tr-mode="board">🏆 ARBY RB Leaderboard</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function trSlateHtml(){
+  let h = '<div class="tr-slate">';
+  TR.games.forEach(g => {
+    const a = g.sides[0], b = g.sides[1];
+    const chip = s => '<div class="tr-slate-side"><div class="tr-slate-team">' + trImg(s.team, 'tr-slate-logo') + '<b>' + esc(s.team) + '</b><span class="tr-slate-opp">vs ' + esc(s.opp) + '</span></div>' +
+      '<div class="tr-slate-rating' + (s.arby_rb ? ' tr-' + (s.arby_rb.tier === 'good' ? 'good' : s.arby_rb.tier === 'bad' ? 'bad' : 'mid') : '') + '"><b>' + (s.arby_rb ? esc(s.arby_rb.rating.toFixed(1)) : '—') + '</b><small>' + (s.arby_rb ? trOrd(s.arby_rb.rank) : '') + '</small></div>' +
+      '<div class="tr-slate-mini"><span>OL ARBY ' + trVal(s.ol_arby.season) + '</span><span>Opp ARBY alw ' + trVal(s.opp_arby_allowed.season) + '</span></div></div>';
+    h += '<button type="button" class="tr-slate-card" data-tr-game="' + esc(g.id) + '">' +
+      '<div class="tr-slate-head"><span>' + esc(g.kickoff) + '</span><span>' + esc(g.spread || '') + (g.total !== null && g.total !== undefined ? ' · O/U ' + esc(g.total) : '') + '</span></div>' +
+      '<div class="tr-slate-match">' + trImg(g.away, 'tr-slate-big') + '<b>' + esc(g.away) + '</b><span class="tr-at">@</span><b>' + esc(g.home) + '</b>' + trImg(g.home, 'tr-slate-big') + '</div>' +
+      '<div class="tr-slate-sides">' + chip(a) + chip(b) + '</div>' +
+    '</button>';
+  });
+  return h + '</div>';
+}
+
+function trBoardHtml(){
+  const rows = TR.leaderboard.slice();
+  let h = '<div class="tr-card tr-board"><div class="tr-card-head"><span class="tr-card-title">🏆 ARBY RB Matchup Leaderboard · Week ' + esc(TR.meta.week) + '</span><span class="tr-card-note">Rank 1 = best RB matchup · Rating 0-100 · Tap a row to open the game</span></div>' +
+    '<div class="tr-tbl-wrap"><table class="tr-tbl tr-lb"><thead><tr><th>Rk</th><th class="l">Offense</th><th>Opp</th><th>Rating</th><th>OL ARBY/carry</th><th>RB Yds/carry</th><th>Opp ARBY allowed</th><th>Opp RB YPC allowed</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    const tier = r.tier === 'good' ? 'good' : r.tier === 'bad' ? 'bad' : 'mid';
+    h += '<tr data-tr-game="' + esc(r.game) + '" tabindex="0"><td class="tr-lb-rk">' + esc(r.rank) + '</td>' +
+      '<td class="l"><span class="tr-lb-team">' + trImg(r.team, 'tr-lb-logo') + '<b>' + esc(r.team) + '</b></span></td>' +
+      '<td><span class="tr-lb-team">' + trImg(r.opp, 'tr-lb-logo') + esc(r.opp) + '</span></td>' +
+      '<td><span class="tr-v tr-' + tier + '">' + (r.rating !== null && r.rating !== undefined ? esc(r.rating.toFixed(1)) : '—') + '</span></td>' +
+      '<td>' + trVal(r.ol_arby) + '</td><td>' + trVal(r.rb_ypc) + '</td><td>' + trVal(r.opp_arby_allowed) + '</td><td>' + trVal(r.opp_rb_ypc_allowed) + '</td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+
+function trMatchupTableHtml(g){
+  const A = g.sides[0], H = g.sides[1];
+  const row = (label, fa, fh, cls) => '<tr class="' + (cls || '') + '"><td class="tr-m-a">' + fa(A) + '</td><th>' + label + '</th><td class="tr-m-h">' + fh(H) + '</td></tr>';
+  const grp = t => '<tr class="tr-m-grp"><td colspan="3">' + t + '</td></tr>';
+  const ratingCell = s => s.arby_rb ? '<span class="tr-v tr-rating tr-' + (s.arby_rb.tier === 'good' ? 'good' : s.arby_rb.tier === 'bad' ? 'bad' : 'mid') + '">' + esc(s.arby_rb.rating.toFixed(1)) + '</span>' : '<span class="tr-na">—</span>';
+  const rankCell = s => s.arby_rb ? '<span class="tr-v tr-' + (s.arby_rb.tier === 'good' ? 'good' : s.arby_rb.tier === 'bad' ? 'bad' : 'mid') + '">' + trOrd(s.arby_rb.rank) + ' <small>of 32</small></span>' : '<span class="tr-na">—</span>';
+  const opr = s => s.o_pressure_matchup_rank ? '<span class="tr-v">' + esc(s.o_pressure_matchup_rank) + ' <small>of 32</small></span>' : '<span class="tr-na" title="Not published by StatRankings for this game">—</span>';
+  let h = '<div class="tr-card"><div class="tr-card-head"><span class="tr-card-title">Trench Matchups</span><span class="tr-card-note">Season / Last 3 where shown · ' + esc(TR.meta.last3) + '</span></div>' +
+    '<div class="tr-tbl-wrap"><table class="tr-tbl tr-match"><thead><tr><th class="tr-m-a"><span class="tr-th-team">' + trImg(A.team, 'tr-th-logo') + esc(A.team) + ' offense <small>vs ' + esc(A.opp) + ' D</small></span></th><th>Metric</th><th class="tr-m-h"><span class="tr-th-team">' + trImg(H.team, 'tr-th-logo') + esc(H.team) + ' offense <small>vs ' + esc(H.opp) + ' D</small></span></th></tr></thead><tbody>';
+  h += grp('ARBY run game');
+  h += row('ARBY RB matchup rank', rankCell, rankCell);
+  h += row('ARBY RB rating (0-100)', ratingCell, ratingCell);
+  h += row('OL ARBY/carry <small>Season / L3</small>', s => trPair(s.ol_arby), s => trPair(s.ol_arby));
+  h += row('RB yards/carry <small>Season / L3</small>', s => trPair(s.rb_ypc), s => trPair(s.rb_ypc));
+  h += row('Opp ARBY allowed <small>Season / L3</small>', s => trPair(s.opp_arby_allowed), s => trPair(s.opp_arby_allowed));
+  h += row('Opp RB YPC allowed <small>Season / L3</small>', s => trPair(s.opp_rb_ypc_allowed), s => trPair(s.opp_rb_ypc_allowed));
+  h += grp('Pass protection &amp; pressure');
+  h += row('OL pressure rate over expected <small>Season / L3</small>', s => trPair(s.ol_poe), s => trPair(s.ol_poe));
+  h += row('Opp D pressure over expected <small>Season / L3</small>', s => trPair(s.opp_d_poe), s => trPair(s.opp_d_poe));
+  h += row('Opp D sack %', s => trVal(s.opp_sack_pct), s => trVal(s.opp_sack_pct));
+  h += row('Opp D QB hit %', s => trVal(s.opp_qb_hit_pct), s => trVal(s.opp_qb_hit_pct));
+  h += row('O-Pressure matchup rank', opr, opr);
+  h += grp('Run blocking');
+  h += row('Stuff rate (runs stopped at/behind LOS) <small>Season / L3</small>', s => trPair(s.stuff_rate), s => trPair(s.stuff_rate));
+  h += row('Power success <small>Season / L3</small>', s => trPair(s.power_success), s => trPair(s.power_success));
+  h += row('Opp D stacked box rate <small>Season / L3</small>', s => trPair(s.opp_stacked_box), s => trPair(s.opp_stacked_box));
+  h += '</tbody></table></div></div>';
+  return h;
+}
+
+function trGapSideHtml(s){
+  const gaps = s.run_gaps;
+  const maxRate = Math.max(1, ...gaps.map(x => x.off_rate ? x.off_rate.v : 0));
+  let best = null;
+  gaps.forEach(x => { if(x.off_ypc && x.def_ypc_allowed){ const score = (x.off_ypc.v + x.def_ypc_allowed.v) / 2 * (0.5 + (x.off_rate ? x.off_rate.v : 0) / 100); if(!best || score > best.score) best = { score, x }; } });
+  let h = '<div class="tr-gap-side">' +
+    '<div class="tr-gap-head"><span class="tr-gap-title">' + trImg(s.team, 'tr-th-logo') + '<b>' + esc(s.team) + '</b> run game <span class="tr-vs">vs</span> ' + trImg(s.opp, 'tr-th-logo') + '<b>' + esc(s.opp) + '</b> run defense</span>' +
+    (best ? '<span class="tr-gap-best">Top gap: <b>' + esc(best.x.label) + '</b></span>' : '') + '</div>' +
+    '<div class="tr-gap-scroll"><div class="tr-gap-grid">';
+  // Defense row (top)
+  h += '<div class="tr-gap-rowlbl tr-gap-deflbl">' + esc(s.opp) + ' D<br><small>allowed</small></div>';
+  gaps.forEach(x => {
+    const d = x.def_ypc_allowed;
+    const tier = d && d.tier ? d.tier : 'na';
+    h += '<div class="tr-gap-cell tr-gap-def tr-' + tier + (best && best.x === x ? ' best' : '') + '">' +
+      '<span class="tr-gap-name">' + esc(x.label) + '</span>' +
+      '<b class="tr-gap-num">' + (d ? esc(d.d) : '—') + '</b>' +
+      '<small class="tr-gap-unit">YPC allowed' + (d && d.r ? ' · ' + trOrd(d.r) : '') + '</small>' +
+      '<span class="tr-gap-rate">' + (x.def_rate_faced ? esc(x.def_rate_faced.d) : '—') + '<span class="tr-of"> of runs</span></span>' +
+    '</div>';
+  });
+  // Field arrows + offense
+  h += '<div class="tr-gap-rowlbl tr-gap-offlbl">' + esc(s.team) + ' O<br><small>run game</small></div>';
+  gaps.forEach(x => {
+    const pct = x.off_rate ? x.off_rate.v : 0;
+    const bh = Math.round(14 + 46 * pct / maxRate);
+    const tier = x.off_ypc && x.off_ypc.tier ? x.off_ypc.tier : 'na';
+    h += '<div class="tr-gap-cell tr-gap-off' + (best && best.x === x ? ' best' : '') + '">' +
+      '<span class="tr-gap-rate off">' + (x.off_rate ? esc(x.off_rate.d) : '—') + '<span class="tr-of"> of runs</span></span>' +
+      '<b class="tr-gap-num tr-' + tier + '">' + (x.off_ypc ? esc(x.off_ypc.d) : '—') + ' <small>YPC</small></b>' +
+      '<span class="tr-gap-bar tr-' + tier + '" style="height:' + bh + 'px"></span>' +
+      '<span class="tr-gap-att">' + (x.off_att ? esc(x.off_att.d) + ' car' : '') + '</span>' +
+    '</div>';
+  });
+  h += '</div></div></div>';
+  return h;
+}
+function trGapsHtml(g){
+  return '<div class="tr-card"><div class="tr-card-head"><span class="tr-card-title">Run Gaps</span><span class="tr-card-note">Gap rates &amp; YPC from the offense\'s side · NFL avg ' + esc(TR.meta.nfl_avg_gap_ypc) + ' YPC</span></div>' +
+    '<div class="tr-gap-legend"><span><i class="tr-sw good"></i>Favorable for offense</span><span><i class="tr-sw mid"></i>Neutral</span><span><i class="tr-sw bad"></i>Tough</span><span class="tr-gap-legend-note">Top row = opponent defense YPC allowed at that gap · Bottom = offense carry share, YPC and carries</span></div>' +
+    '<div class="tr-gap-sides">' + trGapSideHtml(g.sides[0]) + trGapSideHtml(g.sides[1]) + '</div></div>';
+}
+
+function trConceptsSideHtml(s){
+  let h = '<div class="tr-con-side"><div class="tr-gap-head"><span class="tr-gap-title">' + trImg(s.team, 'tr-th-logo') + '<b>' + esc(s.team) + '</b> offense <span class="tr-vs">vs</span> ' + trImg(s.opp, 'tr-th-logo') + '<b>' + esc(s.opp) + '</b> defense</span></div>' +
+    '<div class="tr-tbl-wrap"><table class="tr-tbl tr-con"><thead><tr><th class="l">Concept</th><th>' + esc(s.team) + ' rate <small>Season / L5</small></th><th>' + esc(s.opp) + ' D YPA allowed <small>Season / L5</small></th></tr></thead><tbody>';
+  s.run_concepts.forEach(c => {
+    const rate = c.off_rate;
+    h += '<tr><td class="l"><b>' + esc(c.label) + '</b><span class="tr-con-bar"><i style="width:' + Math.min(100, Math.round((rate.season ? rate.season.v : 0) * 2)) + '%"></i></span></td>' +
+      '<td><span class="tr-pair">' + (rate.season ? '<span class="tr-v">' + esc(rate.season.d) + (rate.season.r ? ' <small>(' + trOrd(rate.season.r) + ')</small>' : '') + '</span>' : '—') + '<span class="tr-sep">/</span>' + (rate.l5 ? '<span class="tr-v">' + esc(rate.l5.d) + '</span>' : '—') + '</span></td>' +
+      '<td>' + trPair({ season: c.opp_ypa_allowed.season, l3: c.opp_ypa_allowed.l5 }) + '</td></tr>';
+  });
+  return h + '</tbody></table></div></div>';
+}
+function trConceptsHtml(g){
+  return '<div class="tr-card"><div class="tr-card-head"><span class="tr-card-title">Run Concepts</span><span class="tr-card-note">Concept rate = share of the offense\'s RB rushes · Opp D YPA allowed rank 1 = fewest allowed</span></div>' +
+    '<div class="tr-con-sides">' + trConceptsSideHtml(g.sides[0]) + trConceptsSideHtml(g.sides[1]) + '</div></div>';
+}
+
+function trGameHtml(g){
+  const A = g.sides[0], H = g.sides[1];
+  const rating = s => s.arby_rb ? '<span class="tr-hero-rating tr-' + (s.arby_rb.tier === 'good' ? 'good' : s.arby_rb.tier === 'bad' ? 'bad' : 'mid') + '"><b>' + esc(s.arby_rb.rating.toFixed(1)) + '</b><small>ARBY RB ' + trOrd(s.arby_rb.rank) + '</small></span>' : '';
+  return '<div class="tr-capture" id="tr-capture">' +
+    '<div class="tr-hero">' +
+      '<div class="tr-hero-team">' + trImg(g.away, 'tr-hero-logo') + '<div><div class="tr-hero-name">' + esc(g.away_name) + '</div>' + rating(A) + '</div></div>' +
+      '<div class="tr-hero-mid"><span class="tr-hero-ko">' + esc(g.kickoff) + '</span><span class="tr-hero-at">@</span><span class="tr-hero-line">' + esc(g.spread || '') + (g.total !== null && g.total !== undefined ? ' · O/U ' + esc(g.total) : '') + '</span>' +
+        '<button type="button" class="nfl-act-btn primary tr-copy-btn no-capture" id="tr-copy-btn" title="Copy this Trenches card as an image">📷 Copy Image</button></div>' +
+      '<div class="tr-hero-team home">' + '<div><div class="tr-hero-name">' + esc(g.home_name) + '</div>' + rating(H) + '</div>' + trImg(g.home, 'tr-hero-logo') + '</div>' +
+    '</div>' +
+    trMatchupTableHtml(g) +
+    trGapsHtml(g) +
+    trConceptsHtml(g) +
+    '<div class="tr-src">Source: StatRankings · TrenchPlay+, ARBY, Run Gaps &amp; Run Concepts · Week ' + esc(TR.meta.week) + '. ' + esc(TR.meta.notes.ranks) + ' ' + esc(TR.meta.notes.o_pressure_rank) + '</div>' +
+  '</div>';
+}
+
+function renderTrenches(){
+  if(TR_ERR) return '<div class="tr-lab"><div class="empty">Trenches data failed to load (' + esc(TR_ERR) + ').</div></div>';
+  if(!TR){ loadTrenches(); return '<div class="tr-lab"><div class="empty">Loading NFL trenches &amp; run gaps…</div></div>'; }
+  let body = '';
+  if(TRS.mode === 'slate') body = trSlateHtml();
+  else if(TRS.mode === 'board') body = trBoardHtml();
+  else { const g = trGame(); body = g ? trGameHtml(g) : '<div class="empty">No trenches data</div>'; }
+  return '<div class="tr-lab" id="tr-lab">' + trToolbarHtml() + (TRS.mode === 'board' ? '' : trPickerHtml()) + body +
+    (TRS.mode !== 'game' ? '<div class="tr-src">Source: StatRankings · ARBY RB matchup ranks &amp; ratings · Week ' + esc(TR.meta.week) + '</div>' : '') + '</div>';
+}
+
+function trCopyImage(btn){
+  const card = document.querySelector('#panel-nfl #tr-capture');
+  if(!card || !window.ZS_COPY || !window.ZS_COPY.copyImage) return;
+  let w = Math.max(360, Math.round(card.getBoundingClientRect().width));
+  const restore = [];
+  card.querySelectorAll('.tr-tbl-wrap, .tr-gap-scroll').forEach(el => {
+    if(el.scrollWidth > el.clientWidth + 1){
+      w = Math.max(w, Math.min(1200, el.scrollWidth + 48));
+      restore.push([el, el.style.overflow]); el.style.overflow = 'visible';
+    }
+  });
+  try { window.ZS_COPY.copyImage(card, btn, w); } finally { setTimeout(() => restore.forEach(([el, v]) => { el.style.overflow = v; }), 400); }
+}
+
+function bindTrenches(root){
+  root.querySelectorAll('[data-tr-mode]').forEach(b => b.addEventListener('click', () => { TRS.mode = b.dataset.trMode; syncHash(); render(); }));
+  root.querySelectorAll('[data-tr-game]').forEach(b => {
+    const go = () => { TRS.game = b.dataset.trGame; TRS.mode = 'game'; syncHash(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    b.addEventListener('click', go);
+    b.addEventListener('keydown', ev => { if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); go(); } });
+  });
+  const cp = root.querySelector('#tr-copy-btn');
+  if(cp) cp.addEventListener('click', () => trCopyImage(cp));
+}
 
 })();
