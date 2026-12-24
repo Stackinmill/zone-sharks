@@ -1075,7 +1075,8 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     const plNow = DATA.players[ST.slug];
     const h2hOuts = (isH2H && plNow) ? notableOutsForGame(plNow, g) : [];
 
-    inner += '<g class="nfl-bar-g" data-bar-idx="' + idx + '">';
+    const glLbl = ((g.date || ('Week ' + g.week)) + ' ' + (g.home ? 'vs ' : '@ ') + (g.opp || '') + ' · ' + v + ' ' + shortLabel(statKey) + ' · click to view game log');
+    inner += '<g class="nfl-bar-g zs-gl-bar" data-bar-idx="' + idx + '" role="button" aria-label="' + esc(glLbl) + '"><title>' + esc(glLbl) + '</title>';
     inner += '<rect x="' + (bx - gap / 2).toFixed(1) + '" y="' + padT + '" width="' + (barW + gap) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
     inner += '<rect class="bar-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + col + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
     const cx = bx + barW / 2;
@@ -3736,9 +3737,17 @@ function wxbEnsurePlayer(name, pos, team){
   if(WXB_NAME_IX) (WXB_NAME_IX[target] = WXB_NAME_IX[target] || []).push(dynSlug);
   return dynSlug;
 }
+function wxbCurName(){
+  if(WXBS.from === 'profile') return WXBS.curName ? wxbNorm(WXBS.curName) : null;
+  return WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
+}
 function wxbNameCell(row, team){
   const name = row[0];
-  const cur = WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
+  const cur = wxbCurName();
+  if(WXBS.from === 'profile'){
+    return '<td class="wxb-nm' + (cur && wxbNorm(name) === cur ? ' cur' : '') + '"><span class="wxb-name-txt">' + esc(name) + '</span>' +
+      (cur && wxbNorm(name) === cur ? '<span class="wxb-cur-tag">Selected</span>' : '') + '</td>';
+  }
   const isCur = cur && wxbNorm(name) === cur;
   const slug = wxbSlugFor(name, team);
   let inner;
@@ -3758,7 +3767,7 @@ function wxbTable(title, cols, rows, team, hiIdx){
     body = '<tr><td class="wxb-none" colspan="' + (cols.length + 2) + '">None recorded</td></tr>';
   } else {
     body = rows.map(r => {
-      const cur = WX && WX.players[WXBS.slug] ? wxbNorm(WX.players[WXBS.slug].name) : null;
+      const cur = wxbCurName();
       const isCur = cur && wxbNorm(r[0]) === cur;
       return '<tr' + (isCur ? ' class="cur"' : '') + '>' + wxbNameCell(r, team) + '<td>' + wxbPosBadge(r[1]) + '</td>' +
         r.slice(2).map((v, i) => '<td class="num' + (i + 2 === hiIdx ? ' hi' : '') + '">' + esc(v) + '</td>').join('') + '</tr>';
@@ -3785,13 +3794,14 @@ function wxbTeamHtml(g, team){
 }
 function wxbPanelHtml(){
   const gid = WXBS.gid;
+  if(WXBS.from === 'profile' && WXBS.fallback && (!WXB || !WXB.games[gid])) return zsGlFallbackHtml(WXBS.fallback);
   if(!WXB){
     return '<div class="wxb-loading">' + (WXB_ERR ? 'Box score data failed to load (' + esc(WXB_ERR) + '). <button type="button" class="wx-pill" data-wxb-retry="1">Retry</button>' : 'Loading full game box score…') + '</div>';
   }
   const g = WXB.games[gid];
   if(!g) return '<div class="wxb-loading">No box score found for ' + esc(gid) + '.</div>';
   const aL = wxTeamLogo(g.away), hL = wxTeamLogo(g.home);
-  const sel = WX && WX.players[WXBS.slug];
+  const sel = WXBS.from === 'profile' ? (WXBS.curName ? { name: WXBS.curName } : null) : (WX && WX.players[WXBS.slug]);
   const sideBtn = (k, lbl) => '<button type="button" class="wxb-side' + (WXBS.side === k ? ' on' : '') + '" data-wxb-side="' + esc(k) + '">' + lbl + '</button>';
   const teams = WXBS.side === 'both' ? [g.away, g.home] : [WXBS.side === 'away' ? g.away : g.home];
   return '<div class="wxb-head">' +
@@ -3803,7 +3813,7 @@ function wxbPanelHtml(){
       '</div>' +
       '<div class="wxb-sub">' + esc(wxbLongDate(g.d)) + (g.stadium ? ' · ' + esc(g.stadium) : '') + (wxbRoofBadge(g) ? ' · <span class="wxb-roof">' + esc(wxbRoofBadge(g)) + '</span>' : '') + '</div>' +
       '<div class="wxb-badges">' + wxbWeatherBadges(g) + '</div>' +
-      (sel ? '<div class="wxb-sel-note">Viewing from <b>' + esc(sel.name) + '</b>’s weather log · highlighted in teal</div>' : '') +
+      (sel ? '<div class="wxb-sel-note">Viewing from <b>' + esc(sel.name) + '</b>' + (WXBS.from === 'profile' ? '’s game log' : '’s weather log') + ' · highlighted in teal</div>' : '') +
     '</div>' +
     '<div class="wxb-sides" role="tablist">' + sideBtn('both', 'Both Teams') + sideBtn('away', esc(g.away)) + sideBtn('home', esc(g.home)) + '</div>' +
     '<div class="wxb-body' + (WXBS.side === 'both' ? ' both' : ' single') + '">' + teams.map(t => wxbTeamHtml(g, t)).join('') + '</div>' +
@@ -3830,10 +3840,15 @@ function wxbBindPanel(panel){
   const rt = panel.querySelector('[data-wxb-retry]');
   if(rt) rt.onclick = () => { wxbLoad().then(wxbRenderPanel, wxbRenderPanel); wxbRenderPanel(); };
 }
-function wxbOpen(gid){
-  if(!gid) return;
-  WXBS.gid = gid; WXBS.side = 'both'; WXBS.slug = WXD.slug;
-  WXBS.from = document.activeElement;
+function wxbOpen(gid, opts){
+  opts = opts || {};
+  if(!gid && !(opts.from === 'profile' && opts.fallback)) return;
+  WXBS.gid = gid || '__gl_fallback__'; WXBS.side = 'both';
+  WXBS.from = opts.from === 'profile' ? 'profile' : 'weather';
+  WXBS.curName = opts.name || null;
+  WXBS.fallback = opts.fallback || null;
+  WXBS.slug = WXBS.from === 'profile' ? (opts.slug || null) : WXD.slug;
+  WXBS.focusEl = document.activeElement;
   let back = document.getElementById('wxb-back');
   if(!back){
     back = document.createElement('div');
@@ -3861,13 +3876,158 @@ function wxbClose(skipFocus){
   back.hidden = true;
   WXBS.gid = null;
   document.documentElement.classList.remove('wxb-lock');
-  if(!skipFocus && WXBS.from && WXBS.from.focus){ try { WXBS.from.focus({ preventScroll: true }); } catch(e){} }
+  if(!skipFocus && WXBS.focusEl && WXBS.focusEl.focus){ try { WXBS.focusEl.focus({ preventScroll: true }); } catch(e){} }
 }
 document.addEventListener('keydown', ev => {
   if(ev.key === 'Escape' && WXBS.gid){ ev.preventDefault(); ev.stopPropagation(); wxbClose(); }
 }, true);
-window.addEventListener('hashchange', () => { if(WXBS.gid && ST.view !== 'weather') wxbClose(true); });
+window.addEventListener('hashchange', () => { if(WXBS.gid && !(WXBS.from === 'profile' ? ST.view === 'player' : ST.view === 'weather')) wxbClose(true); });
 
+
+
+/* ==========================================================================
+   ZS46: click any game bar on an NFL player chart -> that game's full box score
+   (same panel as the Weather tab). Falls back to the player's own stat line
+   from nfl_data.json when the game has no two-team box score (pre-2023 games).
+   ========================================================================== */
+const ZSGL_STAT_LABELS = {
+  player_pass_completions: 'Pass Cmp', player_pass_attempts: 'Pass Att', player_pass_yds: 'Pass Yds', player_pass_tds: 'Pass TD',
+  player_pass_interceptions: 'INT', player_longest_completion: 'Long Cmp',
+  player_rush_attempts: 'Rush Att', player_rush_yds: 'Rush Yds', player_rush_longest: 'Long Rush', rush_tds: 'Rush TD',
+  player_targets: 'Targets', player_receptions: 'Rec', player_reception_yds: 'Rec Yds', player_reception_longest: 'Long Rec', rec_tds: 'Rec TD',
+  player_rush_reception_yds: 'Rush+Rec Yds', player_pass_rush_yds: 'Pass+Rush Yds',
+  total_tds: 'Total TD', player_anytime_td: 'Anytime TD',
+  player_field_goals_made: 'FG Made', player_extra_points_made: 'XP Made', player_kicking_points: 'Kick Pts'
+};
+const ZSGL_GROUPS = [
+  ['Passing', ['player_pass_completions', 'player_pass_attempts', 'player_pass_yds', 'player_pass_tds', 'player_pass_interceptions', 'player_longest_completion', 'player_pass_rush_yds']],
+  ['Rushing', ['player_rush_attempts', 'player_rush_yds', 'player_rush_longest', 'rush_tds']],
+  ['Receiving', ['player_targets', 'player_receptions', 'player_reception_yds', 'player_reception_longest', 'rec_tds', 'player_rush_reception_yds']],
+  ['Touchdowns', ['total_tds', 'player_anytime_td']],
+  ['Kicking', ['player_field_goals_made', 'player_extra_points_made', 'player_kicking_points']]
+];
+function zsGlFmt(v){
+  if(v === null || v === undefined || v === '') return '—';
+  const n = Number(v);
+  if(isNaN(n)) return String(v);
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+}
+function zsGlFindBox(g){
+  if(!WXB || !WXB.games || !g) return null;
+  const pt = g.season_type && g.season_type !== 'REG' ? 1 : 0;
+  let byDate = null;
+  const ids = Object.keys(WXB.games);
+  for(const gid of ids){
+    const b = WXB.games[gid];
+    if(!b || b.s !== g.season) continue;
+    const hasTeam = g.team ? (b.home === g.team || b.away === g.team) : true;
+    const hasOpp = g.opp ? (b.home === g.opp || b.away === g.opp) : true;
+    if(!hasTeam || !hasOpp) continue;
+    if(b.w === g.week && (b.pt ? 1 : 0) === pt) return gid;
+    if(g.date && b.d === g.date) byDate = gid;
+  }
+  return byDate;
+}
+function zsGlFallbackHtml(fb){
+  const p = fb.p, g = fb.g, st = g.stats || {};
+  const tm = g.team || p.team || '';
+  const logo = tm ? wxTeamLogo(tm) : '';
+  const oppLogo = g.opp ? wxTeamLogo(g.opp) : '';
+  const sc = String(g.score || '').split('-').map(x => x.trim());
+  const res = g.result || '';
+  const wk = (g.season_type && g.season_type !== 'REG' ? 'Playoffs · ' : 'Week ') + (g.week != null ? g.week : '—');
+  const groups = [];
+  const used = {};
+  ZSGL_GROUPS.forEach(([title, keys]) => {
+    const cells = [];
+    keys.forEach(k => {
+      if(!(k in st) || st[k] === null || st[k] === undefined) return;
+      used[k] = 1;
+      cells.push([ZSGL_STAT_LABELS[k] || k, st[k]]);
+    });
+    const anyNonZero = cells.some(c => Number(c[1]) !== 0);
+    const relevant = title === 'Kicking' ? (p.position === 'K' || anyNonZero)
+      : title === 'Passing' ? (p.position === 'QB' || anyNonZero)
+      : true;
+    if(cells.length && relevant && (anyNonZero || title !== 'Touchdowns' || p.position !== 'K')) groups.push([title, cells]);
+  });
+  const extra = Object.keys(st).filter(k => !used[k] && st[k] !== null && st[k] !== undefined && !/^player_(2|3|4)plus_td$/.test(k));
+  if(extra.length) groups.push(['Other', extra.map(k => [ZSGL_STAT_LABELS[k] || k.replace(/^player_/, '').replace(/_/g, ' '), st[k]])]);
+  if(g.snap_pct !== null && g.snap_pct !== undefined) groups.push(['Snaps', [['Snap %', g.snap_pct + '%']]]);
+  const grid = groups.map(([title, cells]) =>
+    '<div class="wxb-tbl-block zsgl-grp"><div class="wxb-tbl-title">' + esc(title) + '</div><div class="zsgl-grid">' +
+    cells.map(([k, v]) => '<div class="zsgl-cell"><span class="zsgl-k">' + esc(k) + '</span><span class="zsgl-v">' + esc(zsGlFmt(v)) + '</span></div>').join('') +
+    '</div></div>').join('');
+  return '<div class="wxb-head">' +
+      '<div class="wxb-kicker">📋 Game Log · ' + esc(g.season) + ' ' + esc(wk) + '</div>' +
+      '<div class="wxb-score zsgl-score">' +
+        '<span class="wxb-sc-team">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<b>' + esc(tm || '—') + '</b>' + (sc[0] ? ' <span class="wxb-sc-n' + (res === 'W' ? ' won' : '') + '">' + esc(sc[0]) + '</span>' : '') + '</span>' +
+        '<span class="wxb-sc-at">' + (g.home ? 'vs' : '@') + '</span>' +
+        '<span class="wxb-sc-team">' + (sc[1] ? '<span class="wxb-sc-n' + (res === 'L' ? ' won' : '') + '">' + esc(sc[1]) + '</span> ' : '') + '<b>' + esc(g.opp || '—') + '</b>' + (oppLogo ? '<img src="' + esc(oppLogo) + '" alt="">' : '') + '</span>' +
+      '</div>' +
+      '<div class="wxb-sub">' + esc(g.date ? wxbLongDate(g.date) : '') + ' · ' + (g.home ? 'Home' : 'Away') + (res ? ' · <b class="zsgl-res ' + esc(res.toLowerCase()) + '">' + esc(res === 'W' ? 'Win' : res === 'L' ? 'Loss' : res === 'T' ? 'Tie' : res) + '</b>' : '') + (g.score ? ' ' + esc(g.score) : '') + '</div>' +
+    '</div>' +
+    '<section class="wxb-team zsgl-player">' +
+      '<div class="wxb-team-head">' + (p.headshot ? '<img class="zsgl-hs" src="' + esc(p.headshot) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : (logo ? '<img src="' + esc(logo) + '" alt="">' : '')) +
+        '<div class="wxb-team-id"><div class="wxb-team-name">' + esc(p.name) + ' <span class="wxb-cur-tag zsgl-tag">Selected</span></div><div class="wxb-team-sub">' + esc(p.position || '') + (tm ? ' · ' + esc(tm) : '') + '</div></div></div>' +
+      (grid || '<div class="wxb-loading">No stats recorded for this game.</div>') +
+    '</section>' +
+    '<div class="wxb-foot">Player game log from Zone Sharks NFL data. A full two-team box score is available for games from the 2023 season on.</div>';
+}
+function zsGlOpenNfl(idx, fromEl){
+  const p = DATA && DATA.players[ST.slug];
+  const g = LAST_CHART_GAMES[idx];
+  if(!p || !g) return;
+  const fb = { p, g };
+  const opts = { from: 'profile', slug: ST.slug, name: p.name, fallback: fb };
+  const show = () => {
+    let gid = null;
+    try { gid = zsGlFindBox(g); } catch(e){ gid = null; }
+    wxbOpen(gid, opts);
+    const back = document.getElementById('wxb-back');
+    if(back && fromEl) WXBS.focusEl = fromEl;
+  };
+  if(WXB){ show(); return; }
+  // open right away with the player's own line, then upgrade to the full box score once it loads
+  wxbOpen(null, opts);
+  wxbLoad().then(() => { if(WXBS.from === 'profile' && WXBS.fallback === fb) show(); }, () => {});
+}
+(function zsGlBindNfl(){
+  let downX = 0, downY = 0, moved = false, isDown = false;
+  const barOf = ev => {
+    const t = ev.target;
+    if(!t || !t.closest) return null;
+    const direct = t.closest('#panel-nfl .nfl-chart-svg .nfl-bar-g');
+    if(direct) return direct;
+    const svg = t.closest('#panel-nfl svg.nfl-chart-svg');
+    if(!svg || typeof ev.clientX !== 'number') return null;
+    const u = document.elementFromPoint(ev.clientX, ev.clientY);
+    const hit = u && u.closest ? u.closest('#panel-nfl .nfl-chart-svg .nfl-bar-g') : null;
+    if(hit) return hit;
+    // Very dense phone charts: the tap can land in a hairline gap between slots. Use the nearest column by x.
+    let best = null, bd = Infinity;
+    svg.querySelectorAll('.nfl-bar-g').forEach(g => {
+      const r = g.getBoundingClientRect();
+      if(ev.clientY < r.top - 2 || ev.clientY > r.bottom + 2) return;
+      const d = Math.abs((r.left + r.right) / 2 - ev.clientX);
+      if(d < bd){ bd = d; best = g; }
+    });
+    return best && bd <= Math.max(12, best.getBoundingClientRect().width) ? best : null;
+  };
+  document.addEventListener('pointerdown', ev => { downX = ev.clientX; downY = ev.clientY; moved = false; isDown = true; }, true);
+  document.addEventListener('pointerup', () => { isDown = false; }, true);
+  document.addEventListener('pointercancel', () => { isDown = false; moved = true; }, true);
+  document.addEventListener('pointermove', ev => { if(isDown && (Math.abs(ev.clientX - downX) > 8 || Math.abs(ev.clientY - downY) > 8)) moved = true; }, true);
+  document.addEventListener('click', ev => {
+    const bar = barOf(ev);
+    if(!bar) return;
+    if(moved) return; // drag / scrub, not a tap
+    const idx = parseInt(bar.dataset.barIdx, 10);
+    if(isNaN(idx)) return;
+    ev.stopPropagation();
+    zsGlOpenNfl(idx, bar);
+  });
+})();
 
 /* ==========================================================================
    NFL Trenches & Run Gaps (#nfl/trenches) — StatRankings TrenchPlay+, ARBY, Run Gaps, Run Concepts

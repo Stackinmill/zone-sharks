@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  var ZGL_GAMES = []; // ZS46: games drawn in the current player chart, indexed by data-gidx
 
   const CORE_MARKETS = [
     { key: 'player_points', short: 'PTS', label: 'Points', dvp: 'points' },
@@ -1262,6 +1263,7 @@
   }
 
   function renderYesNoChartSVG(games, propType, side) {
+    ZGL_GAMES = games || [];
     const f = state.fieldIdx;
     const n = games.length;
     const minBarSlot = n > 24 ? 34 : n > 14 ? 46 : 64;
@@ -1316,7 +1318,7 @@
         ' L ' + (x + barW - rad).toFixed(1) + ' ' + y.toFixed(1) +
         ' Q ' + (x + barW).toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + barW).toFixed(1) + ' ' + (y + rad).toFixed(1) +
         ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
-      svg += '<g class="nba-bar-g" data-gidx="' + i + '" data-yn="' + (knownG ? (yes ? 'yes' : 'no') : 'na') + '">';
+      svg += '<g class="nba-bar-g zs-gl-bar" role="button" aria-label="' + esc((g[f.date] || '') + ' ' + (g[f.home] ? 'vs ' : '@ ') + (g[f.opp] || '') + ' · click to view game log') + '" data-gidx="' + i + '" data-yn="' + (knownG ? (yes ? 'yes' : 'no') : 'na') + '">';
       svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
       svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
       if (h2hOuts.length) svg += h2hOutMark(cx, Math.max(padT + 6, y - 8));
@@ -1378,6 +1380,7 @@
       return '<div class="nba-empty">No games match this window and filter combination.</div>';
     }
     if (isDDMarket(propType)) return renderYesNoChartSVG(games, propType, side);
+    ZGL_GAMES = games || [];
     const f = state.fieldIdx;
     const dvpKey = propDvpKey(propType);
     const vals = games.map(g => {
@@ -1458,7 +1461,7 @@
         ' Q ' + (x + barW).toFixed(1) + ' ' + y.toFixed(1) + ' ' + (x + barW).toFixed(1) + ' ' + (y + rad).toFixed(1) +
         ' L ' + (x + barW).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
 
-      svg += '<g class="nba-bar-g" data-gidx="' + i + '">';
+      svg += '<g class="nba-bar-g zs-gl-bar" role="button" aria-label="' + esc((g[f.date] || '') + ' ' + (g[f.home] ? 'vs ' : '@ ') + (g[f.opp] || '') + ' · click to view game log') + '" data-gidx="' + i + '">';
       svg += '<rect class="zs-bar-slot" x="' + (padL + slot * i).toFixed(1) + '" y="' + padT + '" width="' + slot.toFixed(1) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
       svg += '<path class="nba-bar" d="' + dPath + '" fill="' + fill + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
       if (h2hOuts.length) svg += h2hOutMark(cx, Math.max(padT + 6, y - 8));
@@ -4225,6 +4228,208 @@
           if (sc && sc.offsetParent) { const svg = sc.querySelector('svg'); const fitted = svg && Math.abs(svg.viewBox.baseVal.width - sc.clientWidth) < 2; if (w <= 760 || fitted) render(); }
         } catch(e){}
       }, 150);
+    });
+  })();
+
+
+  // ===================== ZS46: click any game bar -> Game Log / Box Score modal =====================
+  const ZGL = { open: false, slug: null, g: null, from: null, q: null, qP: null, qErr: null };
+
+  function zglName(slug) {
+    const lp = state.data && state.data.log_players && state.data.log_players[slug];
+    const p = state.data && state.data.players && state.data.players[slug];
+    return (p && p.name) || (lp && lp.name) || slug;
+  }
+  function zglTeam(t) { return (state.data && state.data.teams && state.data.teams[t]) || {}; }
+  function zglLogo(t) { const x = zglTeam(t); return x.logo || ''; }
+  function zglTeamName(t) { const x = zglTeam(t); return x.name || t || ''; }
+  function zglNum(v) {
+    if (v == null || v === '' || isNaN(Number(v))) return '—';
+    const n = Number(v);
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+  }
+  function zglLongDate(d) {
+    const dt = new Date(String(d) + 'T12:00:00');
+    if (isNaN(dt)) return d || '';
+    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function zglSeasonLbl(g, f) {
+    const s = Number(g[f.season]);
+    const lbl = isNaN(s) ? '' : s + '-' + String(s + 1).slice(2);
+    const st = g[f.season_type];
+    return lbl + (st && st !== 'REG' ? ' · ' + (st === 'POST' ? 'Playoffs' : st === 'PLAYIN' || st === 'PI' ? 'Play-In' : st) : '');
+  }
+  function zglLoadQuarters() {
+    if (ZGL.q || ZGL.qP) return ZGL.qP || Promise.resolve(ZGL.q);
+    ZGL.qP = fetch('./nba_quarters.json?t=' + Math.floor(Date.now() / 60000))
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(d => { ZGL.q = (typeof EQ !== 'undefined' && EQ.data) ? EQ.data : d; if (typeof EQ !== 'undefined' && !EQ.data) EQ.data = d; return ZGL.q; })
+      .catch(e => { ZGL.qP = null; ZGL.qErr = e.message || String(e); return null; });
+    return ZGL.qP;
+  }
+  function zglQuarterFor(slug, date) {
+    const q = ZGL.q || (typeof EQ !== 'undefined' && EQ.data) || null;
+    if (!q || !q.players || !q.players[slug]) return null;
+    return (q.players[slug].games || []).find(x => x.d === date) || null;
+  }
+  function zglTeammates(team, date, opp) {
+    const f = state.fieldIdx;
+    const logs = (state.data && state.data.logs) || {};
+    const out = [];
+    Object.keys(logs).forEach(slug => {
+      const row = (logs[slug] || []).find(g => g[f.team] === team && g[f.date] === date && (!opp || g[f.opp] === opp));
+      if (row) out.push({ slug, g: row });
+    });
+    out.sort((a, b) => (Number(b.g[f.minutes]) || 0) - (Number(a.g[f.minutes]) || 0) || zglName(a.slug).localeCompare(zglName(b.slug)));
+    return out;
+  }
+  function zglStat(lbl, v, hi) {
+    return '<div class="zsgl-cell' + (hi ? ' hi' : '') + '"><span class="zsgl-k">' + esc(lbl) + '</span><span class="zsgl-v">' + esc(zglNum(v)) + '</span></div>';
+  }
+  function zglHtml() {
+    const f = state.fieldIdx;
+    const slug = ZGL.slug, g = ZGL.g;
+    if (!g) return '<div class="wxb-loading">No game log found for this game.</div>';
+    const team = g[f.team], opp = g[f.opp], home = !!g[f.home];
+    const ts = g[f.team_score], os = g[f.opp_score];
+    const win = g[f.win] === 1 ? 'W' : g[f.win] === 0 ? 'L' : '';
+    const away = home ? opp : team, homeT = home ? team : opp;
+    const awayS = home ? os : ts, homeS = home ? ts : os;
+    const aL = zglLogo(away), hL = zglLogo(homeT);
+    const pl = (state.data.players && state.data.players[slug]) || {};
+    const lp = (state.data.log_players && state.data.log_players[slug]) || {};
+    const hs = pl.headshot || '';
+    const name = zglName(slug);
+    const stats = [
+      ['MIN', g[f.minutes]], ['PTS', g[f.player_points]], ['REB', g[f.player_rebounds]], ['AST', g[f.player_assists]],
+      ['3PM', g[f.player_threes]], ['STL', g[f.player_steals]], ['BLK', g[f.player_blocks]], ['TO', g[f.player_turnovers]],
+      ['STL+BLK', g[f.player_blocks_steals]],
+    ].filter(x => f[ {MIN:'minutes',PTS:'player_points',REB:'player_rebounds',AST:'player_assists','3PM':'player_threes',STL:'player_steals',BLK:'player_blocks',TO:'player_turnovers','STL+BLK':'player_blocks_steals'}[x[0]] ] != null);
+    const combos = [['PRA', 'player_points_rebounds_assists'], ['P+R', 'player_points_rebounds'], ['P+A', 'player_points_assists'], ['R+A', 'player_rebounds_assists']]
+      .filter(x => f[x[1]] != null).map(x => [x[0], g[f[x[1]]]]);
+    const qg = zglQuarterFor(slug, g[f.date]);
+    let qHtml = '';
+    if (qg && Array.isArray(qg.q)) {
+      qHtml = '<div class="wxb-tbl-block zsgl-grp"><div class="wxb-tbl-title">Quarter Splits <small>NBA.com</small></div>' +
+        '<table class="wxb-tbl zsgl-qtbl"><thead><tr><th></th><th class="num">Q1</th><th class="num">Q2</th><th class="num">Q3</th><th class="num">Q4</th><th class="num">Total</th></tr></thead><tbody>' +
+        '<tr class="cur"><td class="wxb-nm">PTS</td>' + qg.q.slice(0, 4).map(v => '<td class="num">' + esc(zglNum(v)) + '</td>').join('') + '<td class="num hi">' + esc(zglNum(qg.tot)) + '</td></tr>' +
+        (Array.isArray(qg.m) ? '<tr><td class="wxb-nm">MIN</td>' + qg.m.slice(0, 4).map(v => '<td class="num">' + esc(zglNum(v)) + '</td>').join('') + '<td class="num">' + esc(zglNum(qg.m.slice(0, 4).reduce((a, b) => a + (Number(b) || 0), 0))) + '</td></tr>' : '') +
+        '</tbody></table></div>';
+    }
+    const mates = zglTeammates(team, g[f.date], opp);
+    const cols = [['MIN', 'minutes'], ['PTS', 'player_points'], ['REB', 'player_rebounds'], ['AST', 'player_assists'], ['3PM', 'player_threes'], ['STL', 'player_steals'], ['BLK', 'player_blocks'], ['TO', 'player_turnovers'], ['PRA', 'player_points_rebounds_assists']].filter(c => f[c[1]] != null);
+    const mateRows = mates.map(m => {
+      const cur = m.slug === slug;
+      const mp = (state.data.players && state.data.players[m.slug]) || {};
+      return '<tr' + (cur ? ' class="cur"' : '') + '><td class="wxb-nm' + (cur ? ' cur' : '') + '"><span class="wxb-name-txt">' + esc(zglName(m.slug)) + '</span>' + (cur ? '<span class="wxb-cur-tag">Selected</span>' : '') + '</td>' +
+        '<td>' + (mp.position ? '<span class="wxb-pos">' + esc(mp.position) + '</span>' : '<span class="wxb-pos">—</span>') + '</td>' +
+        cols.map(c => '<td class="num' + (c[0] === 'PTS' ? ' hi' : '') + '">' + esc(zglNum(m.g[f[c[1]]])) + '</td>').join('') + '</tr>';
+    }).join('');
+    const restTxt = g[f.rest_days] == null ? '' : (g[f.rest_days] === 0 ? 'Back-to-back' : g[f.rest_days] < 0 ? '' : g[f.rest_days] + ' day' + (g[f.rest_days] === 1 ? '' : 's') + ' rest');
+    return '<div class="wxb-head">' +
+        '<div class="wxb-kicker">📋 Game Log · Box Score · ' + esc(zglSeasonLbl(g, f)) + '</div>' +
+        '<div class="wxb-score">' +
+          '<span class="wxb-sc-team">' + (aL ? '<img src="' + esc(aL) + '" alt="">' : '') + '<b>' + esc(away) + '</b> <span class="wxb-sc-n' + (Number(awayS) > Number(homeS) ? ' won' : '') + '">' + esc(awayS == null ? '—' : awayS) + '</span></span>' +
+          '<span class="wxb-sc-at">@</span>' +
+          '<span class="wxb-sc-team"><span class="wxb-sc-n' + (Number(homeS) > Number(awayS) ? ' won' : '') + '">' + esc(homeS == null ? '—' : homeS) + '</span> <b>' + esc(homeT) + '</b>' + (hL ? '<img src="' + esc(hL) + '" alt="">' : '') + '</span>' +
+        '</div>' +
+        '<div class="wxb-sub">' + esc(zglLongDate(g[f.date])) + ' · ' + esc(zglTeamName(team)) + ' ' + (home ? 'vs' : '@') + ' ' + esc(zglTeamName(opp)) + (win ? ' · <b class="zsgl-res ' + win.toLowerCase() + '">' + (win === 'W' ? 'Win' : 'Loss') + '</b>' : '') + (restTxt ? ' · ' + esc(restTxt) : '') + '</div>' +
+        '<div class="wxb-sel-note">Viewing from <b>' + esc(name) + '</b>’s game log · highlighted in teal</div>' +
+      '</div>' +
+      '<section class="wxb-team zsgl-player">' +
+        '<div class="wxb-team-head">' + (hs ? '<img class="zsgl-hs" src="' + esc(hs) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : (zglLogo(team) ? '<img src="' + esc(zglLogo(team)) + '" alt="">' : '')) +
+          '<div class="wxb-team-id"><div class="wxb-team-name">' + esc(name) + ' <span class="wxb-cur-tag zsgl-tag">Selected</span></div><div class="wxb-team-sub">' + esc(pl.position || '') + (pl.position ? ' · ' : '') + esc(team) + ' · ' + (home ? 'Home' : 'Away') + '</div></div>' +
+          '<div class="wxb-team-score won">' + esc(zglNum(g[f.player_points])) + '<small> PTS</small></div></div>' +
+        '<div class="wxb-tbl-block zsgl-grp"><div class="wxb-tbl-title">Box Score Line</div><div class="zsgl-grid">' + stats.map(x => zglStat(x[0], x[1], x[0] === 'PTS')).join('') + '</div></div>' +
+        (combos.length ? '<div class="wxb-tbl-block zsgl-grp"><div class="wxb-tbl-title">Combos</div><div class="zsgl-grid">' + combos.map(x => zglStat(x[0], x[1])).join('') + '</div></div>' : '') +
+        qHtml +
+      '</section>' +
+      '<section class="wxb-team zsgl-mates">' +
+        '<div class="wxb-team-head">' + (zglLogo(team) ? '<img src="' + esc(zglLogo(team)) + '" alt="">' : '') +
+          '<div class="wxb-team-id"><div class="wxb-team-name">' + esc(zglTeamName(team)) + ' · players in this game</div><div class="wxb-team-sub">' + mates.length + ' player' + (mates.length === 1 ? '' : 's') + ' with game logs in Zone Sharks data</div></div>' +
+          '<div class="wxb-team-score' + (win === 'W' ? ' won' : '') + '">' + esc(ts == null ? '—' : ts) + '</div></div>' +
+        '<div class="wxb-tbl-block zsgl-scroll"><table class="wxb-tbl"><thead><tr><th class="wxb-nm">Player</th><th>Pos</th>' + cols.map(c => '<th class="num">' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
+          (mateRows || '<tr><td class="wxb-none" colspan="' + (cols.length + 2) + '">None recorded</td></tr>') + '</tbody></table></div>' +
+      '</section>' +
+      '<div class="wxb-foot">Box score lines: StatRankings NBA game logs' + (qg ? ' · Quarter splits: NBA.com' : '') + '. Shows every ' + esc(team) + ' player tracked in the Zone Sharks data who played on ' + esc(g[f.date]) + '.</div>';
+  }
+  function zglRender() {
+    const body = document.getElementById('nbab-content');
+    if (!body) return;
+    const keep = body.scrollTop;
+    body.innerHTML = zglHtml();
+    body.scrollTop = keep;
+  }
+  function zglOpen(slug, g) {
+    if (!slug || !g) return;
+    ZGL.open = true; ZGL.slug = slug; ZGL.g = g; ZGL.from = document.activeElement;
+    let back = document.getElementById('nbab-back');
+    if (!back) {
+      back = document.createElement('div');
+      back.id = 'nbab-back';
+      back.className = 'wxb-back nbab-back no-capture';
+      back.innerHTML = '<div class="wxb-panel" id="nbab-panel" role="dialog" aria-modal="true" aria-label="Game log and box score" tabindex="-1">' +
+        '<button type="button" class="wxb-close" id="nbab-close" aria-label="Close box score">✕</button>' +
+        '<div class="wxb-content" id="nbab-content"></div></div>';
+      document.body.appendChild(back);
+      back.addEventListener('click', ev => { if (ev.target === back) zglClose(); });
+      back.querySelector('#nbab-close').addEventListener('click', () => zglClose());
+    }
+    back.hidden = false;
+    document.documentElement.classList.add('wxb-lock');
+    zglRender();
+    const panel = back.querySelector('#nbab-panel');
+    try { panel.focus({ preventScroll: true }); } catch (e) { panel.focus(); }
+    if (!zglQuarterFor(slug, g[state.fieldIdx.date]) && !ZGL.q) {
+      zglLoadQuarters().then(() => { if (ZGL.open && ZGL.g === g) zglRender(); });
+    }
+  }
+  function zglClose(skipFocus) {
+    const back = document.getElementById('nbab-back');
+    if (!back || back.hidden) return;
+    back.hidden = true;
+    ZGL.open = false;
+    document.documentElement.classList.remove('wxb-lock');
+    if (!skipFocus && ZGL.from && ZGL.from.focus) { try { ZGL.from.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && ZGL.open) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); zglClose(); }
+  }, true);
+  window.addEventListener('hashchange', () => { if (ZGL.open && state.view !== 'player') zglClose(true); });
+  (function zglBind() {
+    let downX = 0, downY = 0, moved = false, isDown = false;
+    const barOf = ev => {
+      const t = ev.target;
+      if (!t || !t.closest) return null;
+      const direct = t.closest('#nba-chart-svg .nba-bar-g');
+      if (direct) return direct;
+      const svg = t.closest('#nba-chart-svg svg');
+      if (!svg || typeof ev.clientX !== 'number') return null;
+      const u = document.elementFromPoint(ev.clientX, ev.clientY);
+      const hit = u && u.closest ? u.closest('#nba-chart-svg .nba-bar-g') : null;
+      if (hit) return hit;
+      // Very dense phone charts: the tap can land in a hairline gap between slots. Use the nearest column by x.
+      let best = null, bd = Infinity;
+      svg.querySelectorAll('.nba-bar-g').forEach(g => {
+        const r = g.getBoundingClientRect();
+        if (ev.clientY < r.top - 2 || ev.clientY > r.bottom + 2) return;
+        const d = Math.abs((r.left + r.right) / 2 - ev.clientX);
+        if (d < bd) { bd = d; best = g; }
+      });
+      return best && bd <= Math.max(12, best.getBoundingClientRect().width) ? best : null;
+    };
+    document.addEventListener('pointerdown', ev => { downX = ev.clientX; downY = ev.clientY; moved = false; isDown = true; }, true);
+    document.addEventListener('pointerup', () => { isDown = false; }, true);
+    document.addEventListener('pointermove', ev => { if (isDown && (Math.abs(ev.clientX - downX) > 8 || Math.abs(ev.clientY - downY) > 8)) moved = true; }, true);
+    document.addEventListener('click', ev => {
+      const bar = barOf(ev);
+      if (!bar || moved) return;
+      const idx = parseInt(bar.dataset.gidx, 10);
+      const slug = state.playerSlug;
+      const g = ZGL_GAMES[idx];
+      if (!slug || !g) return;
+      ev.stopPropagation();
+      zglOpen(slug, g);
     });
   })();
 })();

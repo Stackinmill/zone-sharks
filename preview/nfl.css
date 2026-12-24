@@ -2194,3 +2194,35 @@ th.zss-th.sorted { color: #5eead4 !important; box-shadow: inset 0 -2px 0 #2dd4bf
   #panel-nfl .nfl-roles-grid { min-width: 0; }
   #panel-nfl th.zss-th .nfl-sort-arrow.idle { font-size: 8px; }
 }
+
+/* ZS46: every game bar on NFL player charts opens that game's box score / game log */
+#panel-nfl .nfl-chart-svg .nfl-bar-g.zs-gl-bar { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#panel-nfl .nfl-chart-svg .nfl-bar-g.zs-gl-bar .bar-rect { transition: opacity .12s ease, filter .12s ease; }
+@media (hover: hover) and (pointer: fine) {
+  #panel-nfl .nfl-chart-svg .nfl-bar-g.zs-gl-bar:hover .bar-rect { opacity: .82; filter: brightness(1.18) drop-shadow(0 0 4px rgba(255,255,255,.35)); }
+}
+#panel-nfl .nfl-chart-svg .nfl-bar-g.zs-gl-bar:active .bar-rect { opacity: .75; }
+#wxb-back { z-index: 1400; }
+.zsgl-player { margin-top: 14px; border-color: rgba(43,196,174,.35); box-shadow: inset 3px 0 0 #2bc4ae; }
+.zsgl-hs { width: 44px !important; height: 44px !important; border-radius: 50%; object-fit: cover; object-position: top; background: #0b1220; }
+.zsgl-tag { display: inline-block !important; }
+.zsgl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding: 2px 2px 6px; }
+.zsgl-cell { display: flex; flex-direction: column; gap: 2px; padding: 7px 9px; border-radius: 9px; background: #0b1220; border: 1px solid var(--zs-bdr, #1d2838); min-width: 0; }
+.zsgl-cell .zsgl-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .6px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zsgl-cell .zsgl-v { font-family: var(--zs-font-num, inherit); font-size: 18px; font-weight: 700; color: #e6edf5; }
+.zsgl-cell.hi .zsgl-v { color: #5eead4; }
+.zsgl-res.w { color: #4ade80; }
+.zsgl-res.l { color: #f87171; }
+.zsgl-mates { margin-top: 14px; }
+.zsgl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.zsgl-qtbl td.wxb-nm { font-family: var(--zs-font-ui, inherit); }
+@media (max-width: 760px) {
+  .zsgl-grid { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 5px; }
+  .zsgl-cell { padding: 6px 7px; }
+  .zsgl-cell .zsgl-v { font-size: 16px; }
+}
+@media (max-width: 760px) {
+  .zsgl-mates .wxb-tbl { min-width: 520px; }
+  .zsgl-mates .wxb-tbl th.wxb-nm, .zsgl-mates .wxb-tbl td.wxb-nm { max-width: none; width: auto; min-width: 120px; }
+  .zsgl-scroll::after { content: 'Swipe sideways for every stat →'; display: block; font-size: 10.5px; color: #64748b; padding: 4px 2px 2px; }
+}

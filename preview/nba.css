@@ -1366,3 +1366,12 @@ select.nba-eq-select option { background-color: #0f172a; color: #e2e8f0; }
   .nba-eq-tbl td.nba-eq-q small { font-size: 8px; }
 }
 @media (max-width: 760px) { .nba-eq-q small .nba-eq-sep { display: none; } }
+
+/* ZS46: every game bar on NBA player charts opens that game's game log / box score */
+#nba-chart-svg .nba-bar-g.zs-gl-bar { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#nba-chart-svg .nba-bar-g.zs-gl-bar .nba-bar { transition: opacity .12s ease, filter .12s ease; }
+@media (hover: hover) and (pointer: fine) {
+  #nba-chart-svg .nba-bar-g.zs-gl-bar:hover .nba-bar { opacity: .82; filter: brightness(1.18) drop-shadow(0 0 4px rgba(255,255,255,.35)); }
+}
+#nba-chart-svg .nba-bar-g.zs-gl-bar:active .nba-bar { opacity: .75; }
+.nbab-back { z-index: 1400; }
