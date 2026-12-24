@@ -2171,3 +2171,26 @@ html.wxb-lock, html.wxb-lock body { overflow: hidden; }
   .tr-gap-rate { padding: 1px 4px; }
   .tr-gap-unit { font-size: 8px; }
 }
+
+/* ===== ZS-45: NFL Touchdowns sorting/filtering + universal sortable headers ===== */
+.nfl-td-controls .nfl-td-l10f { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.nfl-td-table thead th.sortable { white-space: nowrap; }
+.nfl-td-edge-tag { display: inline-block; font-size: 9px; color: #042f2e; background: #5eead4; border-radius: 3px; padding: 1px 3px; font-weight: 700; }
+th.zss-th { cursor: pointer; user-select: none; white-space: nowrap; }
+th.zss-th:hover { color: #ffffff; }
+th.zss-th.sorted { color: #5eead4 !important; box-shadow: inset 0 -2px 0 #2dd4bf; }
+.tr-slate-tbl-card { margin-top: 14px; }
+.tr-slate-tbl td.tr-slate-ko { white-space: nowrap; color: var(--zs-dim, #94a3b8); font-size: 11px; }
+.tr-slate-tbl tbody tr { cursor: pointer; }
+@media (max-width: 760px) {
+  /* Touchdowns: only the Player column stays pinned, so Odds and the stat headers stay tappable */
+  #panel-nfl .nfl-td-table thead th:nth-child(2), #panel-nfl .nfl-td-table tbody td:nth-child(2) { position: static; left: auto; box-shadow: none; }
+  .nfl-td-controls .nfl-td-l10f { width: 100%; }
+  .nfl-td-controls .nfl-search { flex: 1 1 150px; }
+}
+@media (max-width: 760px) {
+  /* Role tables gain sort arrows; let each panel scroll sideways instead of widening the page */
+  #panel-nfl .nfl-role-panel { max-width: 100%; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #panel-nfl .nfl-roles-grid { min-width: 0; }
+  #panel-nfl th.zss-th .nfl-sort-arrow.idle { font-size: 8px; }
+}
