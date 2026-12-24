@@ -144,7 +144,7 @@ function gameOfTeam(team){ return slateGames().find(g => g.away === team || g.ho
 function applyGameScope(){
   if(!DATA || !isMultiSlate()) return;
   if(!SLATE_DATA.players){ SLATE_DATA.players = DATA.players; SLATE_DATA.props = DATA.props; SLATE_DATA.touchdowns = DATA.touchdowns; SLATE_DATA.game = DATA.game; }
-  const g = selectedGame();
+  const g = (ST.view === 'player' && ST.underView === 'quarters') ? null : selectedGame();
   if(g){
     const inG = x => x.game_id ? x.game_id === g.id : (x.team === g.away || x.team === g.home);
     const players = {};
@@ -604,6 +604,7 @@ function baseHash(){
   if(ST.underView === 'projections') return '#nfl/projections';
   if(ST.underView === 'weather') return '#nfl/weather';
   if(ST.underView === 'trenches') return '#nfl/trenches';
+  if(ST.underView === 'quarters') return '#nfl/quarters';
   return '#nfl';
 }
 let restorePending = false;
@@ -665,6 +666,7 @@ function syncHash(){
   else if(ST.view === 'roles') h = '#nfl/roles';
   else if(ST.view === 'projections') h = '#nfl/projections';
   else if(ST.view === 'weather') h = '#nfl/weather' + (WXD.slug ? '&p=' + encodeURIComponent(WXD.slug) : '');
+  else if(ST.view === 'quarters') h = '#nfl/quarters';
   else if(ST.view === 'trenches') h = '#nfl/trenches' + (TRS.mode === 'game' && TRS.game ? '&g=' + encodeURIComponent(TRS.game) : TRS.mode !== 'game' ? '&v=' + TRS.mode : '');
   else if(ST.view === 'player'){
     const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
@@ -680,6 +682,7 @@ function parseSubHash(sub){
   if(sub === 'touchdowns' || sub === 'td'){ ST.view = 'touchdowns'; return; }
   if(sub === 'roles' || sub === 'role-matchups'){ ST.view = 'roles'; return; }
   if(sub === 'projections'){ ST.view = 'projections'; return; }
+  if(sub === 'quarters' || sub === 'every-quarter'){ ST.view = 'quarters'; return; }
   if(sub === 'trenches' || sub.startsWith('trenches&')){
     ST.view = 'trenches';
     const tp = new URLSearchParams(sub.slice(8));
@@ -713,7 +716,7 @@ function parseSubHash(sub){
 function openPlayer(slug, market, line, side){
   const wasOpen = ST.view === 'player';
   if(!wasOpen){
-    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather' || ST.view === 'trenches') ? ST.view : 'props';
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters') ? ST.view : 'props';
     gridScrollY = window.scrollY || window.pageYOffset || 0;
     lastFocusEl = document.activeElement;
     lastOpenedSlug = slug;
@@ -773,6 +776,7 @@ function renderHeaderBar(){
       '<button data-nfl-nav="projections" class="' + (ST.view === 'projections' || (ST.view === 'player' && ST.underView === 'projections') ? 'on' : '') + '">Projections</button>' +
       '<button data-nfl-nav="weather" class="' + (ST.view === 'weather' ? 'on' : '') + '">🌦️ Weather</button>' +
       '<button data-nfl-nav="trenches" class="' + (ST.view === 'trenches' ? 'on' : '') + '">🧱 Trenches</button>' +
+      '<button data-nfl-nav="quarters" class="' + (ST.view === 'quarters' || (ST.view === 'player' && ST.underView === 'quarters') ? 'on' : '') + '">⏱️ Every Quarter</button>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
@@ -780,7 +784,7 @@ function renderHeaderBar(){
       '<span class="nfl-pill"><b>' + DATA.props.length + '</b> Props · <b>' + Object.keys(DATA.players).length + '</b> Players</span>' +
     '</div>' +
   '</div>' +
-  ((ST.view === 'weather' || ST.view === 'trenches') ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
+  ((ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters' || (ST.view === 'player' && ST.underView === 'quarters')) ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
       '<div class="nfl-gb-team"><img src="' + esc(awayLogo) + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
@@ -2352,6 +2356,7 @@ function render(){
   else if(under === 'trenches') body = renderTrenches();
   else if(under === 'touchdowns') body = renderTouchdowns();
   else if(under === 'roles') body = renderRoleMatchups();
+  else if(under === 'quarters') body = renderQuartersTab();
   else if(under === 'projections') body = '<div id="zs-proj-nfl"></div>';
   else body = renderPropsGrid();
 
@@ -2375,7 +2380,7 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    (under === 'projections' || under === 'weather' || under === 'trenches' ? '' : renderGameStrip()) +
+    (under === 'projections' || under === 'weather' || under === 'trenches' || under === 'quarters' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
@@ -2387,6 +2392,7 @@ function render(){
   zssRefresh();
   if(under === 'weather') bindWeather(root);
   if(under === 'trenches') bindTrenches(root);
+  if(under === 'quarters') bindQuartersTab(root);
   document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
   afterRenderMotion(root);
   if(window.ZS_PROJ){
@@ -4398,4 +4404,328 @@ if(!window.__zsUniversalSort){
     if(th){ e.preventDefault(); zssClick(th); }
   });
 }
+
+/* ==================== ZS47: NFL "Every Quarter" rushing tab (#nfl/quarters) ==================== */
+const NEQ = {
+  data: null, loading: false, err: null, tried: false,
+  thr: 5, win: 'season', game: 'all', pos: 'ALL', q: '',
+  sortKey: 'all', sortDir: -1, open: {},
+};
+const NEQ_WINS = [['season', 'Season', 0], ['l10', 'L10', 10], ['l5', 'L5', 5]];
+const NEQ_THRS = [5, 10, 15, 20];
+const NEQ_POS = [['ALL', 'All'], ['RB', 'RB'], ['QB', 'QB'], ['WR', 'WR']];
+
+function neqLoad(){
+  if(NEQ.data || NEQ.loading || NEQ.tried) return;
+  NEQ.loading = true;
+  fetch('./nfl_quarters.json?t=' + Math.floor(Date.now() / 60000))
+    .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => { NEQ.data = d; NEQ.err = null; })
+    .catch(e => { NEQ.err = String(e && e.message || e); })
+    .finally(() => { NEQ.loading = false; NEQ.tried = true; if(ST.view === 'quarters') render(); });
+}
+function neqWinLabel(){ const w = NEQ_WINS.find(x => x[0] === NEQ.win); return w ? w[1] : 'Season'; }
+function neqAllPlayers(){ return SLATE_DATA.players || (DATA && DATA.players) || {}; }
+function neqWindowGames(p){
+  const games = (p.games || []).slice().sort((a, b) => (a.week - b.week) || String(a.date).localeCompare(String(b.date)));
+  const w = NEQ_WINS.find(x => x[0] === NEQ.win);
+  const n = w ? w[2] : 0;
+  return n ? games.slice(Math.max(0, games.length - n)) : games;
+}
+function neqQV(g, i){ return Number(g['q' + (i + 1)]) || 0; }
+function neqQHit(g, i, thr){ return neqQV(g, i) >= thr; }
+function neqQCount(g, thr){ let c = 0; for(let i = 0; i < 4; i++) if(neqQHit(g, i, thr)) c++; return c; }
+function neqStats(p, thr){
+  const games = neqWindowGames(p);
+  const gp = games.length;
+  const qh = [0, 0, 0, 0], qy = [0, 0, 0, 0];
+  let all = 0, three = 0, tot = 0;
+  games.forEach(g => {
+    const c = neqQCount(g, thr);
+    if(c === 4) all++;
+    if(c >= 3) three++;
+    for(let i = 0; i < 4; i++){ if(neqQHit(g, i, thr)) qh[i]++; qy[i] += neqQV(g, i); }
+    tot += Number(g.tot) || 0;
+  });
+  let streakAll = 0, streak3 = 0, a = true, b = true;
+  for(let k = games.length - 1; k >= 0 && (a || b); k--){
+    const c = neqQCount(games[k], thr);
+    if(a){ if(c === 4) streakAll++; else a = false; }
+    if(b){ if(c >= 3) streak3++; else b = false; }
+  }
+  return {
+    gp, all, three, allPct: gp ? all / gp * 100 : null, threePct: gp ? three / gp * 100 : null,
+    qh, qpct: qh.map(x => gp ? x / gp * 100 : null), qavg: qy.map(v => gp ? v / gp : null),
+    avg: gp ? tot / gp : null, streakAll, streak3, streak: streakAll > 0 ? streakAll : streak3,
+    streakKind: streakAll > 0 ? 'all' : (streak3 > 0 ? '3+' : ''), games,
+  };
+}
+function neqRows(){
+  if(!NEQ.data) return [];
+  const rows = [];
+  const allP = neqAllPlayers();
+  Object.keys(NEQ.data.players || {}).forEach(slug => {
+    const p = NEQ.data.players[slug];
+    if(NEQ.game !== 'all' && p.game_id !== NEQ.game) return;
+    if(NEQ.pos !== 'ALL' && String(p.pos || '').toUpperCase() !== NEQ.pos) return;
+    if(NEQ.q){
+      const hay = (p.name + ' ' + p.team + ' ' + (p.opp || '')).toLowerCase();
+      if(!hay.includes(NEQ.q.toLowerCase())) return;
+    }
+    rows.push({ slug, p, st: neqStats(p, NEQ.thr), hasProfile: !!allP[slug] });
+  });
+  const key = NEQ.sortKey, dir = NEQ.sortDir;
+  const val = r => {
+    const s = r.st;
+    if(!s.gp) return null;
+    if(key === 'all') return s.allPct;
+    if(key === 'three') return s.threePct;
+    if(key === 'avg') return s.avg;
+    if(key === 'streak') return s.streakAll * 1000 + s.streak3;
+    const m = /^q([1-4])$/.exec(key);
+    if(m) return s.qpct[+m[1] - 1];
+    return s.allPct;
+  };
+  rows.sort((a, b) => {
+    if(key === 'name') return dir * a.p.name.localeCompare(b.p.name) || a.p.name.localeCompare(b.p.name);
+    const va = val(a), vb = val(b);
+    if(va == null && vb == null) return a.p.name.localeCompare(b.p.name);
+    if(va == null) return 1;
+    if(vb == null) return -1;
+    if(va !== vb) return dir * (va - vb);
+    if(key === 'all' && a.st.all !== b.st.all) return b.st.all - a.st.all;
+    if(key === 'three' && a.st.three !== b.st.three) return b.st.three - a.st.three;
+    if((a.st.avg || 0) !== (b.st.avg || 0)) return (b.st.avg || 0) - (a.st.avg || 0);
+    return a.p.name.localeCompare(b.p.name);
+  });
+  return rows;
+}
+function neqRateCls(pct){
+  if(pct == null) return 'na';
+  if(pct >= 60) return 'hi';
+  if(pct >= 40) return 'mid';
+  if(pct >= 20) return 'low';
+  return 'zero';
+}
+function neqPct(pct){ return pct == null ? '—' : Math.round(pct) + '%'; }
+function neqArrow(k){ return NEQ.sortKey !== k ? '' : '<span class="nfl-eq-arrow">' + (NEQ.sortDir < 0 ? '▼' : '▲') + '</span>'; }
+function neqDateShort(s){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+  return m ? (Number(m[2]) + '/' + Number(m[3])) : String(s || '');
+}
+function neqMatchup(p){ return (p.home ? 'vs ' : '@ ') + (p.opp || ''); }
+function neqLineTxt(p){ return p.rush_line != null ? 'Rush ' + p.rush_line : ''; }
+function neqNameHtml(r, cls){
+  const p = r.p;
+  if(!r.hasProfile) return '<b class="' + cls + '">' + esc(p.name) + '</b>';
+  return '<b class="' + cls + ' nfl-eq-link" data-eq-player="' + esc(r.slug) + '" role="link" tabindex="0" title="Open ' + esc(p.name) + ' rushing yards chart">' + esc(p.name) + '</b>';
+}
+
+function neqDetailHtml(r){
+  const st = r.st, p = r.p, thr = NEQ.thr;
+  const games = st.games.slice().reverse();
+  let rows = '';
+  games.forEach(g => {
+    const c = neqQCount(g, thr);
+    let cells = '';
+    for(let i = 0; i < 4; i++){
+      const hit = neqQHit(g, i, thr);
+      cells += '<td class="nfl-eq-qc ' + (hit ? 'hit' : 'miss') + '"><b>' + neqQV(g, i) + '</b></td>';
+    }
+    const hasOt = g.ot != null;
+    rows += '<tr><td class="nfl-eq-gd">W' + esc(g.week) + ' <small>' + esc(neqDateShort(g.date)) + '</small></td>' +
+      '<td class="nfl-eq-go">' + (g.home ? 'vs' : '@') + ' ' + esc(g.opp) + '</td>' +
+      cells +
+      (hasOt ? '' : '') +
+      '<td class="nfl-eq-gt">' + g.tot + (hasOt ? '<small class="nfl-eq-ot">OT ' + (g.ot > 0 ? '+' : '') + g.ot + '</small>' : '') + '</td>' +
+      '<td class="nfl-eq-ga">' + (g.att || 0) + '</td>' +
+      '<td class="nfl-eq-gb"><span class="nfl-eq-badge ' + (c === 4 ? 'hit' : (c >= 3 ? 'three' : 'miss')) + '">' + c + '/4</span></td></tr>';
+  });
+  return '<div class="nfl-eq-card" id="nfl-eq-card-' + esc(r.slug) + '">' +
+    '<div class="nfl-eq-card-h">' +
+    '<span class="nfl-eq-av nfl-eq-card-av">' + avatarHtml(p.headshot, p.name, 'nfl-eq-av-img') + '</span>' +
+    '<div class="nfl-eq-card-t"><div class="nfl-eq-card-name">' + neqNameHtml(r, '') + '</div>' +
+    '<div class="nfl-eq-card-sub">' + esc(p.team) + ' · ' + esc(p.pos || '') + ' · Week 16 ' + esc(neqMatchup(p)) + (p.rush_line != null ? ' · Rush yds line ' + p.rush_line : '') + '</div>' +
+    '<div class="nfl-eq-card-readout">Rush for <b>' + thr + '+ YDS</b> in Every Quarter · <b>' + esc(neqWinLabel()) + '</b></div></div>' +
+    '<div class="nfl-eq-card-rate ' + neqRateCls(st.allPct) + '"><b>' + neqPct(st.allPct) + '</b><small>' + st.all + '/' + st.gp + ' all 4 Q</small></div>' +
+    '<div class="nfl-eq-card-rate three ' + neqRateCls(st.threePct) + '"><b>' + neqPct(st.threePct) + '</b><small>' + st.three + '/' + st.gp + ' 3+ Q</small></div>' +
+    '<button type="button" class="nfl-eq-copy no-capture" data-eq-copy="' + esc(r.slug) + '">⧉ Copy Image</button>' +
+    '<button type="button" class="nfl-eq-close no-capture" data-eq-close="' + esc(r.slug) + '" aria-label="Close">✕</button>' +
+    '</div>' +
+    '<div class="nfl-eq-card-sum">' +
+    [0, 1, 2, 3].map(i => '<span class="nfl-eq-qs"><i>Q' + (i + 1) + '</i> <b class="' + neqRateCls(st.qpct[i]) + '">' + neqPct(st.qpct[i]) + '</b> <small>' + st.qh[i] + '/' + st.gp + ' · ' + (st.qavg[i] == null ? '—' : st.qavg[i].toFixed(1)) + ' yds</small></span>').join('') +
+    '<span class="nfl-eq-qs"><i>Avg Rush</i> <b>' + (st.avg == null ? '—' : st.avg.toFixed(1)) + '</b> <small>yds/game</small></span>' +
+    '<span class="nfl-eq-qs"><i>Streak</i> <b>' + st.streakAll + '</b> <small>all 4 Q · ' + st.streak3 + ' straight 3+ Q</small></span>' +
+    '</div>' +
+    '<div class="nfl-eq-gt-wrap"><table class="nfl-eq-grid"><thead><tr><th>Week</th><th>Opp</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Tot</th><th>Att</th><th>Qtrs</th></tr></thead><tbody>' +
+    (rows || '<tr><td colspan="9" class="nfl-eq-none">No 2026 games in this window</td></tr>') +
+    '</tbody></table></div>' +
+    '<div class="nfl-eq-card-f">Green = ' + thr + '+ rushing yards in that quarter · Red = under ' + thr + ' (0 if no carry) · Tot = official game rushing yards (includes OT) · nflverse 2026 play-by-play · Zone Sharks</div>' +
+    '</div>';
+}
+
+function neqResultsHtml(){
+  if(!NEQ.data){
+    return '<div class="nfl-eq-none">' + (NEQ.err ? 'Could not load quarter logs: ' + esc(NEQ.err) : 'Loading per-quarter rushing logs…') + '</div>';
+  }
+  const rows = neqRows();
+  const thr = NEQ.thr;
+  let body = '';
+  rows.forEach((r, idx) => {
+    const p = r.p, st = r.st;
+    const open = !!NEQ.open[r.slug];
+    let qcells = '';
+    for(let i = 0; i < 4; i++){
+      qcells += '<td class="nfl-eq-q">' + (st.gp ? '<b class="' + neqRateCls(st.qpct[i]) + '">' + neqPct(st.qpct[i]) + '</b><small>' + st.qh[i] + '/' + st.gp + ' · ' + st.qavg[i].toFixed(1) + 'y</small>' : '—') + '</td>';
+    }
+    const line = neqLineTxt(p);
+    body += '<tr class="nfl-eq-row' + (open ? ' open' : '') + '" data-eq-row="' + esc(r.slug) + '" tabindex="0">' +
+      '<td class="nfl-eq-rk">' + (idx + 1) + '</td>' +
+      '<td class="nfl-eq-pl"><div class="nfl-eq-plc">' +
+      '<span class="nfl-eq-av' + (r.hasProfile ? ' nfl-eq-link-av' : '') + '"' + (r.hasProfile ? ' data-eq-player="' + esc(r.slug) + '"' : '') + '>' + avatarHtml(p.headshot, p.name, 'nfl-eq-av-img') + '</span>' +
+      '<span class="nfl-eq-pn">' + neqNameHtml(r, '') + '<small>' + esc(p.team) + ' · ' + esc(p.pos || '') + ' · ' + esc(neqMatchup(p)) + (line ? ' · <i class="nfl-eq-line">' + esc(line) + '</i>' : '') + '</small></span>' +
+      '<span class="nfl-eq-caret">' + (open ? '▾' : '▸') + '</span></div></td>' +
+      '<td class="nfl-eq-all">' + (st.gp ? '<b class="' + neqRateCls(st.allPct) + '">' + neqPct(st.allPct) + '</b><small>' + st.all + '/' + st.gp + '</small>' : '—') + '</td>' +
+      '<td class="nfl-eq-three">' + (st.gp ? '<b class="' + neqRateCls(st.threePct) + '">' + neqPct(st.threePct) + '</b><small>' + st.three + '/' + st.gp + '</small>' : '—') + '</td>' +
+      qcells +
+      '<td class="nfl-eq-avg">' + (st.avg == null ? '—' : '<b>' + st.avg.toFixed(1) + '</b><small>' + st.gp + ' GP</small>') + '</td>' +
+      '<td class="nfl-eq-str">' + (st.gp ? (st.streak > 0 ? '<b class="on' + (st.streakKind === '3+' ? ' three' : '') + '">' + st.streak + '</b>' : '<b>0</b>') + '<small>' + (st.streakKind === 'all' ? 'all 4Q' : (st.streakKind === '3+' ? '3+ Q' : st.gp + ' GP')) + '</small>' : '—') + '</td>' +
+      '</tr>';
+    if(open){
+      body += '<tr class="nfl-eq-detail" data-eq-detail="' + esc(r.slug) + '"><td colspan="11">' + neqDetailHtml(r) + '</td></tr>';
+    }
+  });
+  if(!rows.length) body = '<tr><td colspan="11" class="nfl-eq-none">No players match these filters</td></tr>';
+  const th = (k, cls, label) => '<th class="' + cls + ' sortable' + (NEQ.sortKey === k ? ' on' : '') + '" data-eq-sort="' + k + '" tabindex="0" role="button" aria-sort="' + (NEQ.sortKey === k ? (NEQ.sortDir < 0 ? 'descending' : 'ascending') : 'none') + '">' + label + neqArrow(k) + '</th>';
+  return '<div class="nfl-eq-count"><b>' + rows.length + '</b> rushers · <b>' + thr + '+</b> rushing yards in every quarter · <b>' + esc(neqWinLabel()) + '</b> · tap a row for the game-by-game quarter grid · tap a name for the player chart</div>' +
+    '<div class="nfl-eq-tbl-wrap"><table class="nfl-eq-tbl"><thead><tr>' +
+    '<th class="nfl-eq-rk">#</th>' +
+    th('name', 'nfl-eq-pl', 'Player') +
+    th('all', 'nfl-eq-all', 'All 4Q') +
+    th('three', 'nfl-eq-three', '3+ Qtrs') +
+    [1, 2, 3, 4].map(i => th('q' + i, 'nfl-eq-q', 'Q' + i)).join('') +
+    th('avg', 'nfl-eq-avg', 'Avg Rush') +
+    th('streak', 'nfl-eq-str', 'Streak') +
+    '</tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+
+function neqGameChips(){
+  const gs = slateGames();
+  let h = '<div class="nfl-eq-games" role="tablist" aria-label="Week 16 games">' +
+    '<button type="button" class="nfl-eq-gchip all' + (NEQ.game === 'all' ? ' on' : '') + '" data-eq-game="all">All ' + gs.length + ' Games</button>';
+  gs.forEach(g => {
+    h += '<button type="button" class="nfl-eq-gchip' + (NEQ.game === g.id ? ' on' : '') + '" data-eq-game="' + esc(g.id) + '">' +
+      logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-eq-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span>' +
+      '<small>' + esc(String(g.weekday || '').slice(0, 3)) + '</small></button>';
+  });
+  return h + '</div>';
+}
+
+function renderQuartersTab(){
+  if(!NEQ.data && !NEQ.tried) neqLoad();
+  return '<div class="nfl-eq">' +
+    '<div class="nfl-eq-hero">' +
+    '<div class="nfl-eq-hero-top"><div><div class="nfl-eq-title">⏱️ Every Quarter · Rushing Yards</div>' +
+    '<div class="nfl-eq-sub">How often each rusher gains the yard line in <b>every quarter</b> (Q1, Q2, Q3 and Q4) · official 2026 nflverse play-by-play, Weeks 1–15</div></div></div>' +
+    '<div class="nfl-eq-controls">' +
+    '<div class="nfl-eq-ctl"><span class="nfl-eq-lbl">Rush yds in each quarter</span><div class="nfl-eq-presets">' + NEQ_THRS.map(n => '<button type="button" class="nfl-eq-pill' + (NEQ.thr === n ? ' on' : '') + '" data-eq-thr="' + n + '">' + n + '+</button>').join('') + '</div></div>' +
+    '<div class="nfl-eq-ctl"><span class="nfl-eq-lbl">Window</span><div class="nfl-eq-seg" role="group" aria-label="Window">' + NEQ_WINS.map(w => '<button type="button" data-eq-win="' + w[0] + '" class="' + (NEQ.win === w[0] ? 'on' : '') + '">' + w[1] + '</button>').join('') + '</div></div>' +
+    '<div class="nfl-eq-ctl"><span class="nfl-eq-lbl">Position</span><div class="nfl-eq-seg" role="group" aria-label="Position">' + NEQ_POS.map(x => '<button type="button" data-eq-pos="' + x[0] + '" class="' + (NEQ.pos === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<div class="nfl-eq-ctl nfl-eq-ctl-search"><span class="nfl-eq-lbl">Search</span><input type="search" id="nfl-eq-search" class="nfl-eq-search" placeholder="Player or team…" value="' + esc(NEQ.q) + '" autocomplete="off"></div>' +
+    '</div>' +
+    '<div class="nfl-eq-readout" id="nfl-eq-readout">Rush for <b>' + NEQ.thr + '+ YDS</b> in Every Quarter · <b>' + esc(neqWinLabel()) + '</b></div>' +
+    neqGameChips() +
+    '</div>' +
+    '<div id="nfl-eq-results">' + neqResultsHtml() + '</div>' +
+    '</div>';
+}
+
+function neqSyncControls(){
+  const root = document.querySelector('#panel-nfl .nfl-eq');
+  if(!root) return;
+  root.querySelectorAll('[data-eq-thr]').forEach(b => b.classList.toggle('on', Number(b.dataset.eqThr) === NEQ.thr));
+  root.querySelectorAll('[data-eq-win]').forEach(b => b.classList.toggle('on', b.dataset.eqWin === NEQ.win));
+  root.querySelectorAll('[data-eq-pos]').forEach(b => b.classList.toggle('on', b.dataset.eqPos === NEQ.pos));
+  root.querySelectorAll('[data-eq-game]').forEach(b => b.classList.toggle('on', b.dataset.eqGame === NEQ.game));
+  const ro = root.querySelector('#nfl-eq-readout');
+  if(ro) ro.innerHTML = 'Rush for <b>' + NEQ.thr + '+ YDS</b> in Every Quarter · <b>' + esc(neqWinLabel()) + '</b>';
+}
+function neqUpdateResults(){
+  const box = document.querySelector('#panel-nfl #nfl-eq-results');
+  if(!box) return;
+  box.innerHTML = neqResultsHtml();
+  neqSyncControls();
+}
+function neqOpenPlayer(slug){
+  if(!neqAllPlayers()[slug]) return;
+  openPlayer(slug, 'player_rush_yds', null, 'o');
+}
+function neqSort(k){
+  if(NEQ.sortKey === k) NEQ.sortDir = -NEQ.sortDir;
+  else { NEQ.sortKey = k; NEQ.sortDir = k === 'name' ? 1 : -1; }
+  neqUpdateResults();
+}
+function bindQuartersTab(root){
+  const se = root.querySelector('#nfl-eq-search');
+  if(se && !se._neqBound){
+    se._neqBound = true;
+    se.addEventListener('input', e => { NEQ.q = e.target.value.trim(); neqUpdateResults(); });
+  }
+  if(root._neqClickBound) return;
+  root._neqClickBound = true;
+  root.addEventListener('click', ev => {
+    if(ST.view !== 'quarters' && !(ST.view === 'player' && ST.underView === 'quarters')) return;
+    const t = ev.target;
+    if(!t.closest || !t.closest('.nfl-eq')) return;
+    const pl = t.closest('[data-eq-player]');
+    if(pl){ ev.preventDefault(); ev.stopPropagation(); neqOpenPlayer(pl.dataset.eqPlayer); return; }
+    if(ST.view !== 'quarters') return;
+    const thr = t.closest('[data-eq-thr]');
+    if(thr){ NEQ.thr = Number(thr.dataset.eqThr) || 5; neqUpdateResults(); return; }
+    const win = t.closest('[data-eq-win]');
+    if(win){ NEQ.win = win.dataset.eqWin; neqUpdateResults(); return; }
+    const pos = t.closest('[data-eq-pos]');
+    if(pos){ NEQ.pos = pos.dataset.eqPos; neqUpdateResults(); return; }
+    const gm = t.closest('[data-eq-game]');
+    if(gm){ NEQ.game = gm.dataset.eqGame || 'all'; neqUpdateResults(); return; }
+    const so = t.closest('[data-eq-sort]');
+    if(so){ neqSort(so.dataset.eqSort); return; }
+    const cp = t.closest('[data-eq-copy]');
+    if(cp){
+      const node = root.querySelector('#nfl-eq-card-' + CSS.escape(cp.dataset.eqCopy));
+      if(node && window.ZS_COPY && window.ZS_COPY.copyImage){
+        const cw = Math.round(node.getBoundingClientRect().width);
+        window.ZS_COPY.copyImage(node, cp, cw < 560 ? cw : Math.min(900, cw));
+      }
+      return;
+    }
+    const cl = t.closest('[data-eq-close]');
+    if(cl){ delete NEQ.open[cl.dataset.eqClose]; neqUpdateResults(); return; }
+    if(t.closest('.nfl-eq-detail')) return;
+    const row = t.closest('[data-eq-row]');
+    if(row){
+      const s = row.dataset.eqRow;
+      if(NEQ.open[s]) delete NEQ.open[s]; else NEQ.open[s] = true;
+      neqUpdateResults();
+    }
+  });
+  root.addEventListener('keydown', ev => {
+    if(ev.key !== 'Enter' && ev.key !== ' ') return;
+    const t = ev.target;
+    if(!t.closest) return;
+    const pl = t.closest('[data-eq-player]');
+    if(pl && t === pl){ ev.preventDefault(); ev.stopPropagation(); neqOpenPlayer(pl.dataset.eqPlayer); return; }
+    const so = t.closest('[data-eq-sort]');
+    if(so && t === so){ ev.preventDefault(); neqSort(so.dataset.eqSort); return; }
+    const row = t.closest('[data-eq-row]');
+    if(row && t === row && ST.view === 'quarters'){
+      ev.preventDefault();
+      const s = row.dataset.eqRow;
+      if(NEQ.open[s]) delete NEQ.open[s]; else NEQ.open[s] = true;
+      neqUpdateResults();
+    }
+  });
+}
+/* ==================== end ZS47 ==================== */
+
 })();
