@@ -1864,7 +1864,7 @@ function renderPlayerView(){
           '<div class="nfl-phead-sub">' + esc(p.team) + ' vs ' + esc(p.opponent) + ' · Implied ' + teamImp + ' · ' + esc(PG.kickoff_display) + ' · O/U ' + PG.total.value + '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="nfl-phead-actions">' +
+      '<div class="nfl-phead-actions no-capture">' +
         '<button class="nfl-act-btn primary" id="nfl-copy-btn">Copy Image</button>' +
         '<button class="nfl-act-btn" id="nfl-share-btn">Share Link</button>' +
       '</div>' +

@@ -323,7 +323,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 </style>
 <link rel="stylesheet" href="pf-theme.css?v=20261223a">
 <link rel="stylesheet" href="nba.css?v=20261223a">
-<link rel="stylesheet" href="nfl.css?v=20261224b">
+<link rel="stylesheet" href="nfl.css?v=20261224c">
 <link rel="stylesheet" href="projections.css?v=20261223a">
 </head>
 <body>
@@ -500,7 +500,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 <script src="vendor/html-to-image.js"></script>
 <script src="nba.js?v=20261223a"></script>
 <script src="projections.js?v=20261223a"></script>
-<script src="nfl.js?v=20261224b"></script>
+<script src="nfl.js?v=20261224c"></script>
 <script>
 (function(){
 'use strict';
@@ -1245,6 +1245,24 @@ async function zsInlineImages(root){
   }));
   await Promise.all([...root.querySelectorAll('img')].map(im => im.decode ? Promise.race([im.decode().catch(() => {}), new Promise(r => setTimeout(r, 3000))]) : null));
 }
+/* Copy Image: html-to-image inlines computed styles on HTML elements, but clones each <svg> as a whole,
+   so SVG children styled only by CSS classes (e.g. the NFL Weather chart) lose their fill/stroke and fall back
+   to SVG defaults (black text, invisible lines). Inline each SVG element's resolved computed presentation styles. */
+const ZS_SVG_PROPS = ['fill','fill-opacity','fill-rule','stroke','stroke-width','stroke-opacity','stroke-dasharray','stroke-dashoffset','stroke-linecap','stroke-linejoin','stroke-miterlimit','opacity','visibility','display','color','font-family','font-size','font-weight','font-style','text-anchor','dominant-baseline','alignment-baseline','baseline-shift','letter-spacing','paint-order','stop-color','stop-opacity','clip-path','clip-rule','mask','filter','vector-effect','shape-rendering','text-rendering','transform','transform-origin','transform-box','marker-start','marker-mid','marker-end'];
+function zsInlineSvgStyles(src, dst){
+  if(!src || !dst || !src.querySelectorAll) return;
+  const a = [...(src.matches && src.matches('svg') ? [src] : []), ...src.querySelectorAll('svg, svg *')];
+  const b = [...(dst.matches && dst.matches('svg') ? [dst] : []), ...dst.querySelectorAll('svg, svg *')];
+  if(a.length !== b.length) return;
+  a.forEach((el, i) => {
+    const cs = getComputedStyle(el), st = b[i].style;
+    if(!st) return;
+    ZS_SVG_PROPS.forEach(prop => {
+      const v = cs.getPropertyValue(prop);
+      if(v !== '' && v != null) st.setProperty(prop, v);
+    });
+  });
+}
 async function zsRenderCardPNG(node, width){
   if(!window.htmlToImage) throw new Error('image library missing');
   const w = width || Math.max(360, Math.round(node.getBoundingClientRect().width) || 720);
@@ -1252,6 +1270,7 @@ async function zsRenderCardPNG(node, width){
   wrap.className = 'zs-export';
   wrap.style.cssText = 'position:fixed;left:0;top:0;width:' + (w + 32) + 'px;z-index:-1;pointer-events:none;';
   const clone = node.cloneNode(true);
+  zsInlineSvgStyles(node, clone);
   clone.querySelectorAll('.no-capture, .lk-actions, .son-tools, .card-copy').forEach(el => el.remove());
   clone.style.margin = '0';
   clone.style.position = 'static'; clone.style.left = 'auto'; clone.style.top = 'auto'; clone.style.zIndex = 'auto';
