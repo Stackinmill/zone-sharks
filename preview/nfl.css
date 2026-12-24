@@ -1957,3 +1957,57 @@ html.wxb-lock, html.wxb-lock body { overflow: hidden; }
   .wxb-tbl th, .wxb-tbl td { padding: 5px 4px; }
   .wxb-cur-tag { display: none; }
 }
+
+/* NFL Weather: Week 16 line / StatRankings projection / edge strip */
+.wx-proj { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; padding: 10px 14px; background: var(--zs-card, #0f1726); border: 1px solid var(--zs-bdr); border-left: 3px solid var(--zs-accent); border-radius: 12px; }
+.wx-proj-head { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+.wx-proj-k { font-family: var(--zs-font-hd); text-transform: uppercase; letter-spacing: 1px; font-size: 13px; color: var(--zs-accent); white-space: nowrap; }
+.wx-proj-src { font-size: 10.5px; color: var(--zs-faint); }
+.wx-proj-grid { display: flex; align-items: center; gap: 8px 22px; flex: 0 1 auto; }
+.wx-proj-c { min-width: 0; }
+.wx-proj-l { font-size: 10.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--zs-faint); font-weight: 700; white-space: nowrap; }
+.wx-proj-v { font-family: var(--zs-font-num); font-size: 22px; font-weight: 700; line-height: 1.15; white-space: nowrap; display: flex; align-items: baseline; gap: 6px; }
+.wx-proj-line { color: #fde047; }
+.wx-proj-diff { font-size: 12px; font-weight: 700; color: var(--zs-dim); }
+.wx-proj-diff.up, .wx-proj-cmp b.up { color: var(--zs-green-hi); }
+.wx-proj-diff.down, .wx-proj-cmp b.down { color: var(--zs-red-hi); }
+.wx-proj-edge { font-size: 14px; font-weight: 700; border-radius: 999px; padding: 3px 10px; border: 1px solid transparent; }
+.wx-proj-edge.o { background: rgba(34, 197, 94, .18); color: var(--zs-green-hi); border-color: rgba(34, 197, 94, .35); }
+.wx-proj-edge.u { background: rgba(239, 68, 68, .16); color: var(--zs-red-hi); border-color: rgba(239, 68, 68, .35); }
+.wx-proj-pending { font-family: var(--zs-font-ui); font-size: 13px; font-weight: 600; color: var(--zs-amber-hi); background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .3); border-radius: 999px; padding: 2px 10px; }
+.wx-proj-muted { font-family: var(--zs-font-ui); font-size: 12.5px; color: var(--zs-faint); font-weight: 500; }
+.wx-proj-none, .wx-proj-load { padding: 8px 14px; }
+.wx-proj-foot { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; margin-left: auto; }
+.wx-proj-cmp { display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; color: var(--zs-dim); }
+.wx-proj-cmp b { font-family: var(--zs-font-num); color: var(--zs-txt); }
+.wx-proj-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.wx-proj-btn { background: #0b1220; color: var(--zs-dim); border: 1px solid var(--zs-bdr2); border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.wx-proj-btn:hover { color: var(--zs-accent); border-color: rgba(43,196,174,.5); }
+.wx-proj-inuse { font-size: 11px; color: var(--zs-faint); white-space: nowrap; }
+@media (max-width: 760px) {
+  .wx-proj { padding: 9px 10px; gap: 8px 12px; }
+  .wx-proj-head { width: 100%; flex-direction: row; justify-content: space-between; align-items: baseline; }
+  .wx-proj-grid { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+  .wx-proj-pend .wx-proj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wx-proj-v { font-size: 19px; flex-wrap: wrap; gap: 2px 5px; }
+  .wx-proj-edge { font-size: 12px; padding: 2px 7px; }
+  .wx-proj-foot { margin-left: 0; width: 100%; justify-content: space-between; }
+}
+
+/* NFL Weather: hero actions (Copy Image) + Similar Weather bar */
+.wx-hero-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.wx-hero-acts .wx-pick-btn { margin-top: 0; }
+.wx-copy-btn { padding: 5px 11px; }
+.wx-simbar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; background: linear-gradient(90deg, rgba(56,189,248,.10), rgba(43,196,174,.06)); border: 1px solid rgba(56,189,248,.32); border-radius: 12px; }
+.wx-similar { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, #0ea5e9, #2bc4ae); color: #04121a; border: 1px solid rgba(255,255,255,.18); border-radius: 10px; padding: 9px 16px; font-family: var(--zs-font-hd); font-size: 15px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; cursor: pointer; box-shadow: 0 2px 10px rgba(14,165,233,.28); }
+.wx-similar:hover { filter: brightness(1.08); }
+.wx-similar-ic { font-size: 18px; line-height: 1; }
+.wx-similar-state { font-family: var(--zs-font-ui); font-size: 10.5px; font-weight: 700; letter-spacing: .3px; text-transform: none; background: rgba(4,18,26,.22); border-radius: 999px; padding: 2px 8px; }
+.wx-similar.on { background: #0b1220; color: #7dd3fc; border-color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,.5), 0 0 0 3px rgba(56,189,248,.15); }
+.wx-similar.on .wx-similar-state { background: rgba(56,189,248,.18); }
+.wx-sim-note { font-size: 12px; color: var(--zs-dim); min-width: 0; }
+.wx-sim-note b { color: var(--zs-txt); font-weight: 600; }
+@media (max-width: 760px) {
+  .wx-simbar { padding: 9px 10px; }
+  .wx-similar { width: 100%; justify-content: center; padding: 10px 12px; }
+}
