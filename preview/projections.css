@@ -38,6 +38,12 @@
 .zsp-tbl td.zsp-rank { text-align: center; color: #64748b; font-size: 11px; }
 .zsp-tbl tbody tr.zsp-open { cursor: pointer; }
 .zsp-tbl tbody tr.zsp-open:hover td { background: #111a28; }
+/* ZS44: player names read as clickable links on openable rows */
+.zsp-tbl tbody tr.zsp-open .zsp-name, .zsp-tbl tbody tr.zsp-open .zsp-ava { cursor: pointer; }
+.zsp-tbl tbody tr.zsp-open .zsp-name { transition: color .12s ease; }
+.zsp-tbl tbody tr.zsp-open:hover .zsp-name, .zsp-tbl tbody tr.zsp-open:focus-visible .zsp-name, .zsp-tbl tbody tr.zsp-open .zsp-name:hover { color: #2bc4ae; text-decoration: underline; text-underline-offset: 2px; }
+.zsp-tbl tbody tr.zsp-open:focus-visible { outline: 2px solid #2bc4ae; outline-offset: -2px; }
+.zsp-tbl tbody tr.zsp-noopen .zsp-name { cursor: default; }
 .zsp-tbl td.zsp-empty { text-align: center; padding: 30px; color: #94a3b8; font-family: Inter, sans-serif; }
 .zsp-pcol { position: sticky; left: 0; z-index: 2; background: #0b1018; }
 th.zsp-pcol { z-index: 4; background: #0f1622; }

@@ -2736,6 +2736,13 @@ window.ZS_NFL = {
   },
   openFromProjections(slug, market, line, side){
     if(!DATA || !DATA.players[slug]) return;
+    // ZS44: if the requested market isn't offered for this player, fall back to the player's default chart.
+    if(market && !DATA.props.some(x => x.slug === slug && x.prop_type === market)){ market = null; line = null; }
+    if(!market){
+      const pos = String(DATA.players[slug].position || '').toUpperCase();
+      const pref = { QB: 'player_pass_yds', RB: 'player_rush_yds', WR: 'player_reception_yds', TE: 'player_reception_yds', K: 'player_kicking_points' }[pos];
+      if(pref && DATA.props.some(x => x.slug === slug && x.prop_type === pref)) market = pref;
+    }
     openPlayer(slug, market || null, (line !== null && line !== undefined && isFinite(line)) ? Number(line) : null, side === 'u' ? 'u' : 'o');
   },
   slateDate(){ return (DATA && DATA.game && DATA.game.kickoff_iso ? DATA.game.kickoff_iso.slice(0, 10) : '2026-12-21'); },

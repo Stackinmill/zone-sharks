@@ -168,6 +168,23 @@
     return esc(team) + ' ' + (home === true ? 'vs' : home === false ? '@' : 'vs') + ' ' + esc(opp);
   }
   var sportHead = { nba: null, nfl: null };
+  var sportIdx = { nba: null, nfl: null }; // ZS44: slug -> sport slug, 'n:'+normalized name -> sport slug
+  function normName(n) {
+    return String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '').replace(/[^a-z0-9]/g, '');
+  }
+  // Returns the slug used by the sport's player pages, or null if the player has no page.
+  function pageSlug(league, slug, name) {
+    var idx = sportIdx[league];
+    if (idx) {
+      if (slug && idx[slug]) return idx[slug];
+      var n = normName(name);
+      return (n && idx['n:' + n]) || null;
+    }
+    var api = league === 'nba' ? window.ZS_NBA : window.ZS_NFL;
+    if (api && typeof api.hasPlayer === 'function') return api.hasPlayer(slug) ? slug : null;
+    return undefined; // unknown yet
+  }
   var teamLogos = { nba: {}, nfl: {} };
   function teamLogo(league, ab) {
     var src = ab && teamLogos[league] && teamLogos[league][ab];
@@ -190,11 +207,20 @@
       teamLogos[league] = {};
       Object.keys(tl).forEach(function (k) { if (tl[k] && tl[k].logo) teamLogos[league][k] = tl[k].logo; });
       var ps = d.players, got = false;
-      (Array.isArray(ps) ? ps : Object.keys(ps).map(function (k) { return ps[k]; })).forEach(function (p) {
+      var idx = {}, dup = {}, pkeys = Array.isArray(ps) ? null : Object.keys(ps);
+      (Array.isArray(ps) ? ps : pkeys.map(function (k) { return ps[k]; })).forEach(function (p, i) {
+        var pslug = p && (p.slug || (pkeys ? pkeys[i] : null));
+        if (pslug) {
+          idx[pslug] = pslug;
+          var n = normName(p.name);
+          if (n) { if (idx['n:' + n] && idx['n:' + n] !== pslug) dup[n] = 1; else idx['n:' + n] = pslug; }
+        }
         if (p && p.slug && p.headshot) { sportHead[league][p.slug] = p.headshot; got = true; }
         if (p && p.slug && p.name && p.headshot && !sportHead[league]['n:' + p.name]) sportHead[league]['n:' + p.name] = p.headshot;
       });
-      if (got) rerenderIfVisible(league);
+      Object.keys(dup).forEach(function (n) { delete idx['n:' + n]; });
+      if (Object.keys(idx).length) sportIdx[league] = idx;
+      if (got || sportIdx[league]) rerenderIfVisible(league);
     }).catch(function () {});
   }
   function headshot(row, pmap, league) {
@@ -208,12 +234,27 @@
     }
     return '<img class="zsp-ava" src="' + esc(src) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';
   }
-  function canOpen(league, slug, pmap) {
+  function canOpen(league, slug, pmap, name) {
     var p = pmap[slug];
     if (p && p.has_page === false) return false;
-    var api = league === 'nba' ? window.ZS_NBA : window.ZS_NFL;
-    if (api && typeof api.hasPlayer === 'function') return api.hasPlayer(slug);
-    return !!p;
+    var r = pageSlug(league, slug, name || (p && p.name));
+    if (r === undefined) return !!p;
+    return !!r;
+  }
+  function openSlug(league, slug, name) {
+    return pageSlug(league, slug, name) || slug;
+  }
+  var NFL_POS_MARKET = { QB: 'player_pass_yds', RB: 'player_rush_yds', WR: 'player_reception_yds', TE: 'player_reception_yds', K: 'player_kicking_points' };
+  var NFL_COL_MARKET = {
+    pass_cmp: 'player_pass_completions', pass_att: 'player_pass_attempts', pass_yds: 'player_pass_yds', pass_td: 'player_pass_tds', pass_int: 'player_pass_interceptions',
+    rush_att: 'player_rush_attempts', rush_yds: 'player_rush_yds', receptions: 'player_receptions', rec_yds: 'player_reception_yds'
+  };
+  var NBA_COL_MARKET = {
+    points: 'player_points', rebounds: 'player_rebounds', assists: 'player_assists', threes: 'player_threes', steals: 'player_steals', blocks: 'player_blocks',
+    pr: 'player_points_rebounds', pa: 'player_points_assists', ra: 'player_rebounds_assists', pra: 'player_points_rebounds_assists'
+  };
+  function nameHtml(name, p, open) {
+    return '<b class="zsp-name"' + (open ? ' title="Open ' + esc(name) + '\u2019s player chart"' : '') + '>' + esc(name) + injBadge(p) + '</b>';
   }
 
   /* ---------- Best Edges ---------- */
@@ -325,11 +366,11 @@
       var p = pmap[r.slug];
       var side = sideOf(r);
       var pr = priceFor(r);
-      var open = canOpen(league, r.slug, pmap);
+      var open = canOpen(league, r.slug, pmap, r.name);
       var diff = isNum(r.diff) ? r.diff : (isNum(r.proj) && isNum(r.line) ? r.proj - r.line : null);
-      h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(r.slug) + '" data-zsp-market="' + esc(r.prop_type) + '"' + (isNum(r.line) ? ' data-zsp-line="' + r.line + '"' : '') + ' data-zsp-side="' + (side || 'o') + '" tabindex="0"' : '') + '>' +
+      h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(openSlug(league, r.slug, r.name)) + '" data-zsp-market="' + esc(r.prop_type) + '"' + (isNum(r.line) ? ' data-zsp-line="' + r.line + '"' : '') + ' data-zsp-side="' + (side || 'o') + '" tabindex="0"' : '') + '>' +
         '<td class="zsp-rank">' + (i + 1) + '</td>' +
-        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(r, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(r.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchupLogos(r, d, pmap, league) + (r.position ? ' · ' + esc(r.position) : '') + '</span></div></div></td>' +
+        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(r, pmap, league) + '<div class="zsp-pinfo">' + nameHtml(r.name, p, open) + '<span class="zsp-sub">' + matchupLogos(r, d, pmap, league) + (r.position ? ' · ' + esc(r.position) : '') + '</span></div></div></td>' +
         '<td class="l zsp-market">' + esc(r.label || r.prop_type || '—') + '</td>' +
         '<td class="zsp-num">' + num(r.line) + '</td>' +
         '<td class="zsp-num zsp-proj">' + fmtProj(r.proj) + '</td>' +
@@ -404,14 +445,16 @@
       h += '<tr><td colspan="' + (cols.length + 2) + '" class="zsp-empty">' + msg + '</td></tr>';
     }
     rows.forEach(function (p) {
-      var open = canOpen(league, p.slug, pmap);
+      var open = canOpen(league, p.slug, pmap, p.name);
+      var defMkt = league === 'nba' ? 'player_points' : (NFL_POS_MARKET[String(p.position || '').toUpperCase()] || null);
       var row = { slug: p.slug, team: p.team, opponent: p.opponent, game_id: p.game_id };
-      h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(p.slug) + '" tabindex="0"' : '') + '>' +
-        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(p, pmap, league) + '<div class="zsp-pinfo"><b class="zsp-name">' + esc(p.name) + injBadge(p) + '</b><span class="zsp-sub">' + matchupLogos(row, d, pmap, league) + (p.position ? ' · ' + esc(p.position) : '') + '</span></div></div></td>' +
+      h += '<tr class="' + (open ? 'zsp-open' : 'zsp-noopen') + '"' + (open ? ' data-zsp-slug="' + esc(openSlug(league, p.slug, p.name)) + '"' + (defMkt ? ' data-zsp-market="' + defMkt + '"' : '') + ' tabindex="0"' : '') + '>' +
+        '<td class="l zsp-pcol"><div class="zsp-player">' + headshot(p, pmap, league) + '<div class="zsp-pinfo">' + nameHtml(p.name, pmap[p.slug] || p, open) + '<span class="zsp-sub">' + matchupLogos(row, d, pmap, league) + (p.position ? ' · ' + esc(p.position) : '') + '</span></div></div></td>' +
         '<td class="l zsp-teamcell">' + (p.team ? teamLogo(league, p.team) + '<span>' + esc(p.team) + '</span>' : '—') + '</td>';
       cols.forEach(function (c) {
         var v = p.stats ? p.stats[c[0]] : null;
-        h += '<td class="zsp-num' + (c[0] === key ? ' sorted' : '') + '">' + (isNum(v) ? (Math.round(v * 10) / 10).toFixed(1) : '—') + '</td>';
+        var cm = (league === 'nba' ? NBA_COL_MARKET : NFL_COL_MARKET)[c[0]];
+        h += '<td class="zsp-num' + (c[0] === key ? ' sorted' : '') + '"' + (open && cm ? ' data-zsp-cell-market="' + cm + '"' : '') + '>' + (isNum(v) ? (Math.round(v * 10) / 10).toFixed(1) : '—') + '</td>';
       });
       h += '</tr>';
     });
@@ -545,17 +588,20 @@
       t.addEventListener('click', function () { doSort(t); });
       t.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); doSort(t); } });
     });
-    function openRow(tr) {
+    function openRow(tr, ev) {
       var slug = tr.dataset.zspSlug;
       if (!slug) return;
       projUnder[league] = true;
       var api = league === 'nba' ? window.ZS_NBA : window.ZS_NFL;
+      var market = tr.dataset.zspMarket || null, line = tr.dataset.zspLine != null ? Number(tr.dataset.zspLine) : null;
+      var cell = ev && ev.target && ev.target.closest ? ev.target.closest('[data-zsp-cell-market]') : null;
+      if (cell && tr.contains(cell)) { market = cell.dataset.zspCellMarket; line = null; }
       if (api && typeof api.openFromProjections === 'function') {
-        api.openFromProjections(slug, tr.dataset.zspMarket || null, tr.dataset.zspLine != null ? Number(tr.dataset.zspLine) : null, tr.dataset.zspSide || null);
+        try { api.openFromProjections(slug, market, line, tr.dataset.zspSide || null); } catch (e) { /* never leave a broken click */ }
       }
     }
     host.querySelectorAll('tr.zsp-open').forEach(function (tr) {
-      tr.addEventListener('click', function () { openRow(tr); });
+      tr.addEventListener('click', function (ev) { openRow(tr, ev); });
       tr.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); openRow(tr); } });
     });
   }
