@@ -144,7 +144,7 @@ function gameOfTeam(team){ return slateGames().find(g => g.away === team || g.ho
 function applyGameScope(){
   if(!DATA || !isMultiSlate()) return;
   if(!SLATE_DATA.players){ SLATE_DATA.players = DATA.players; SLATE_DATA.props = DATA.props; SLATE_DATA.touchdowns = DATA.touchdowns; SLATE_DATA.game = DATA.game; }
-  const g = (ST.view === 'player' && ST.underView === 'quarters') ? null : selectedGame();
+  const g = (ST.view === 'player' && (ST.underView === 'quarters' || ST.underView === 'drives')) ? null : selectedGame();
   if(g){
     const inG = x => x.game_id ? x.game_id === g.id : (x.team === g.away || x.team === g.home);
     const players = {};
@@ -605,6 +605,7 @@ function baseHash(){
   if(ST.underView === 'weather') return '#nfl/weather';
   if(ST.underView === 'trenches') return '#nfl/trenches';
   if(ST.underView === 'quarters') return '#nfl/quarters';
+  if(ST.underView === 'drives') return '#nfl/drives';
   return '#nfl';
 }
 let restorePending = false;
@@ -667,6 +668,7 @@ function syncHash(){
   else if(ST.view === 'projections') h = '#nfl/projections';
   else if(ST.view === 'weather') h = '#nfl/weather' + (WXD.slug ? '&p=' + encodeURIComponent(WXD.slug) : '');
   else if(ST.view === 'quarters') h = '#nfl/quarters';
+  else if(ST.view === 'drives') h = '#nfl/drives';
   else if(ST.view === 'trenches') h = '#nfl/trenches' + (TRS.mode === 'game' && TRS.game ? '&g=' + encodeURIComponent(TRS.game) : TRS.mode !== 'game' ? '&v=' + TRS.mode : '');
   else if(ST.view === 'player'){
     const parts = ['p=' + encodeURIComponent(ST.slug), 'm=' + encodeURIComponent(ST.market)];
@@ -683,6 +685,7 @@ function parseSubHash(sub){
   if(sub === 'roles' || sub === 'role-matchups'){ ST.view = 'roles'; return; }
   if(sub === 'projections'){ ST.view = 'projections'; return; }
   if(sub === 'quarters' || sub === 'every-quarter'){ ST.view = 'quarters'; return; }
+  if(sub === 'drives' || sub === 'drive-splits'){ ST.view = 'drives'; return; }
   if(sub === 'trenches' || sub.startsWith('trenches&')){
     ST.view = 'trenches';
     const tp = new URLSearchParams(sub.slice(8));
@@ -716,7 +719,7 @@ function parseSubHash(sub){
 function openPlayer(slug, market, line, side){
   const wasOpen = ST.view === 'player';
   if(!wasOpen){
-    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters') ? ST.view : 'props';
+    ST.underView = (ST.view === 'touchdowns' || ST.view === 'roles' || ST.view === 'projections' || ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters' || ST.view === 'drives') ? ST.view : 'props';
     gridScrollY = window.scrollY || window.pageYOffset || 0;
     lastFocusEl = document.activeElement;
     lastOpenedSlug = slug;
@@ -777,6 +780,7 @@ function renderHeaderBar(){
       '<button data-nfl-nav="weather" class="' + (ST.view === 'weather' ? 'on' : '') + '">🌦️ Weather</button>' +
       '<button data-nfl-nav="trenches" class="' + (ST.view === 'trenches' ? 'on' : '') + '">🧱 Trenches</button>' +
       '<button data-nfl-nav="quarters" class="' + (ST.view === 'quarters' || (ST.view === 'player' && ST.underView === 'quarters') ? 'on' : '') + '">⏱️ Every Quarter</button>' +
+      '<button data-nfl-nav="drives" class="' + (ST.view === 'drives' || (ST.view === 'player' && ST.underView === 'drives') ? 'on' : '') + '">🏈 Drive Splits</button>' +
     '</div>' +
     '<div class="nfl-gb-meta">' +
       '<span class="nfl-pill teal">Week ' + esc(DATA.meta.week) + ' · Zone Sharks NFL</span>' +
@@ -784,7 +788,7 @@ function renderHeaderBar(){
       '<span class="nfl-pill"><b>' + DATA.props.length + '</b> Props · <b>' + Object.keys(DATA.players).length + '</b> Players</span>' +
     '</div>' +
   '</div>' +
-  ((ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters' || (ST.view === 'player' && ST.underView === 'quarters')) ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
+  ((ST.view === 'weather' || ST.view === 'trenches' || ST.view === 'quarters' || ST.view === 'drives' || (ST.view === 'player' && (ST.underView === 'quarters' || ST.underView === 'drives'))) ? '' : slateAll ? renderSlateBanners() : '<div class="nfl-game-banner">' +
     '<div class="nfl-gb-teams">' +
       '<div class="nfl-gb-team"><img src="' + esc(awayLogo) + '" alt="' + esc(away) + '"><div><div class="tn">' + esc(g.away_name) + '</div><div class="ti">Implied <b>' + g.implied[away].points + '</b> (' + esc(g.implied[away].rank) + ') · ' + esc(teamSpreadStr(away)) + '</div></div></div>' +
       '<div class="nfl-gb-at">@</div>' +
@@ -2357,6 +2361,7 @@ function render(){
   else if(under === 'touchdowns') body = renderTouchdowns();
   else if(under === 'roles') body = renderRoleMatchups();
   else if(under === 'quarters') body = renderQuartersTab();
+  else if(under === 'drives') body = renderDrivesTab();
   else if(under === 'projections') body = '<div id="zs-proj-nfl"></div>';
   else body = renderPropsGrid();
 
@@ -2380,7 +2385,7 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    (under === 'projections' || under === 'weather' || under === 'trenches' || under === 'quarters' ? '' : renderGameStrip()) +
+    (under === 'projections' || under === 'weather' || under === 'trenches' || under === 'quarters' || under === 'drives' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
@@ -2393,6 +2398,7 @@ function render(){
   if(under === 'weather') bindWeather(root);
   if(under === 'trenches') bindTrenches(root);
   if(under === 'quarters') bindQuartersTab(root);
+  if(under === 'drives') bindDrivesTab(root);
   document.body.classList.toggle('zs-ov-lock', overlayOpen && document.getElementById('panel-nfl').classList.contains('on'));
   afterRenderMotion(root);
   if(window.ZS_PROJ){
@@ -4727,5 +4733,324 @@ function bindQuartersTab(root){
   });
 }
 /* ==================== end ZS47 ==================== */
+
+/* ==================== ZS48: NFL "Drive Splits" tab (#nfl/drives) ==================== */
+const NDS = {
+  data: null, loading: false, err: null, tried: false,
+  drive: 'd1', mode: 'rec', win: 'season', game: 'all', pos: 'ALL', min: true, q: '',
+  sortKey: 'share', sortDir: -1, open: {},
+};
+const NDS_DRIVES = [['d1', 'Drive 1'], ['d2', 'Drive 2'], ['d3', 'Drive 3'], ['d4', 'Drive 4'], ['d5p', 'Drive 5+'], ['all', 'All Drives']];
+const NDS_WINS = [['season', 'Season', 0], ['l10', 'L10', 10], ['l5', 'L5', 5]];
+const NDS_POS = [['ALL', 'All'], ['WR', 'WR'], ['TE', 'TE'], ['RB', 'RB'], ['QB', 'QB']];
+const NDS_BUCKETS = ['d1', 'd2', 'd3', 'd4', 'd5p'];
+// game row: [week, opp, home, team, then per bucket: tgt, rec, rec_yds, rec_td, rec_fd, att, rush_yds, rush_td, rush_fd, team_tgt, team_carries]
+
+function ndsLoad(){
+  if(NDS.data || NDS.loading || NDS.tried) return;
+  NDS.loading = true;
+  fetch('./nfl_drives.json?t=' + Math.floor(Date.now() / 60000))
+    .then(r => { if(!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => { NDS.data = d; NDS.err = null; })
+    .catch(e => { NDS.err = String(e && e.message || e); })
+    .finally(() => { NDS.loading = false; NDS.tried = true; if(ST.view === 'drives') render(); });
+}
+function ndsAllPlayers(){ return SLATE_DATA.players || (DATA && DATA.players) || {}; }
+function ndsDriveLabel(k){ const d = NDS_DRIVES.find(x => x[0] === k); return d ? d[1] : 'Drive 1'; }
+function ndsWinLabel(){ const w = NDS_WINS.find(x => x[0] === NDS.win); return w ? w[1] : 'Season'; }
+function ndsIsRec(){ return NDS.mode !== 'rush'; }
+function ndsVolLabel(pl){ return ndsIsRec() ? (pl ? 'Targets' : 'Tgts') : 'Carries'; }
+function ndsWindowGames(p){
+  const games = (p.games || []).slice().sort((a, b) => a[0] - b[0]);
+  const w = NDS_WINS.find(x => x[0] === NDS.win);
+  const n = w ? w[2] : 0;
+  return n ? games.slice(Math.max(0, games.length - n)) : games;
+}
+// aggregate one drive bucket ('all' = every bucket) over the window
+function ndsAgg(games, bucket, rec){
+  const o = { vol: 0, rec: 0, yds: 0, td: 0, fd: 0, team: 0, gp: 0 };
+  games.forEach(g => {
+    let teamDrive = 0;
+    NDS_BUCKETS.forEach((b, i) => {
+      if(bucket !== 'all' && b !== bucket) return;
+      const k = 4 + i * 11;
+      if(rec){
+        o.vol += g[k] || 0; o.rec += g[k + 1] || 0; o.yds += g[k + 2] || 0; o.td += g[k + 3] || 0; o.fd += g[k + 4] || 0;
+        o.team += g[k + 9] || 0; teamDrive += g[k + 9] || 0;
+      } else {
+        o.vol += g[k + 5] || 0; o.yds += g[k + 6] || 0; o.td += g[k + 7] || 0; o.fd += g[k + 8] || 0;
+        o.team += g[k + 10] || 0; teamDrive += g[k + 10] || 0;
+      }
+    });
+    if(teamDrive > 0) o.gp++;
+  });
+  o.share = o.team > 0 ? o.vol / o.team * 100 : null;
+  o.ypc = o.vol > 0 ? o.yds / o.vol : null;
+  return o;
+}
+function ndsStats(p, drive, mode){
+  const rec = mode !== 'rush';
+  const games = ndsWindowGames(p);
+  const normal = ndsAgg(games, 'all', rec);
+  const sel = ndsAgg(games, drive, rec);
+  const delta = (sel.share != null && normal.share != null) ? sel.share - normal.share : null;
+  const matrix = NDS_BUCKETS.map(b => {
+    const a = ndsAgg(games, b, rec);
+    a.delta = (a.share != null && normal.share != null) ? a.share - normal.share : null;
+    return a;
+  });
+  return { gp: games.length, sel, normal, delta, matrix, games };
+}
+function ndsPct(v){ return v == null ? '—' : v.toFixed(1) + '%'; }
+function ndsDelta(v){ if(v == null) return '—'; const r = Math.round(v * 10) / 10; return (r > 0 ? '+' : (r < 0 ? '−' : '')) + Math.abs(r).toFixed(1) + '%'; }
+function ndsDeltaCls(v){ if(v == null) return 'na'; const r = Math.round(v * 10) / 10; return r > 0 ? 'up' : (r < 0 ? 'down' : 'flat'); }
+function ndsMatchup(p){ return (p.home ? 'vs ' : '@ ') + (p.opp || ''); }
+function ndsArrow(k){ return NDS.sortKey !== k ? '' : '<span class="nfl-ds-arrow">' + (NDS.sortDir < 0 ? '▼' : '▲') + '</span>'; }
+function ndsNameHtml(r, cls){
+  const p = r.p;
+  if(!r.hasProfile) return '<b class="' + cls + '">' + esc(p.name) + '</b>';
+  return '<b class="' + cls + ' nfl-ds-link" data-ds-player="' + esc(r.slug) + '" role="link" tabindex="0" title="Open ' + esc(p.name) + ' ' + (ndsIsRec() ? 'receiving' : 'rushing') + ' yards chart">' + esc(p.name) + '</b>';
+}
+function ndsRows(){
+  if(!NDS.data) return [];
+  const rows = [];
+  const allP = ndsAllPlayers();
+  const rec = ndsIsRec();
+  Object.keys(NDS.data.players || {}).forEach(slug => {
+    const p = NDS.data.players[slug];
+    if(NDS.game !== 'all' && p.game_id !== NDS.game) return;
+    if(NDS.pos !== 'ALL' && String(p.pos || '').toUpperCase() !== NDS.pos) return;
+    if(NDS.q){
+      const hay = (p.name + ' ' + p.team + ' ' + (p.opp || '')).toLowerCase();
+      if(!hay.includes(NDS.q.toLowerCase())) return;
+    }
+    const st = ndsStats(p, NDS.drive, NDS.mode);
+    if(NDS.min && st.sel.vol < 3) return;
+    if(!NDS.min && st.normal.vol < 1 && st.sel.vol < 1) return;
+    rows.push({ slug, p, st, hasProfile: !!allP[slug] });
+  });
+  const key = NDS.sortKey, dir = NDS.sortDir;
+  const val = r => {
+    const s = r.st;
+    if(key === 'share') return s.sel.share;
+    if(key === 'normal') return s.normal.share;
+    if(key === 'delta') return s.delta;
+    if(key === 'vol') return s.sel.vol;
+    if(key === 'rec') return rec ? s.sel.rec : s.sel.ypc;
+    if(key === 'yds') return s.sel.yds;
+    if(key === 'td') return s.sel.td;
+    if(key === 'fd') return s.sel.fd;
+    return s.sel.share;
+  };
+  rows.sort((a, b) => {
+    if(key === 'name') return dir * a.p.name.localeCompare(b.p.name);
+    const va = val(a), vb = val(b);
+    if(va == null && vb == null) return a.p.name.localeCompare(b.p.name);
+    if(va == null) return 1;
+    if(vb == null) return -1;
+    if(va !== vb) return dir * (va - vb);
+    if(a.st.sel.vol !== b.st.sel.vol) return b.st.sel.vol - a.st.sel.vol;
+    return a.p.name.localeCompare(b.p.name);
+  });
+  return rows;
+}
+
+function ndsDetailHtml(r){
+  const p = r.p, st = r.st, rec = ndsIsRec();
+  const labels = ['Drive 1', 'Drive 2', 'Drive 3', 'Drive 4', 'Drive 5+'];
+  const cols = NDS_BUCKETS.map((b, i) => ({ b, label: labels[i], a: st.matrix[i] }));
+  const selIdx = NDS_BUCKETS.indexOf(NDS.drive);
+  const head = '<tr><th class="nfl-ds-mh">Metric</th>' + cols.map((c, i) => '<th class="' + (i === selIdx ? 'sel' : '') + '">' + c.label + '</th>').join('') + '<th class="all">All Drives</th></tr>';
+  const cell = (c, i, html, cls) => '<td class="' + (cls || '') + (i === selIdx ? ' sel' : '') + '">' + html + '</td>';
+  const rowS = '<tr><td class="nfl-ds-mh">' + (rec ? 'Target Share' : 'Carry Share') + '</td>' + cols.map((c, i) => cell(c, i, '<b>' + ndsPct(c.a.share) + '</b>')).join('') + '<td class="all"><b>' + ndsPct(st.normal.share) + '</b></td></tr>';
+  const rowD = '<tr><td class="nfl-ds-mh">Delta vs Normal</td>' + cols.map((c, i) => cell(c, i, '<b class="nfl-ds-dl ' + ndsDeltaCls(c.a.delta) + '">' + ndsDelta(c.a.delta) + '</b>')).join('') + '<td class="all">—</td></tr>';
+  const rowV = '<tr><td class="nfl-ds-mh">' + ndsVolLabel() + '</td>' + cols.map((c, i) => cell(c, i, c.a.vol + ' <small>/ ' + c.a.team + ' team</small>')).join('') + '<td class="all">' + st.normal.vol + ' <small>/ ' + st.normal.team + ' team</small></td></tr>';
+  const rowR = rec ? '<tr><td class="nfl-ds-mh">Receptions</td>' + cols.map((c, i) => cell(c, i, String(c.a.rec))).join('') + '<td class="all">' + st.normal.rec + '</td></tr>'
+    : '<tr><td class="nfl-ds-mh">Yds / Carry</td>' + cols.map((c, i) => cell(c, i, c.a.ypc == null ? '—' : c.a.ypc.toFixed(1))).join('') + '<td class="all">' + (st.normal.ypc == null ? '—' : st.normal.ypc.toFixed(1)) + '</td></tr>';
+  const rowY = '<tr><td class="nfl-ds-mh">' + (rec ? 'Rec Yards' : 'Rush Yards') + '</td>' + cols.map((c, i) => cell(c, i, String(c.a.yds))).join('') + '<td class="all">' + st.normal.yds + '</td></tr>';
+  const rowT = '<tr><td class="nfl-ds-mh">TDs</td>' + cols.map((c, i) => cell(c, i, String(c.a.td))).join('') + '<td class="all">' + st.normal.td + '</td></tr>';
+  const rowF = '<tr><td class="nfl-ds-mh">1st Downs</td>' + cols.map((c, i) => cell(c, i, String(c.a.fd))).join('') + '<td class="all">' + st.normal.fd + '</td></tr>';
+  // mini bars of share by drive
+  const maxS = Math.max(1, ...st.matrix.map(a => a.share || 0), st.normal.share || 0);
+  const bars = '<div class="nfl-ds-bars">' + cols.map((c, i) => {
+    const s = c.a.share;
+    return '<div class="nfl-ds-bar' + (i === selIdx ? ' sel' : '') + '"><div class="nfl-ds-bar-t"><i style="height:' + (s == null ? 0 : Math.round(s / maxS * 100)) + '%"></i>' +
+      (st.normal.share != null ? '<u style="bottom:' + Math.round(st.normal.share / maxS * 100) + '%"></u>' : '') + '</div>' +
+      '<b>' + ndsPct(s) + '</b><small>' + c.label + '</small></div>';
+  }).join('') + '</div>';
+  return '<div class="nfl-ds-card" id="nfl-ds-card-' + esc(r.slug) + '">' +
+    '<div class="nfl-ds-card-h">' +
+    '<span class="nfl-ds-av nfl-ds-card-av">' + avatarHtml(p.headshot, p.name, 'nfl-ds-av-img') + '</span>' +
+    '<div class="nfl-ds-card-t"><div class="nfl-ds-card-name">' + ndsNameHtml(r, '') + '</div>' +
+    '<div class="nfl-ds-card-sub">' + esc(p.team) + ' · ' + esc(p.pos || '') + ' · Week 16 ' + esc(ndsMatchup(p)) + ' · ' + st.gp + ' games (' + esc(ndsWinLabel()) + ')</div>' +
+    '<div class="nfl-ds-card-readout">' + (rec ? 'Target' : 'Carry') + ' share by drive · <b>' + esc(ndsDriveLabel(NDS.drive)) + '</b> · <b>' + esc(ndsWinLabel()) + '</b></div></div>' +
+    '<div class="nfl-ds-card-rate"><b>' + ndsPct(st.sel.share) + '</b><small>' + esc(ndsDriveLabel(NDS.drive)) + ' share</small></div>' +
+    '<div class="nfl-ds-card-rate"><b class="nfl-ds-dl ' + ndsDeltaCls(st.delta) + '">' + ndsDelta(st.delta) + '</b><small>vs ' + ndsPct(st.normal.share) + ' normal</small></div>' +
+    '<button type="button" class="nfl-ds-copy no-capture" data-ds-copy="' + esc(r.slug) + '">📷 Copy Image</button>' +
+    '<button type="button" class="nfl-ds-close no-capture" data-ds-close="' + esc(r.slug) + '" aria-label="Close">✕</button>' +
+    '</div>' +
+    bars +
+    '<div class="nfl-ds-mx-wrap"><table class="nfl-ds-mx"><thead>' + head + '</thead><tbody>' + rowS + rowD + rowV + rowR + rowY + rowT + rowF + '</tbody></table></div>' +
+    '<div class="nfl-ds-card-f">Drive N = ' + esc(p.team) + '’s Nth possession of the game · dashed line = normal share across all drives · ' + (rec ? 'targets' : 'carries (excl. QB kneels)') + ' · nflverse 2026 play-by-play, Weeks 1–15 · Zone Sharks</div>' +
+    '</div>';
+}
+
+function ndsResultsHtml(){
+  if(!NDS.data){
+    return '<div class="nfl-ds-none">' + (NDS.err ? 'Could not load drive splits: ' + esc(NDS.err) : 'Loading drive splits…') + '</div>';
+  }
+  const rows = ndsRows();
+  const rec = ndsIsRec();
+  let body = '';
+  rows.forEach((r, idx) => {
+    const p = r.p, st = r.st, s = st.sel;
+    const open = !!NDS.open[r.slug];
+    body += '<tr class="nfl-ds-row' + (open ? ' open' : '') + '" data-ds-row="' + esc(r.slug) + '" tabindex="0">' +
+      '<td class="nfl-ds-rk">' + (idx + 1) + '</td>' +
+      '<td class="nfl-ds-pl"><div class="nfl-ds-plc">' +
+      '<span class="nfl-ds-av' + (r.hasProfile ? ' nfl-ds-link-av' : '') + '"' + (r.hasProfile ? ' data-ds-player="' + esc(r.slug) + '"' : '') + '>' + avatarHtml(p.headshot, p.name, 'nfl-ds-av-img') + '</span>' +
+      '<span class="nfl-ds-pn">' + ndsNameHtml(r, '') + '<small>' + esc(p.team) + ' · ' + esc(p.pos || '') + ' · ' + esc(ndsMatchup(p)) + '</small></span>' +
+      '<span class="nfl-ds-caret">' + (open ? '▾' : '▸') + '</span></div></td>' +
+      '<td class="nfl-ds-share"><b>' + ndsPct(s.share) + '</b><small>' + s.vol + '/' + s.team + '</small></td>' +
+      '<td class="nfl-ds-normal"><b>' + ndsPct(st.normal.share) + '</b><small>' + st.normal.vol + '/' + st.normal.team + '</small></td>' +
+      '<td class="nfl-ds-delta"><b class="nfl-ds-dl ' + ndsDeltaCls(st.delta) + '">' + ndsDelta(st.delta) + '</b></td>' +
+      '<td class="nfl-ds-vol"><b>' + s.vol + '</b><small>' + st.gp + ' GP</small></td>' +
+      '<td class="nfl-ds-rec">' + (rec ? '<b>' + s.rec + '</b>' : (s.ypc == null ? '—' : '<b>' + s.ypc.toFixed(1) + '</b>')) + '</td>' +
+      '<td class="nfl-ds-yds"><b>' + s.yds + '</b></td>' +
+      '<td class="nfl-ds-td"><b' + (s.td > 0 ? ' class="on"' : '') + '>' + s.td + '</b></td>' +
+      '<td class="nfl-ds-fd"><b>' + s.fd + '</b></td>' +
+      '</tr>';
+    if(open) body += '<tr class="nfl-ds-detail" data-ds-detail="' + esc(r.slug) + '"><td colspan="11">' + ndsDetailHtml(r) + '</td></tr>';
+  });
+  if(!rows.length) body = '<tr><td colspan="11" class="nfl-ds-none">No players match these filters</td></tr>';
+  const th = (k, cls, label) => '<th class="' + cls + ' sortable' + (NDS.sortKey === k ? ' on' : '') + '" data-ds-sort="' + k + '" tabindex="0" role="button" aria-sort="' + (NDS.sortKey === k ? (NDS.sortDir < 0 ? 'descending' : 'ascending') : 'none') + '">' + label + ndsArrow(k) + '</th>';
+  return '<div class="nfl-ds-count"><b>' + rows.length + '</b> players · <b>' + esc(ndsDriveLabel(NDS.drive)) + '</b> · ' + (rec ? 'Receiving / Targets' : 'Rushing / Carries') + ' · <b>' + esc(ndsWinLabel()) + '</b>' + (NDS.min ? ' · min 3+ ' + ndsVolLabel().toLowerCase() + ' on this drive' : '') + ' · tap a row for the Drive 1–5+ matrix · tap a name for the player chart</div>' +
+    '<div class="nfl-ds-tbl-wrap"><table class="nfl-ds-tbl"><thead><tr>' +
+    '<th class="nfl-ds-rk">#</th>' +
+    th('name', 'nfl-ds-pl', 'Player') +
+    th('share', 'nfl-ds-share', 'Drive Share') +
+    th('normal', 'nfl-ds-normal', 'Normal Share') +
+    th('delta', 'nfl-ds-delta', 'Delta') +
+    th('vol', 'nfl-ds-vol', ndsVolLabel()) +
+    th('rec', 'nfl-ds-rec', rec ? 'Rec' : 'YPC') +
+    th('yds', 'nfl-ds-yds', 'Yds') +
+    th('td', 'nfl-ds-td', 'TDs') +
+    th('fd', 'nfl-ds-fd', '1st Dn') +
+    '</tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+
+function ndsGameChips(){
+  const gs = slateGames();
+  let h = '<div class="nfl-ds-games" role="tablist" aria-label="Week 16 games">' +
+    '<button type="button" class="nfl-ds-gchip all' + (NDS.game === 'all' ? ' on' : '') + '" data-ds-game="all">All ' + gs.length + ' Games</button>';
+  gs.forEach(g => {
+    h += '<button type="button" class="nfl-ds-gchip' + (NDS.game === g.id ? ' on' : '') + '" data-ds-game="' + esc(g.id) + '">' +
+      logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-ds-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span>' +
+      '<small>' + esc(String(g.weekday || '').slice(0, 3)) + '</small></button>';
+  });
+  return h + '</div>';
+}
+function ndsReadoutHtml(){
+  return '<b>' + esc(ndsDriveLabel(NDS.drive)) + '</b> · ' + (ndsIsRec() ? 'Target share' : 'Carry share') + ' vs normal share · <b>' + esc(ndsWinLabel()) + '</b>';
+}
+function renderDrivesTab(){
+  if(!NDS.data && !NDS.tried) ndsLoad();
+  return '<div class="nfl-ds">' +
+    '<div class="nfl-ds-hero">' +
+    '<div class="nfl-ds-hero-top"><div><div class="nfl-ds-title">🏈 Drive Splits · Target &amp; Carry Share by Drive</div>' +
+    '<div class="nfl-ds-sub">Each player’s share of team <b>targets</b> or <b>carries</b> on the offense’s 1st, 2nd, 3rd, 4th and 5th+ drive of the game, compared with their normal share · official 2026 nflverse play-by-play, Weeks 1–15</div></div></div>' +
+    '<div class="nfl-ds-controls">' +
+    '<div class="nfl-ds-ctl"><span class="nfl-ds-lbl">Drive</span><div class="nfl-ds-presets">' + NDS_DRIVES.map(x => '<button type="button" class="nfl-ds-pill' + (NDS.drive === x[0] ? ' on' : '') + '" data-ds-drive="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<div class="nfl-ds-ctl"><span class="nfl-ds-lbl">Mode</span><div class="nfl-ds-seg" role="group" aria-label="Mode"><button type="button" data-ds-mode="rec" class="' + (ndsIsRec() ? 'on' : '') + '">Receiving / Targets</button><button type="button" data-ds-mode="rush" class="' + (!ndsIsRec() ? 'on' : '') + '">Rushing / Carries</button></div></div>' +
+    '<div class="nfl-ds-ctl"><span class="nfl-ds-lbl">Window</span><div class="nfl-ds-seg" role="group" aria-label="Window">' + NDS_WINS.map(w => '<button type="button" data-ds-win="' + w[0] + '" class="' + (NDS.win === w[0] ? 'on' : '') + '">' + w[1] + '</button>').join('') + '</div></div>' +
+    '<div class="nfl-ds-ctl"><span class="nfl-ds-lbl">Position</span><div class="nfl-ds-seg" role="group" aria-label="Position">' + NDS_POS.map(x => '<button type="button" data-ds-pos="' + x[0] + '" class="' + (NDS.pos === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<div class="nfl-ds-ctl"><span class="nfl-ds-lbl">Min sample</span><div class="nfl-ds-seg" role="group" aria-label="Min sample"><button type="button" data-ds-min="1" class="' + (NDS.min ? 'on' : '') + '">Min 3+</button><button type="button" data-ds-min="0" class="' + (!NDS.min ? 'on' : '') + '">All</button></div></div>' +
+    '<div class="nfl-ds-ctl nfl-ds-ctl-search"><span class="nfl-ds-lbl">Search</span><input type="search" id="nfl-ds-search" class="nfl-ds-search" placeholder="Player or team…" value="' + esc(NDS.q) + '" autocomplete="off"></div>' +
+    '</div>' +
+    '<div class="nfl-ds-readout" id="nfl-ds-readout">' + ndsReadoutHtml() + '</div>' +
+    ndsGameChips() +
+    '</div>' +
+    '<div id="nfl-ds-results">' + ndsResultsHtml() + '</div>' +
+    '</div>';
+}
+function ndsSyncControls(){
+  const root = document.querySelector('#panel-nfl .nfl-ds');
+  if(!root) return;
+  root.querySelectorAll('[data-ds-drive]').forEach(b => b.classList.toggle('on', b.dataset.dsDrive === NDS.drive));
+  root.querySelectorAll('[data-ds-mode]').forEach(b => b.classList.toggle('on', b.dataset.dsMode === NDS.mode));
+  root.querySelectorAll('[data-ds-win]').forEach(b => b.classList.toggle('on', b.dataset.dsWin === NDS.win));
+  root.querySelectorAll('[data-ds-pos]').forEach(b => b.classList.toggle('on', b.dataset.dsPos === NDS.pos));
+  root.querySelectorAll('[data-ds-min]').forEach(b => b.classList.toggle('on', (b.dataset.dsMin === '1') === NDS.min));
+  root.querySelectorAll('[data-ds-game]').forEach(b => b.classList.toggle('on', b.dataset.dsGame === NDS.game));
+  const ro = root.querySelector('#nfl-ds-readout');
+  if(ro) ro.innerHTML = ndsReadoutHtml();
+}
+function ndsUpdateResults(){
+  const box = document.querySelector('#panel-nfl #nfl-ds-results');
+  if(!box) return;
+  box.innerHTML = ndsResultsHtml();
+  ndsSyncControls();
+}
+function ndsOpenPlayer(slug){
+  if(!ndsAllPlayers()[slug]) return;
+  openPlayer(slug, ndsIsRec() ? 'player_reception_yds' : 'player_rush_yds', null, 'o');
+}
+function ndsSort(k){
+  if(NDS.sortKey === k) NDS.sortDir = -NDS.sortDir;
+  else { NDS.sortKey = k; NDS.sortDir = k === 'name' ? 1 : -1; }
+  ndsUpdateResults();
+}
+function ndsToggleRow(s){
+  if(NDS.open[s]) delete NDS.open[s]; else NDS.open[s] = true;
+  ndsUpdateResults();
+}
+function bindDrivesTab(root){
+  const se = root.querySelector('#nfl-ds-search');
+  if(se && !se._ndsBound){
+    se._ndsBound = true;
+    se.addEventListener('input', e => { NDS.q = e.target.value.trim(); ndsUpdateResults(); });
+  }
+  if(root._ndsClickBound) return;
+  root._ndsClickBound = true;
+  root.addEventListener('click', ev => {
+    if(ST.view !== 'drives' && !(ST.view === 'player' && ST.underView === 'drives')) return;
+    const t = ev.target;
+    if(!t.closest || !t.closest('.nfl-ds')) return;
+    const pl = t.closest('[data-ds-player]');
+    if(pl){ ev.stopPropagation(); ndsOpenPlayer(pl.dataset.dsPlayer); return; }
+    let b;
+    if((b = t.closest('[data-ds-drive]'))){ NDS.drive = b.dataset.dsDrive; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-mode]'))){ NDS.mode = b.dataset.dsMode === 'rush' ? 'rush' : 'rec'; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-win]'))){ NDS.win = b.dataset.dsWin; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-pos]'))){ NDS.pos = b.dataset.dsPos; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-min]'))){ NDS.min = b.dataset.dsMin === '1'; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-game]'))){ NDS.game = b.dataset.dsGame || 'all'; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-sort]'))){ ndsSort(b.dataset.dsSort); return; }
+    if((b = t.closest('[data-ds-copy]'))){
+      const node = root.querySelector('#nfl-ds-card-' + CSS.escape(b.dataset.dsCopy));
+      if(node && window.ZS_COPY && window.ZS_COPY.copyImage){
+        const cw = Math.round(node.getBoundingClientRect().width);
+        window.ZS_COPY.copyImage(node, b, cw < 560 ? cw : Math.min(900, cw));
+      }
+      return;
+    }
+    if((b = t.closest('[data-ds-close]'))){ delete NDS.open[b.dataset.dsClose]; ndsUpdateResults(); return; }
+    if(t.closest('.nfl-ds-detail')) return;
+    const row = t.closest('[data-ds-row]');
+    if(row) ndsToggleRow(row.dataset.dsRow);
+  });
+  root.addEventListener('keydown', ev => {
+    if(ev.key !== 'Enter' && ev.key !== ' ') return;
+    const t = ev.target;
+    if(!t.closest) return;
+    const pl = t.closest('[data-ds-player]');
+    if(pl && t === pl){ ev.preventDefault(); ev.stopPropagation(); ndsOpenPlayer(pl.dataset.dsPlayer); return; }
+    const so = t.closest('[data-ds-sort]');
+    if(so && t === so){ ev.preventDefault(); ndsSort(so.dataset.dsSort); return; }
+    const row = t.closest('[data-ds-row]');
+    if(row && t === row && ST.view === 'drives'){ ev.preventDefault(); ndsToggleRow(row.dataset.dsRow); }
+  });
+}
+/* ==================== end ZS48 ==================== */
 
 })();
