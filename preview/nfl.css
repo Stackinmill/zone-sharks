@@ -2624,3 +2624,24 @@ th.zss-th.sorted { color: #5eead4 !important; box-shadow: inset 0 -2px 0 #2dd4bf
   .nfl-ds-mx th { letter-spacing: 0; font-size: 8px; }
   .nfl-ds-mx { border-spacing: 1px; }
 }
+
+/* ==================== NFL Primetime filter (ZS50) ==================== */
+.nfl-pt-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--zs-bg); border: 1px solid var(--zs-bdr); border-radius: 7px;
+  padding: 6px 11px; cursor: pointer;
+  font-family: var(--zs-font-hd); font-size: 11.5px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--zs-dim); white-space: nowrap; flex-shrink: 0;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.nfl-pt-toggle:hover { color: var(--zs-txt); border-color: #475569; }
+.nfl-pt-toggle.on { background: rgba(129, 140, 248, .2); border-color: rgba(129, 140, 248, .65); color: #c7d2fe; }
+.nfl-game-chip.nfl-pt-chip.on { border-color: rgba(129, 140, 248, .75); background: rgba(129, 140, 248, .14); }
+.nfl-game-chip.nfl-pt-chip .nfl-gc-top { color: #c7d2fe; }
+.nfl-eq-gchip.nfl-pt-chip.on, .nfl-ds-gchip.nfl-pt-chip.on { background: rgba(129, 140, 248, .18); border-color: rgba(129, 140, 248, .65); color: #c7d2fe; }
+.nfl-eq-gchip.nfl-pt-chip.on small, .nfl-ds-gchip.nfl-pt-chip.on small { color: #c7d2fe; }
+#zs-proj-nfl .zsp-game.nfl-proj-pt b { color: #c7d2fe; }
+#zs-proj-nfl .zsp-game.nfl-proj-pt.on { border-color: #818cf8; background: rgba(129, 140, 248, .14); }
+#zs-proj-nfl tr.nfl-pt-hidden { display: none !important; }
+#zs-proj-nfl .zsp-game.nfl-pt-allmuted { border-color: #1c2636; background: #0d121b; }
+#zs-proj-nfl .zsp-game.nfl-pt-allmuted b { color: #cbd5e1; }

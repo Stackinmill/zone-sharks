@@ -29,6 +29,7 @@ const ST = {
   pSide: 'o',
   range: 'l10',         // 'l5' | 'l10' | 's26' | 's25' | 'h2h' | 'all'
   locFilter: 'all',     // 'all' | 'home' | 'away'
+  ptOnly: false,        // player chart: primetime games only (kickoff >= 7:00 PM ET)
   sideTab: 'alignment', // 'alignment' | 'routetree' | 'coverage' | 'matchup'
   rtMode: 'tree',       // 'tree' | 'table'
   // Touchdowns state
@@ -43,6 +44,7 @@ const ST = {
   // Roles state
   roleMode: 'receiving', // 'receiving' | 'rushing' | 'passing'
   game: 'all',          // multi-game slate: 'all' | game id
+  slatePt: false,       // slate quick-filter: Week 16 primetime games only
   expandedRole: null,
 };
 
@@ -138,6 +140,28 @@ function teamNick(abbr){
 
 const SLATE_DATA = { players: null, props: null, touchdowns: null, game: null };
 function slateGames(){ return (DATA && Array.isArray(DATA.games)) ? DATA.games : []; }
+/* ---- Primetime: kickoff at 7:00 PM ET (19:00) or later (TNF / SNF / MNF / Saturday night / holiday night) ---- */
+function nflKickoffMinutesET(g){
+  const iso = String((g && (g.kickoff_iso || g.kickoff)) || '');
+  const m = iso.match(/T(\d{2}):(\d{2})/);
+  if(m) return Number(m[1]) * 60 + Number(m[2]);
+  const dm = String((g && g.kickoff_display) || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if(!dm) return null;
+  let h = Number(dm[1]) % 12;
+  if(/pm/i.test(dm[3])) h += 12;
+  return h * 60 + Number(dm[2]);
+}
+function isPrimetimeGame(g){
+  if(!g) return false;
+  if(g.pt === true) return true;
+  const mins = nflKickoffMinutesET(g);
+  return mins !== null && mins >= 19 * 60;
+}
+function primetimeGames(){ return slateGames().filter(isPrimetimeGame); }
+function primetimeGameIds(){ return new Set(primetimeGames().map(g => g.id)); }
+function slatePrimetimeOn(){ return !!ST.slatePt && !selectedGame() && primetimeGames().length > 0; }
+function ptSlotOfGameId(id){ const g = slateGames().find(x => x.id === id); return g && isPrimetimeGame(g) ? (g.pt_slot || 'PT') : ''; }
+const PT_MOON = '\u{1F319}';
 function isMultiSlate(){ return slateGames().length > 1; }
 function selectedGame(){ const id = ST.game; return (id && id !== 'all') ? (slateGames().find(g => g.id === id) || null) : null; }
 function gameOfTeam(team){ return slateGames().find(g => g.away === team || g.home === team) || null; }
@@ -145,7 +169,18 @@ function applyGameScope(){
   if(!DATA || !isMultiSlate()) return;
   if(!SLATE_DATA.players){ SLATE_DATA.players = DATA.players; SLATE_DATA.props = DATA.props; SLATE_DATA.touchdowns = DATA.touchdowns; SLATE_DATA.game = DATA.game; }
   const g = (ST.view === 'player' && (ST.underView === 'quarters' || ST.underView === 'drives')) ? null : selectedGame();
-  if(g){
+  const ptScope = !g && slatePrimetimeOn() && !(ST.view === 'player' && (ST.underView === 'quarters' || ST.underView === 'drives'));
+  if(ptScope){
+    const ids = primetimeGameIds();
+    const ptTeams = new Set(primetimeGames().flatMap(x => [x.away, x.home]));
+    const inPt = x => x.game_id ? ids.has(x.game_id) : ptTeams.has(x.team);
+    const players = {};
+    Object.keys(SLATE_DATA.players).forEach(k => { if(inPt(SLATE_DATA.players[k])) players[k] = SLATE_DATA.players[k]; });
+    DATA.players = players;
+    DATA.props = SLATE_DATA.props.filter(inPt);
+    DATA.touchdowns = Object.assign({}, SLATE_DATA.touchdowns, { players: (SLATE_DATA.touchdowns.players || []).filter(inPt) });
+    DATA.game = SLATE_DATA.game;
+  } else if(g){
     const inG = x => x.game_id ? x.game_id === g.id : (x.team === g.away || x.team === g.home);
     const players = {};
     Object.keys(SLATE_DATA.players).forEach(k => { if(inG(SLATE_DATA.players[k])) players[k] = SLATE_DATA.players[k]; });
@@ -156,14 +191,15 @@ function applyGameScope(){
   } else {
     DATA.players = SLATE_DATA.players; DATA.props = SLATE_DATA.props; DATA.touchdowns = SLATE_DATA.touchdowns; DATA.game = SLATE_DATA.game;
   }
-  const teams = g ? [g.away, g.home] : slateGames().flatMap(x => [x.away, x.home]);
+  const teams = g ? [g.away, g.home] : (ptScope ? primetimeGames() : slateGames()).flatMap(x => [x.away, x.home]);
   if(ST.team !== 'ALL' && !teams.includes(ST.team)) ST.team = 'ALL';
   if(ST.tdTeam !== 'ALL' && !teams.includes(ST.tdTeam)) ST.tdTeam = 'ALL';
 }
-function scopeGames(){ const g = selectedGame(); return g ? [g] : slateGames(); }
+function scopeGames(){ const g = selectedGame(); return g ? [g] : (slatePrimetimeOn() ? primetimeGames() : slateGames()); }
 function teamButtons(){
   const g = selectedGame();
   if(g || !isMultiSlate()) return { list: [gameAway(), gameHome()], all: true };
+  if(slatePrimetimeOn()) return { list: primetimeGames().flatMap(x => [x.away, x.home]), all: false };
   return { list: slateGames().flatMap(x => [x.away, x.home]), all: false };
 }
 function shortKick(g){ return String(g.kickoff_display || '').replace(' ET', ''); }
@@ -173,7 +209,8 @@ function renderGameStrip(){
   if(!isMultiSlate()) return '';
   const sel = selectedGame();
   let h = '<div class="nfl-games-strip" role="tablist" aria-label="Games">' +
-    '<button type="button" class="nfl-game-chip nfl-game-chip-all' + (!sel ? ' on' : '') + '" data-nfl-game="all"><span class="nfl-gc-top">All Games</span><span class="nfl-gc-sub"><b>' + slateGames().length + '</b> ' + esc(DATA.meta.slate || 'Slate') + '</span></button>';
+    '<button type="button" class="nfl-game-chip nfl-game-chip-all' + (!sel && !slatePrimetimeOn() ? ' on' : '') + '" data-nfl-game="all"><span class="nfl-gc-top">All Games</span><span class="nfl-gc-sub"><b>' + slateGames().length + '</b> ' + esc(DATA.meta.slate || 'Slate') + '</span></button>' +
+    '<button type="button" class="nfl-game-chip nfl-game-chip-all nfl-pt-chip' + (slatePrimetimeOn() ? ' on' : '') + '" data-nfl-pt="1" aria-pressed="' + slatePrimetimeOn() + '" title="Primetime games only: kickoff 7:00 PM ET or later"><span class="nfl-gc-top">' + PT_MOON + ' Primetime</span><span class="nfl-gc-sub"><b>' + primetimeGames().length + '</b> night games</span></button>';
   slateGames().forEach(g => {
     h += '<button type="button" class="nfl-game-chip' + (sel && sel.id === g.id ? ' on' : '') + '" data-nfl-game="' + esc(g.id) + '">' +
       '<span class="nfl-gc-top">' + logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-gc-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span></span>' +
@@ -740,7 +777,7 @@ function openPlayer(slug, market, line, side){
   const match = pProps.find(x => x.prop_type === ST.market);
   ST.line = (line !== null && line !== undefined && !isNaN(line)) ? Number(line) : (match && match.line !== null ? match.line : 0.5);
   ST.pSide = side || 'o';
-  if(!wasOpen) ST.locFilter = 'all';
+  if(!wasOpen){ ST.locFilter = 'all'; ST.ptOnly = false; }
   ST.view = 'player';
   if(!wasOpen){ history.pushState({ zsNflOverlay: 1 }, '', playerHash()); overlayPushed = true; }
   else history.replaceState(history.state, '', playerHash());
@@ -1015,7 +1052,7 @@ function zsRotLabel(cx, y, txt, fill, size, weight){
 function renderBarChart(games, statKey, line, side, oppAbbr, position){
   if(!games || !games.length){
     LAST_CHART_GAMES = [];
-    return '<div class="nfl-chart-box"><div class="nfl-chart-empty">No games match this range/filter for this player. Try switching to Season, L10, All (24–26), or clearing Home/Away.</div></div>';
+    return '<div class="nfl-chart-box"><div class="nfl-chart-empty">No games match this range/filter for this player. Try switching to Season, L10, All (24–26), or clearing Home/Away' + (ST.ptOnly ? ' or Primetime' : '') + '</div></div>';
   }
   const chronological = games.slice().reverse();
   LAST_CHART_GAMES = chronological;
@@ -1083,7 +1120,7 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     const plNow = DATA.players[ST.slug];
     const h2hOuts = (isH2H && plNow) ? notableOutsForGame(plNow, g) : [];
 
-    const glLbl = ((g.date || ('Week ' + g.week)) + ' ' + (g.home ? 'vs ' : '@ ') + (g.opp || '') + ' · ' + v + ' ' + shortLabel(statKey) + ' · click to view game log');
+    const glLbl = ((g.date || ('Week ' + g.week)) + ' ' + (g.home ? 'vs ' : '@ ') + (g.opp || '') + (g.pt ? ' · ' + PT_MOON + ' ' + (g.pt_slot || 'Primetime') : '') + ' · ' + v + ' ' + shortLabel(statKey) + ' · click to view game log');
     inner += '<g class="nfl-bar-g zs-gl-bar" data-bar-idx="' + idx + '" role="button" aria-label="' + esc(glLbl) + '"><title>' + esc(glLbl) + '</title>';
     inner += '<rect x="' + (bx - gap / 2).toFixed(1) + '" y="' + padT + '" width="' + (barW + gap) + '" height="' + (plotH + padB - 4) + '" fill="transparent"/>';
     inner += '<rect class="bar-rect" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW + '" height="' + bh.toFixed(1) + '" rx="3" fill="' + col + '"' + (isH2H ? ' stroke="#fbbf24" stroke-width="1.8"' : '') + '/>';
@@ -1775,7 +1812,8 @@ function renderPlayerView(){
 
   const allGamesRaw = p.games || [];
   const locBase = ST.locFilter === 'home' ? allGamesRaw.filter(g => g.home) : (ST.locFilter === 'away' ? allGamesRaw.filter(g => !g.home) : allGamesRaw);
-  const locGames = applyMateFilter(locBase, p);
+  const ptBase = ST.ptOnly ? locBase.filter(g => g.pt === true) : locBase;
+  const locGames = applyMateFilter(ptBase, p);
   const g26 = locGames.filter(g => g.season === 2026);
   const g25 = locGames.filter(g => g.season === 2025);
   const gH2H = locGames.filter(g => g.opp === p.opponent);
@@ -1887,7 +1925,7 @@ function renderPlayerView(){
       '<div class="zs-kpi"><div class="zs-kpi-k">Shark Edge</div><div class="zs-kpi-v" style="color:' + gaugeColor(shark) + '"><span data-count="' + shark + '">' + shark + '</span></div>' +
         '<div class="zs-meter"><i data-fill="' + shark + '" style="width:' + shark + '%"></i></div>' +
         '<div class="zs-kpi-s">' + (curProp.edge !== null && curProp.edge !== undefined ? 'SR Edge ' + fmt1(curProp.edge) + '% (' + (curProp.edge_side === 'u' ? 'U' : 'O') + ')' : 'Composite score') + '</div></div>' +
-      '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(({l5:'L5', l10:'L10', s26:"'26 Season", s25:"'25 Season", h2h:'H2H', all:'All'})[ST.range] || ST.range) + ' Hit Rate</div>' +
+      '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(({l5:'L5', l10:'L10', s26:"'26 Season", s25:"'25 Season", h2h:'H2H', all:'All'})[ST.range] || ST.range) + (ST.ptOnly ? ' ' + PT_MOON + ' Primetime' : '') + ' Hit Rate</div>' +
         '<div class="zs-kpi-v ' + hrClass(chartStats.pct) + '">' + (chartStats.pct !== null ? '<span data-count="' + Math.round(chartStats.pct) + '" data-suffix="%">' + Math.round(chartStats.pct) + '%</span>' : '—') + '</div>' +
         '<div class="zs-meter"><i data-fill="' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '" style="width:' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '%"></i></div>' +
         '<div class="zs-kpi-s">' + chartStats.hits + '/' + chartStats.total + ' games · ' + (side === 'u' ? 'Under' : 'Over') + ' ' + line + '</div></div>' +
@@ -1924,11 +1962,12 @@ function renderPlayerView(){
             '<button data-loc="' + k + '" class="' + (ST.locFilter === k ? 'on' : '') + '">' + lbl + '</button>'
           ).join('') +
         '</div>' +
+        '<button type="button" class="nfl-pt-toggle' + (ST.ptOnly ? ' on' : '') + '" data-pt="1" aria-pressed="' + ST.ptOnly + '" title="Show primetime games only (kickoff 7:00 PM ET or later), combined with All / Home / Away">' + PT_MOON + ' Primetime</button>' +
         '<span class="nfl-odds-pill">O ' + oPrice + (oBook ? ' <span class="bk">' + esc(oBook) + '</span>' : '') + '</span>' +
         '<span class="nfl-odds-pill">U ' + uPrice + (uBook ? ' <span class="bk">' + esc(uBook) + '</span>' : '') + '</span>' +
       '</div>' +
     '</div>' +
-    renderSplitControls(p, locBase, 'profile', locGames.length) +
+    renderSplitControls(p, ptBase, 'profile', locGames.length) +
 
     renderBarChart(chartGames, ST.market, line, side, p.opponent, p.position) +
     stripHtml +
@@ -2389,7 +2428,7 @@ function render(){
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
-      '<span>ZONE SHARKS · Week ' + esc(DATA.meta.week) + ' · ' + esc((isMultiSlate() && !selectedGame()) ? slateGames().map(g => g.away + ' @ ' + g.home).join(', ') : DATA.game.away + ' @ ' + DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
+      '<span>ZONE SHARKS · Week ' + esc(DATA.meta.week) + ' · ' + esc((isMultiSlate() && !selectedGame()) ? scopeGames().map(g => g.away + ' @ ' + g.home).join(', ') : DATA.game.away + ' @ ' + DATA.game.home) + ' · Updated ' + esc(DATA.meta.updated_label || 'Dec 21, 2026') + '</span>' +
     '</div>' +
   '</div>';
 
@@ -2671,7 +2710,8 @@ function bindEvents(root){
   // Props Grid controls
   root.querySelectorAll('[data-cat-pill]').forEach(b => b.addEventListener('click', () => { ST.cat = b.dataset.catPill; render(); }));
   root.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => { ST.side = b.dataset.side; render(); }));
-  root.querySelectorAll('[data-nfl-game]').forEach(b => b.addEventListener('click', () => { ST.game = b.dataset.nflGame; ST.team = 'ALL'; ST.tdTeam = 'ALL'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  root.querySelectorAll('[data-nfl-pt]').forEach(b => b.addEventListener('click', () => { ST.slatePt = !slatePrimetimeOn(); ST.game = 'all'; ST.team = 'ALL'; ST.tdTeam = 'ALL'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  root.querySelectorAll('[data-nfl-game]').forEach(b => b.addEventListener('click', () => { ST.slatePt = false; ST.game = b.dataset.nflGame; ST.team = 'ALL'; ST.tdTeam = 'ALL'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
   root.querySelectorAll('[data-team]').forEach(b => b.addEventListener('click', () => { ST.team = b.dataset.team; render(); }));
   root.querySelectorAll('[data-hr-filter]').forEach(b => b.addEventListener('click', () => { const k = b.dataset.hrFilter;
       if(k === 'l10_80'){ ST.hr80 = !ST.hr80; if(ST.hr80) ST.hrFilter = 'ALL'; }
@@ -2721,6 +2761,10 @@ function bindEvents(root){
   }));
   root.querySelectorAll('[data-loc]').forEach(b => b.addEventListener('click', () => {
     ST.locFilter = b.dataset.loc;
+    render();
+  }));
+  root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => {
+    ST.ptOnly = !ST.ptOnly;
     render();
   }));
   root.querySelectorAll('[data-ladj]').forEach(b => b.addEventListener('click', () => {
@@ -4414,7 +4458,7 @@ if(!window.__zsUniversalSort){
 /* ==================== ZS47: NFL "Every Quarter" rushing tab (#nfl/quarters) ==================== */
 const NEQ = {
   data: null, loading: false, err: null, tried: false,
-  thr: 5, win: 'season', game: 'all', pos: 'ALL', q: '',
+  thr: 5, win: 'season', game: 'all', pos: 'ALL', q: '', pt: false,
   sortKey: 'all', sortDir: -1, open: {},
 };
 const NEQ_WINS = [['season', 'Season', 0], ['l10', 'L10', 10], ['l5', 'L5', 5]];
@@ -4473,6 +4517,7 @@ function neqRows(){
   Object.keys(NEQ.data.players || {}).forEach(slug => {
     const p = NEQ.data.players[slug];
     if(NEQ.game !== 'all' && p.game_id !== NEQ.game) return;
+    if(NEQ.pt && NEQ.game === 'all' && !primetimeGameIds().has(p.game_id)) return;
     if(NEQ.pos !== 'ALL' && String(p.pos || '').toUpperCase() !== NEQ.pos) return;
     if(NEQ.q){
       const hay = (p.name + ' ' + p.team + ' ' + (p.opp || '')).toLowerCase();
@@ -4618,7 +4663,8 @@ function neqResultsHtml(){
 function neqGameChips(){
   const gs = slateGames();
   let h = '<div class="nfl-eq-games" role="tablist" aria-label="Week 16 games">' +
-    '<button type="button" class="nfl-eq-gchip all' + (NEQ.game === 'all' ? ' on' : '') + '" data-eq-game="all">All ' + gs.length + ' Games</button>';
+    '<button type="button" class="nfl-eq-gchip all' + (NEQ.game === 'all' && !NEQ.pt ? ' on' : '') + '" data-eq-game="all">All ' + gs.length + ' Games</button>' +
+    '<button type="button" class="nfl-eq-gchip nfl-pt-chip' + (NEQ.pt && NEQ.game === 'all' ? ' on' : '') + '" data-eq-pt="1" aria-pressed="' + (NEQ.pt && NEQ.game === 'all') + '" title="Primetime games only: kickoff 7:00 PM ET or later">' + PT_MOON + ' Primetime <small>' + primetimeGames().length + '</small></button>';
   gs.forEach(g => {
     h += '<button type="button" class="nfl-eq-gchip' + (NEQ.game === g.id ? ' on' : '') + '" data-eq-game="' + esc(g.id) + '">' +
       logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-eq-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span>' +
@@ -4652,7 +4698,8 @@ function neqSyncControls(){
   root.querySelectorAll('[data-eq-thr]').forEach(b => b.classList.toggle('on', Number(b.dataset.eqThr) === NEQ.thr));
   root.querySelectorAll('[data-eq-win]').forEach(b => b.classList.toggle('on', b.dataset.eqWin === NEQ.win));
   root.querySelectorAll('[data-eq-pos]').forEach(b => b.classList.toggle('on', b.dataset.eqPos === NEQ.pos));
-  root.querySelectorAll('[data-eq-game]').forEach(b => b.classList.toggle('on', b.dataset.eqGame === NEQ.game));
+  root.querySelectorAll('[data-eq-game]').forEach(b => b.classList.toggle('on', b.dataset.eqGame === NEQ.game && !(NEQ.pt && b.dataset.eqGame === 'all')));
+  root.querySelectorAll('[data-eq-pt]').forEach(b => { const on = NEQ.pt && NEQ.game === 'all'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const ro = root.querySelector('#nfl-eq-readout');
   if(ro) ro.innerHTML = 'Rush for <b>' + NEQ.thr + '+ YDS</b> in Every Quarter · <b>' + esc(neqWinLabel()) + '</b>';
 }
@@ -4693,7 +4740,9 @@ function bindQuartersTab(root){
     const pos = t.closest('[data-eq-pos]');
     if(pos){ NEQ.pos = pos.dataset.eqPos; neqUpdateResults(); return; }
     const gm = t.closest('[data-eq-game]');
-    if(gm){ NEQ.game = gm.dataset.eqGame || 'all'; neqUpdateResults(); return; }
+    if(gm){ NEQ.game = gm.dataset.eqGame || 'all'; NEQ.pt = false; neqUpdateResults(); return; }
+    const ptb = t.closest('[data-eq-pt]');
+    if(ptb){ NEQ.pt = !(NEQ.pt && NEQ.game === 'all'); NEQ.game = 'all'; neqUpdateResults(); return; }
     const so = t.closest('[data-eq-sort]');
     if(so){ neqSort(so.dataset.eqSort); return; }
     const cp = t.closest('[data-eq-copy]');
@@ -4737,7 +4786,7 @@ function bindQuartersTab(root){
 /* ==================== ZS48: NFL "Drive Splits" tab (#nfl/drives) ==================== */
 const NDS = {
   data: null, loading: false, err: null, tried: false,
-  drive: 'd1', mode: 'rec', win: 'season', game: 'all', pos: 'ALL', min: true, q: '',
+  drive: 'd1', mode: 'rec', win: 'season', game: 'all', pos: 'ALL', min: true, q: '', pt: false,
   sortKey: 'share', sortDir: -1, open: {},
 };
 const NDS_DRIVES = [['d1', 'Drive 1'], ['d2', 'Drive 2'], ['d3', 'Drive 3'], ['d4', 'Drive 4'], ['d5p', 'Drive 5+'], ['all', 'All Drives']];
@@ -4819,6 +4868,7 @@ function ndsRows(){
   Object.keys(NDS.data.players || {}).forEach(slug => {
     const p = NDS.data.players[slug];
     if(NDS.game !== 'all' && p.game_id !== NDS.game) return;
+    if(NDS.pt && NDS.game === 'all' && !primetimeGameIds().has(p.game_id)) return;
     if(NDS.pos !== 'ALL' && String(p.pos || '').toUpperCase() !== NDS.pos) return;
     if(NDS.q){
       const hay = (p.name + ' ' + p.team + ' ' + (p.opp || '')).toLowerCase();
@@ -4942,7 +4992,8 @@ function ndsResultsHtml(){
 function ndsGameChips(){
   const gs = slateGames();
   let h = '<div class="nfl-ds-games" role="tablist" aria-label="Week 16 games">' +
-    '<button type="button" class="nfl-ds-gchip all' + (NDS.game === 'all' ? ' on' : '') + '" data-ds-game="all">All ' + gs.length + ' Games</button>';
+    '<button type="button" class="nfl-ds-gchip all' + (NDS.game === 'all' && !NDS.pt ? ' on' : '') + '" data-ds-game="all">All ' + gs.length + ' Games</button>' +
+    '<button type="button" class="nfl-ds-gchip nfl-pt-chip' + (NDS.pt && NDS.game === 'all' ? ' on' : '') + '" data-ds-pt="1" aria-pressed="' + (NDS.pt && NDS.game === 'all') + '" title="Primetime games only: kickoff 7:00 PM ET or later">' + PT_MOON + ' Primetime <small>' + primetimeGames().length + '</small></button>';
   gs.forEach(g => {
     h += '<button type="button" class="nfl-ds-gchip' + (NDS.game === g.id ? ' on' : '') + '" data-ds-game="' + esc(g.id) + '">' +
       logoOf(g.away) + '<span>' + esc(g.away) + '</span><span class="nfl-ds-at">@</span>' + logoOf(g.home) + '<span>' + esc(g.home) + '</span>' +
@@ -4981,7 +5032,8 @@ function ndsSyncControls(){
   root.querySelectorAll('[data-ds-win]').forEach(b => b.classList.toggle('on', b.dataset.dsWin === NDS.win));
   root.querySelectorAll('[data-ds-pos]').forEach(b => b.classList.toggle('on', b.dataset.dsPos === NDS.pos));
   root.querySelectorAll('[data-ds-min]').forEach(b => b.classList.toggle('on', (b.dataset.dsMin === '1') === NDS.min));
-  root.querySelectorAll('[data-ds-game]').forEach(b => b.classList.toggle('on', b.dataset.dsGame === NDS.game));
+  root.querySelectorAll('[data-ds-game]').forEach(b => b.classList.toggle('on', b.dataset.dsGame === NDS.game && !(NDS.pt && b.dataset.dsGame === 'all')));
+  root.querySelectorAll('[data-ds-pt]').forEach(b => { const on = NDS.pt && NDS.game === 'all'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   const ro = root.querySelector('#nfl-ds-readout');
   if(ro) ro.innerHTML = ndsReadoutHtml();
 }
@@ -5024,7 +5076,8 @@ function bindDrivesTab(root){
     if((b = t.closest('[data-ds-win]'))){ NDS.win = b.dataset.dsWin; ndsUpdateResults(); return; }
     if((b = t.closest('[data-ds-pos]'))){ NDS.pos = b.dataset.dsPos; ndsUpdateResults(); return; }
     if((b = t.closest('[data-ds-min]'))){ NDS.min = b.dataset.dsMin === '1'; ndsUpdateResults(); return; }
-    if((b = t.closest('[data-ds-game]'))){ NDS.game = b.dataset.dsGame || 'all'; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-game]'))){ NDS.game = b.dataset.dsGame || 'all'; NDS.pt = false; ndsUpdateResults(); return; }
+    if((b = t.closest('[data-ds-pt]'))){ NDS.pt = !(NDS.pt && NDS.game === 'all'); NDS.game = 'all'; ndsUpdateResults(); return; }
     if((b = t.closest('[data-ds-sort]'))){ ndsSort(b.dataset.dsSort); return; }
     if((b = t.closest('[data-ds-copy]'))){
       const node = root.querySelector('#nfl-ds-card-' + CSS.escape(b.dataset.dsCopy));
@@ -5052,5 +5105,103 @@ function bindDrivesTab(root){
   });
 }
 /* ==================== end ZS48 ==================== */
+
+/* ==================== PRIMETIME quick-filter on the NFL Projections tab ====================
+   projections.js is shared with NBA, so the NFL-only Primetime chip is added here after each
+   projections render, and non-primetime rows are hidden (other projections filters keep working). */
+(function(){
+  let projPt = false;
+  let busy = false;
+  const teamOfRow = tr => {
+    const mu = tr.querySelector('.zsp-mu span');
+    if(mu && mu.textContent.trim()) return mu.textContent.trim();
+    const tc = tr.querySelector('.zsp-teamcell span');
+    return tc ? tc.textContent.trim() : '';
+  };
+  function applyProjPrimetime(){
+    const host = document.getElementById('zs-proj-nfl');
+    if(!host || !DATA) return;
+    const strip = host.querySelector('.zsp-games');
+    if(!strip) return;
+    busy = true;
+    try {
+      const ptGames = primetimeGames();
+      const ptTeams = new Set(ptGames.flatMap(g => [g.away, g.home]));
+      const allBtn = strip.querySelector('[data-zsp-game="all"]');
+      const sel = host.querySelector('[data-zsp-game-sel]');
+      const specificOn = !!strip.querySelector('[data-zsp-game].on:not([data-zsp-game="all"])') || !!(sel && sel.value && sel.value !== 'all');
+      const gameSel = !specificOn;
+      let chip = strip.querySelector('[data-nfl-proj-pt]');
+      if(!chip && allBtn){
+        allBtn.insertAdjacentHTML('afterend', '<button type="button" class="zsp-game nfl-pt-chip nfl-proj-pt" data-nfl-proj-pt="1" title="Primetime games only: kickoff 7:00 PM ET or later"><b>' + PT_MOON + ' Primetime</b><span>' + ptGames.length + ' night games</span></button>');
+        chip = strip.querySelector('[data-nfl-proj-pt]');
+      }
+      const on = projPt && gameSel;
+      if(projPt && !gameSel) projPt = false;
+      if(chip){
+        chip.classList.toggle('on', on);
+        chip.setAttribute('aria-pressed', String(on));
+      }
+      if(allBtn) allBtn.classList.toggle('nfl-pt-allmuted', on);
+      const rows = Array.from(host.querySelectorAll('tbody tr')).filter(tr => !tr.querySelector('.zsp-empty'));
+      let shown = 0;
+      rows.forEach(tr => {
+        const hide = on && !ptTeams.has(teamOfRow(tr));
+        tr.classList.toggle('nfl-pt-hidden', hide);
+        if(!hide) shown++;
+      });
+      const count = host.querySelector('.zsp-count');
+      if(count){
+        if(on){
+          const unit = /player/.test(count.textContent) ? 'player' : 'prop';
+          const want = shown + ' ' + unit + (shown === 1 ? '' : 's') + ' \u00b7 ' + PT_MOON + ' Primetime (' + ptGames.map(g => g.away + ' @ ' + g.home).join(', ') + ')';
+          if(count.textContent !== want) count.textContent = want;
+        }
+      }
+      let empty = host.querySelector('.nfl-pt-proj-empty');
+      if(on && rows.length && shown === 0){
+        if(!empty){
+          const tb = host.querySelector('tbody');
+          if(tb){ empty = document.createElement('tr'); empty.className = 'nfl-pt-proj-empty'; empty.innerHTML = '<td colspan="20" class="zsp-empty">No players match these filters in the primetime games.</td>'; tb.appendChild(empty); }
+        }
+      } else if(empty){ empty.remove(); }
+    } finally {
+      busy = false;
+    }
+  }
+  document.addEventListener('click', ev => {
+    const t = ev.target;
+    if(!t || !t.closest) return;
+    const host = document.getElementById('zs-proj-nfl');
+    if(!host || !host.contains(t)) return;
+    const chip = t.closest('[data-nfl-proj-pt]');
+    if(chip){
+      ev.preventDefault();
+      ev.stopPropagation();
+      const allBtn = host.querySelector('[data-zsp-game="all"]');
+      const wasOn = projPt && allBtn && allBtn.classList.contains('on');
+      projPt = !wasOn;
+      if(!projPt && allBtn) allBtn.click(); // re-render restores the original row count text
+      else if(allBtn && !allBtn.classList.contains('on')) allBtn.click();
+      else applyProjPrimetime();
+      return;
+    }
+    if(t.closest('[data-zsp-game]')){ if(ev.isTrusted) projPt = false; setTimeout(applyProjPrimetime, 0); }
+  }, true);
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if(t && t.matches && t.matches('[data-zsp-game-sel]') && t.closest('#zs-proj-nfl')){ projPt = false; setTimeout(applyProjPrimetime, 0); }
+  }, true);
+  const startObserver = () => {
+    const panel = document.getElementById('panel-nfl');
+    if(!panel) return;
+    new MutationObserver(() => {
+      if(busy) return;
+      if(document.querySelector('#zs-proj-nfl .zsp-games')) applyProjPrimetime();
+    }).observe(panel, { childList: true, subtree: true });
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObserver);
+  else startObserver();
+})();
 
 })();
