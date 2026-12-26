@@ -13,7 +13,7 @@
    "colors": "Green / yellow / red = favorable / neutral / tough spot for that offense, from the league rank of each stat.",
    "gaps": "Run gaps are from the offense's side (Left/Right = offense's left/right). Defense columns are what the opponent's run defense has allowed at that gap, mirrored to the offense's side. NFL average 4.16 YPC.",
    "concepts": "Concept rate = share of the offense's RB rushes. Opp D YPA allowed ranks: 1 = fewest yards allowed.",
-   "o_pressure_rank": "O-Pressure Matchup Rank is published by StatRankings only in the Week 16 Christmas breakdown (GB, CHI, BUF, DEN, LA, SEA); not available for the other games."
+   "o_pressure_rank": "O-Pressure Matchup Rank is published by StatRankings only in the Week 16 Christmas breakdown; not available for the other games."
   },
   "sources": [
    "StatRankings matchup breakdown (ARBY RB matchup ranks)",
