@@ -1958,11 +1958,16 @@ function renderPlayerView(){
       '</div>' +
       '<div class="nfl-line-right">' +
         '<div class="nfl-seg">' +
-          [['all','All'],['home','Home'],['away','Away']].map(([k, lbl]) =>
-            '<button data-loc="' + k + '" class="' + (ST.locFilter === k ? 'on' : '') + '">' + lbl + '</button>'
-          ).join('') +
+          [['all','All'],['home','Home'],['away','Away']].map(([k, lbl]) => {
+            const ap = ST.locFilter !== k && ((k === 'home' && p.home === true) || (k === 'away' && p.home === false));
+            return '<button data-loc="' + k + '" class="' + (ST.locFilter === k ? 'on' : ap ? 'zs-applies' : '') + '"' + (ap ? ' title="' + esc(p.name) + ' is ' + (p.home ? 'home' : 'away') + ' this week — click to filter ' + lbl + ' games"' : '') + '>' + lbl + '</button>';
+          }).join('') +
         '</div>' +
-        '<button type="button" class="nfl-pt-toggle' + (ST.ptOnly ? ' on' : '') + '" data-pt="1" aria-pressed="' + ST.ptOnly + '" title="Show primetime games only (kickoff 7:00 PM ET or later), combined with All / Home / Away">' + PT_MOON + ' Primetime</button>' +
+        (function(){
+          const upPT = isPrimetimeGame(PG);
+          const ap = upPT && !ST.ptOnly;
+          return '<button type="button" class="nfl-pt-toggle' + (ST.ptOnly ? ' on' : ap ? ' zs-applies' : '') + '" data-pt="1" aria-pressed="' + ST.ptOnly + '" title="' + (ap ? 'This week\'s game is Primetime — click to filter' : 'Show primetime games only (kickoff 7:00 PM ET or later), combined with All / Home / Away') + '">' + PT_MOON + ' Primetime</button>';
+        })() +
         '<span class="nfl-odds-pill">O ' + oPrice + (oBook ? ' <span class="bk">' + esc(oBook) + '</span>' : '') + '</span>' +
         '<span class="nfl-odds-pill">U ' + uPrice + (uBook ? ' <span class="bk">' + esc(uBook) + '</span>' : '') + '</span>' +
       '</div>' +
@@ -2424,7 +2429,7 @@ function render(){
 
   root.innerHTML = '<div class="nfl-shell">' +
     renderHeaderBar() +
-    (under === 'projections' || under === 'weather' || under === 'trenches' || under === 'quarters' || under === 'drives' ? '' : renderGameStrip()) +
+    (under === 'projections' || under === 'trenches' || under === 'quarters' || under === 'drives' ? '' : renderGameStrip()) +
     body + overlayHtml +
     '<div class="nfl-footer">' +
       '<span>Data powered by <a href="https://statrankings.com/checkout?affiliate_slug=wp" target="_blank" rel="noopener">StatRankings</a> · Use code <b style="color:var(--zs-accent)">WP</b> for 20% off</span>' +
@@ -2930,7 +2935,8 @@ window.ZS_NFL = {
    Data: nfl_weather.json (nflverse stats + nflverse game weather + ESPN Week 16 forecast)
    ========================================================================== */
 let WX = null, WX_LOADING = false, WX_ERR = null;
-const WXD = { slug: 'josh-allen', stat: null, line: null, lineTouched: false, wind: 0, tmax: 90, env: 'all', season: 'all', pickOpen: false, pickQ: '' };
+const WXD = { slug: 'josh-allen', stat: null, line: null, lineTouched: false, wind: 0, tmax: 90, env: 'all', season: 'all', pickOpen: false, pickQ: '',
+  loc: 'all', pt: false, win: 'all', splits: [], todayOut: false, pos: 'ALL', team: 'ALL', q: '' };
 
 const WX_STATS = {
   QB: [['pass_yds', 'Pass Yds', 'player_pass_yds'], ['pass_td', 'Pass TDs', 'player_pass_tds'], ['cmp', 'Completions', 'player_pass_completions'], ['rush_yds', 'Rush Yds', 'player_rush_yds'], ['rush_att', 'Rush Att', 'player_rush_attempts'], ['int', 'INTs', 'player_pass_interceptions']],
@@ -2954,6 +2960,7 @@ function loadWx(){
         p.slug = slug;
         p.games = p.log.map(a => { const o = {}; d.cols.forEach((c, i) => o[c] = a[i]); return o; });
         delete p.log;
+        p.games.forEach(wxTagGame);
       });
       WX = d; WX_LOADING = false;
       wxbLoad();
@@ -2965,11 +2972,12 @@ function loadWx(){
 
 function wxPlayer(){
   if(!WX) return null;
-  if(!WX.players[WXD.slug] || !(WX.players[WXD.slug].games || []).length){
-    const f = WX_FEATURED.find(s => WX.players[s] && WX.players[s].games.length);
-    WXD.slug = f || Object.keys(WX.players).find(s => WX.players[s].games.length);
+  const ok = x => x && (x.games || []).length && wxInScope(x);
+  if(!ok(WX.players[WXD.slug])){
+    const f = WX_FEATURED.find(s => ok(WX.players[s]));
+    WXD.slug = f || Object.keys(WX.players).find(s => ok(WX.players[s])) || WXD.slug;
   }
-  return WX.players[WXD.slug];
+  return WX.players[WXD.slug] || null;
 }
 function wxStatDefs(p){ return WX_STATS[p.pos] || WX_STATS.WR; }
 function wxStatDef(p){
@@ -3011,7 +3019,7 @@ function wxMatch(g){
 }
 function wxSplit(p, def){
   const key = def[0], line = Number(WXD.line);
-  const pool = p.games.filter(g => WXD.season === 'all' || String(g.s) === String(WXD.season));
+  const pool = wxBasePool(p);
   const match = [], rest = [];
   pool.forEach(g => { (wxMatch(g) ? match : rest).push(g); });
   const agg = arr => {
@@ -3025,6 +3033,7 @@ function wxSplit(p, def){
   return { match, rest, m, r, base, pool };
 }
 function wxFilterActive(){ return WXD.wind > 0 || WXD.tmax < 90 || WXD.env !== 'all'; }
+function wxBaseActive(){ return WXD.loc !== 'all' || WXD.pt || WXD.win !== 'all' || (WXD.splits || []).length > 0; }
 function wxFilterLabel(){
   const bits = [];
   if(WXD.wind > 0) bits.push('Wind ≥ ' + WXD.wind + ' mph');
@@ -3032,6 +3041,7 @@ function wxFilterLabel(){
   const e = WX_ENVS.find(x => x[0] === WXD.env);
   if(WXD.env !== 'all' && e) bits.push(e[1]);
   if(WXD.season !== 'all') bits.push(WXD.season + ' season');
+  bits.push.apply(bits, wxBaseBits());
   return bits.length ? bits.join(' · ') : 'All games';
 }
 const wx1 = v => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(1);
@@ -3080,7 +3090,7 @@ function wxForecastBadge(p){
 
 function wxPickerHtml(p){
   const logo = wxTeamLogo(p.team);
-  const chips = WX_FEATURED.filter(s => WX.players[s] && WX.players[s].games.length).map(s => {
+  const chips = WX_FEATURED.filter(s => WX.players[s] && WX.players[s].games.length && wxListOk(WX.players[s])).map(s => {
     const q = WX.players[s];
     return '<button type="button" class="wx-chip' + (s === p.slug ? ' on' : '') + '" data-wx-pick="' + esc(s) + '">' +
       (q.headshot ? '<img src="' + esc(q.headshot) + '" alt="" loading="lazy">' : '') + esc(q.name) + '</button>';
@@ -3108,7 +3118,7 @@ function wxPickerHtml(p){
 }
 function wxPickListHtml(){
   const q = WXD.pickQ.trim().toLowerCase();
-  const list = Object.values(WX.players).filter(x => x.games.length && (!q || x.name.toLowerCase().includes(q) || x.team.toLowerCase() === q || x.pos.toLowerCase() === q));
+  const list = Object.values(WX.players).filter(x => x.games.length && wxListOk(x) && (!q || x.name.toLowerCase().includes(q) || x.team.toLowerCase() === q || x.pos.toLowerCase() === q));
   list.sort((a, b) => a.name.localeCompare(b.name));
   if(!list.length) return '<div class="wx-pick-empty">No players match</div>';
   return list.map(x => '<button type="button" class="wx-pick-item' + (x.slug === WXD.slug ? ' on' : '') + '" data-wx-pick="' + esc(x.slug) + '">' +
@@ -3140,8 +3150,9 @@ function wxControlsHtml(){
   const tempLbl = WXD.tmax < 90 ? 'Temp ≤ ' + WXD.tmax + '°F' : 'Any Temp';
   const tick = v => '<span style="left:' + (v / 25 * 100) + '%">' + (v === 25 ? '25+' : v) + '</span>';
   const tticks = [15, 32, 45, 60, 75, 90].map(v => '<span style="left:' + ((v - 15) / 75 * 100) + '%">' + (v === 90 ? 'Any' : v + '°') + '</span>').join('');
-  const wp = v => '<button type="button" class="wx-preset' + (WXD.wind === v ? ' on' : '') + '" data-wx-wind="' + v + '">' + (v === 0 ? 'Any' : v + '+') + '</button>';
-  const tp = v => '<button type="button" class="wx-preset' + (WXD.tmax === v ? ' on' : '') + '" data-wx-temp="' + v + '">' + (v === 90 ? 'Any' : '≤ ' + v + '°F') + '</button>';
+  const p0 = wxPlayer();
+  const wp = v => { const ap = v > 0 && WXD.wind !== v && wxWindApplies(p0, v); return '<button type="button" class="wx-preset' + (WXD.wind === v ? ' on' : ap ? ' zs-applies' : '') + '"' + (ap ? ' title="' + esc(wxApplyTitle(p0, 'Wind ' + v + '+ mph')) + '"' : '') + ' data-wx-wind="' + v + '">' + (v === 0 ? 'Any' : v + '+') + '</button>'; };
+  const tp = v => { const ap = v < 90 && WXD.tmax !== v && wxTempApplies(p0, v); return '<button type="button" class="wx-preset' + (WXD.tmax === v ? ' on' : ap ? ' zs-applies' : '') + '"' + (ap ? ' title="' + esc(wxApplyTitle(p0, 'Temp ≤ ' + v + '°F')) + '"' : '') + ' data-wx-temp="' + v + '">' + (v === 90 ? 'Any' : '≤ ' + v + '°F') + '</button>'; };
   const seasons = ['all'].concat(WX.meta.seasons.slice().reverse().map(String));
   return '<div class="wx-controls no-capture">' +
     '<div class="wx-ctl wx-ctl-wind">' +
@@ -3158,7 +3169,7 @@ function wxControlsHtml(){
     '</div>' +
     '<div class="wx-ctl wx-ctl-env">' +
       '<div class="wx-ctl-head"><span class="wx-ctl-title">Conditions &amp; Environment</span></div>' +
-      '<div class="wx-pills">' + WX_ENVS.map(e => '<button type="button" class="wx-pill' + (WXD.env === e[0] ? ' on' : '') + '" data-wx-env="' + e[0] + '">' + esc(e[1]) + '</button>').join('') + '</div>' +
+      '<div class="wx-pills">' + WX_ENVS.map(e => '<button type="button" class="wx-pill' + (WXD.env === e[0] ? ' on' : wxEnvApplies(p0, e[0]) ? ' zs-applies' : '') + '"' + (WXD.env !== e[0] && wxEnvApplies(p0, e[0]) ? ' title="' + esc(wxApplyTitle(p0, e[1])) + '"' : '') + ' data-wx-env="' + e[0] + '">' + esc(e[1]) + '</button>').join('') + '</div>' +
       '<div class="wx-ctl-head wx-season-head"><span class="wx-ctl-title">Seasons</span></div>' +
       '<div class="wx-pills">' + seasons.map(s => '<button type="button" class="wx-pill' + (String(WXD.season) === s ? ' on' : '') + '" data-wx-season="' + s + '">' + (s === 'all' ? 'All Seasons' : s) + '</button>').join('') +
         '<button type="button" class="wx-pill wx-reset" data-wx-reset="1">↺ Reset</button></div>' +
@@ -3520,9 +3531,10 @@ function renderWeather(){
   const p = wxPlayer();
   if(!p) return '<div class="wx-lab"><div class="wx-empty"><div class="wx-empty-t">No weather logs available</div></div></div>';
   const def = wxEnsureStat(p);
-  return '<div class="wx-lab" id="wx-lab">' +
+  return wxSlateFiltersHtml() + '<div class="wx-lab" id="wx-lab">' +
     wxPickerHtml(p) +
     wxStatBarHtml(p, def) +
+    wxBaseFiltersHtml(p) +
     wxSimilarBarHtml(p) +
     wxControlsHtml() +
     '<div id="wx-results">' + wxResultsHtml(p, def) + '</div>' +
@@ -3552,10 +3564,10 @@ function wxUpdateResults(){
   wxBindResults(root);
   wxSimilarSync(root);
 }
-function wxReset(){ WXD.wind = 0; WXD.tmax = 90; WXD.env = 'all'; WXD.season = 'all'; wxUpdateResults(); }
+function wxReset(){ WXD.wind = 0; WXD.tmax = 90; WXD.env = 'all'; WXD.season = 'all'; WXD.loc = 'all'; WXD.pt = false; WXD.win = 'all'; WXD.splits = []; WXD.todayOut = false; render(); }
 function wxSelectPlayer(slug){
   if(!WX || !WX.players[slug]) return;
-  WXD.slug = slug; WXD.stat = null; WX_SIM_PREV = null; WXD.lineTouched = false; WXD.line = null; WXD.pickOpen = false; WXD.pickQ = '';
+  WXD.slug = slug; WXD.stat = null; WX_SIM_PREV = null; WXD.splits = []; WXD.todayOut = false; WXD.q = ''; WXD.lineTouched = false; WXD.line = null; WXD.pickOpen = false; WXD.pickQ = '';
   try { history.replaceState(null, '', '#nfl/weather&p=' + encodeURIComponent(slug)); } catch(e){}
   render();
 }
@@ -3657,6 +3669,7 @@ function bindWeather(root){
   wxBindPicks(lab);
   wxBindResults(root);
   wxSimilarBind(root);
+  wxBindBase(root);
   const cb = lab.querySelector('#wx-copy-btn');
   if(cb) cb.addEventListener('click', () => wxCopyImage(cb));
   if(!wxResizeBound){
@@ -3670,6 +3683,357 @@ function bindWeather(root){
     });
   }
 }
+
+
+/* ==================== ZS54: Weather slate filters + base NFL filters on the Weather player view ==================== */
+/* Weather log rows store pt = 1 for PLAYOFF games (shown as "P"), not primetime. Primetime comes from the
+   pt / pt_slot tags on the nfl_data.json game logs, joined by season + week + season type + team + opponent
+   (dates differ by a day for some rows, so dates are not used for the join). Nothing is fabricated: a row with
+   no matching nfl_data game would stay untagged (currently every row matches). */
+let WX_TAG_IX = null;
+function wxTagIndex(){
+  if(WX_TAG_IX) return WX_TAG_IX;
+  const src = SLATE_DATA.players || (DATA && DATA.players) || {};
+  const ix = {};
+  Object.values(src).forEach(tp => (tp.games || []).forEach(g => {
+    const st = g.season_type === 'POST' ? 'POST' : 'REG';
+    const k = [g.season, g.week, st, g.team, g.opp].join('|');
+    const cur = ix[k] || (ix[k] = { prime: false, slot: '' });
+    if(g.pt === true){ cur.prime = true; cur.slot = g.pt_slot || cur.slot; }
+  }));
+  WX_TAG_IX = ix;
+  return ix;
+}
+function wxStOf(g){ return g.pt ? 'POST' : 'REG'; }
+function wxTagGame(g){
+  const hit = wxTagIndex()[[g.s, g.w, wxStOf(g), g.tm, g.opp].join('|')];
+  g.prime = !!(hit && hit.prime);
+  g.prime_slot = hit ? (hit.slot || '') : '';
+  g.team = g.tm;
+  g.home = g.ha === 'H';
+  g.wk = g.s * 100 + (g.pt ? 50 : 0) + Number(g.w || 0);
+}
+function wxGameOfPlayer(p){
+  if(!p) return null;
+  return slateGames().find(g => g.external_game_id === p.game) || gameOfTeam(p.team) || null;
+}
+function wxScopeGames(){
+  const g = selectedGame();
+  if(g) return [g];
+  if(slatePrimetimeOn()) return primetimeGames();
+  return null; // all games
+}
+function wxInScope(p){
+  const gs = wxScopeGames();
+  if(!gs || !p) return true;
+  return gs.some(g => (p.game && g.external_game_id === p.game) || p.team === g.away || p.team === g.home);
+}
+function wxListOk(x){
+  if(!wxInScope(x)) return false;
+  if(WXD.pos !== 'ALL' && x.pos !== WXD.pos) return false;
+  if(WXD.team !== 'ALL' && x.team !== WXD.team) return false;
+  const q = (WXD.q || '').trim().toLowerCase();
+  if(q && !(x.name.toLowerCase().includes(q) || x.team.toLowerCase() === q || x.pos.toLowerCase() === q)) return false;
+  return true;
+}
+function wxScopeTeams(){
+  const gs = wxScopeGames() || slateGames();
+  return gs.flatMap(g => [g.away, g.home]);
+}
+function wxSlateFiltersHtml(){
+  if(!WX || !isMultiSlate()) return '';
+  const teams = wxScopeTeams();
+  if(WXD.team !== 'ALL' && !teams.includes(WXD.team)) WXD.team = 'ALL';
+  const inScope = Object.values(WX.players).filter(x => x.games.length && wxInScope(x));
+  const posList = ['QB', 'RB', 'WR', 'TE', 'K'].filter(ps => inScope.some(x => x.pos === ps));
+  if(WXD.pos !== 'ALL' && !posList.includes(WXD.pos)) WXD.pos = 'ALL';
+  const shown = inScope.filter(wxListOk).length;
+  const gs = wxScopeGames();
+  const scopeLbl = gs ? (slatePrimetimeOn() && !selectedGame() ? PT_MOON + ' Primetime · ' : '') + gs.map(g => g.away + ' @ ' + g.home).join(', ') : 'All ' + slateGames().length + ' games';
+  const logo = t => { const u = wxTeamLogo(t); return u ? '<img src="' + esc(u) + '" alt="">' : ''; };
+  return '<div class="wx-slate-filters no-capture" id="wx-slate-filters">' +
+    '<div class="wx-sf-search"><span class="ico">⌕</span><input type="search" id="wx-sf-q" placeholder="Search player name…" value="' + esc(WXD.q) + '" autocomplete="off" aria-label="Search Weather players"></div>' +
+    '<div class="wx-sf-row" role="group" aria-label="Position"><span class="wx-sf-lbl">Position</span>' +
+      '<button type="button" class="wx-sf-bub' + (WXD.pos === 'ALL' ? ' on' : '') + '" data-wx-pos="ALL">All Positions</button>' +
+      posList.map(ps => '<button type="button" class="wx-sf-bub' + (WXD.pos === ps ? ' on' : '') + '" data-wx-pos="' + ps + '">' + ps + '</button>').join('') +
+    '</div>' +
+    '<div class="wx-sf-row" role="group" aria-label="Team"><span class="wx-sf-lbl">Team</span>' +
+      '<button type="button" class="wx-sf-bub' + (WXD.team === 'ALL' ? ' on' : '') + '" data-wx-team="ALL">All Teams</button>' +
+      teams.map(t => '<button type="button" class="wx-sf-bub wx-sf-team' + (WXD.team === t ? ' on' : '') + '" data-wx-team="' + esc(t) + '">' + logo(t) + esc(t) + '</button>').join('') +
+    '</div>' +
+    '<div class="wx-sf-note"><b>' + shown + '</b> player' + (shown === 1 ? '' : 's') + ' · ' + scopeLbl + ' · pick one below or with Change player</div>' +
+    '<div class="wx-sf-results" id="wx-sf-results"' + ((WXD.q || '').trim() ? '' : ' hidden') + '>' + wxSfResultsHtml() + '</div>' +
+  '</div>';
+}
+function wxSfResultsHtml(){
+  if(!WX) return '';
+  const list = Object.values(WX.players).filter(x => x.games.length && wxListOk(x)).sort((a, b) => a.name.localeCompare(b.name));
+  if(!list.length) return '<div class="wx-pick-empty">No players match</div>';
+  return list.slice(0, 60).map(x => '<button type="button" class="wx-pick-item' + (x.slug === WXD.slug ? ' on' : '') + '" data-wx-pick="' + esc(x.slug) + '">' +
+    (x.headshot ? '<img src="' + esc(x.headshot) + '" alt="" loading="lazy">' : '') +
+    '<span>' + esc(x.name) + '</span><small>' + esc(x.pos) + ' · ' + esc(x.team) + ' · ' + x.games.length + ' g</small></button>').join('');
+}
+
+/* ---- With / Without (same rules as the player chart, keyed by season + week so off-by-one dates still line up) ---- */
+let WX_WK_IX = null;
+function wxWeekIndex(){
+  if(WX_WK_IX) return WX_WK_IX;
+  const src = SLATE_DATA.players || (DATA && DATA.players) || {};
+  const played = {}, teamWeeks = {};
+  Object.keys(src).forEach(slug => {
+    const tp = src[slug];
+    (tp.games || []).forEach(g => {
+      const st = g.season_type === 'POST' ? 'POST' : 'REG';
+      const wk = g.season * 100 + (st === 'POST' ? 50 : 0) + Number(g.week || 0);
+      const pk = slug + '|' + g.team;
+      (played[pk] || (played[pk] = new Set())).add(wk);
+      (teamWeeks[g.team] || (teamWeeks[g.team] = new Set())).add(wk);
+    });
+  });
+  const info = {};
+  Object.keys(played).forEach(pk => {
+    const arr = [...played[pk]].sort((a, b) => a - b);
+    info[pk] = { played: played[pk], first: arr[0], last: arr[arr.length - 1] };
+  });
+  WX_WK_IX = { info, teamWeeks };
+  return WX_WK_IX;
+}
+function wxOtherInfo(slug, team){
+  const ix = wxWeekIndex();
+  const inf = ix.info[slug + '|' + team];
+  if(!inf) return null;
+  return { played: inf.played, first: inf.first, last: inf.last, teamWeeks: ix.teamWeeks[team] || new Set() };
+}
+function wxMateStatus(info, g){
+  if(!info || g.wk === undefined) return null;
+  if(g.wk < info.first || g.wk > info.last) return null;
+  if(!info.teamWeeks.has(g.wk)) return null;
+  return info.played.has(g.wk) ? 'with' : 'without';
+}
+function wxSplitStatus(p, split, g){
+  if(!split || !g) return null;
+  if(split.kind === 'opp'){
+    const oppTeam = nflTeamOf(split.slug) || p.opp;
+    if(g.opp !== oppTeam) return null;
+    return wxMateStatus(wxOtherInfo(split.slug, oppTeam), g);
+  }
+  return wxMateStatus(wxOtherInfo(split.slug, g.tm || p.team), g);
+}
+function wxCoverage(p, games, slug, kind){
+  let w = 0, wo = 0;
+  const split = { slug, kind };
+  games.forEach(g => { const st = wxSplitStatus(p, split, g); if(st === 'with') w++; else if(st === 'without') wo++; });
+  return { with: w, without: wo, covered: w + wo };
+}
+function wxRoster(team){
+  const src = SLATE_DATA.players || (DATA && DATA.players) || {};
+  return Object.values(src).filter(tp => tp.team === team && (tp.games || []).length).map(tp => ({ slug: tp.slug, name: tp.name }));
+}
+function wxTeammateOptions(p, games){
+  const out = [];
+  wxRoster(p.team).forEach(tp => {
+    if(tp.slug === p.slug) return;
+    const c = wxCoverage(p, games, tp.slug, 'tm');
+    if(c.covered) out.push({ slug: tp.slug, name: tp.name, with: c.with, without: c.without, covered: c.covered });
+  });
+  return out.sort((a, b) => b.without - a.without || b.covered - a.covered || a.name.localeCompare(b.name));
+}
+function wxOpponentOptions(p, games){
+  const out = [];
+  wxRoster(p.opp).forEach(tp => {
+    const c = wxCoverage(p, games, tp.slug, 'opp');
+    if(c.covered) out.push({ slug: tp.slug, name: tp.name, with: c.with, without: c.without, covered: c.covered });
+  });
+  return out.sort((a, b) => b.without - a.without || b.covered - a.covered || a.name.localeCompare(b.name));
+}
+function wxAsDataPlayer(p){
+  const dp = (DATA && DATA.players && DATA.players[p.slug]) || {};
+  return { slug: p.slug, team: p.team, opponent: p.opp, game_id: dp.game_id };
+}
+function wxOutSlugs(p){ try { return nflOutSlugs(wxAsDataPlayer(p)); } catch(e){ return []; } }
+function wxTodayOutActive(p){
+  const outs = wxOutSlugs(p);
+  if(!outs.length) return false;
+  return outs.every(o => WXD.splits.some(s => s.slug === o.slug && s.mode === 'without'));
+}
+function wxApplySplits(games){
+  const sp = WXD.splits || [];
+  if(!sp.length) return games;
+  const p = wxPlayer();
+  return games.filter(g => sp.every(s => wxSplitStatus(p, s, g) === s.mode));
+}
+function wxNewestFirst(a, b){ return (b.d || '') < (a.d || '') ? -1 : (b.d || '') > (a.d || '') ? 1 : 0; }
+function wxLocPtPool(p){
+  let gs = p.games.filter(g => WXD.season === 'all' || String(g.s) === String(WXD.season));
+  if(WXD.loc === 'home') gs = gs.filter(g => g.ha === 'H');
+  else if(WXD.loc === 'away') gs = gs.filter(g => g.ha === 'A');
+  if(WXD.pt) gs = gs.filter(g => g.prime === true);
+  return gs;
+}
+function wxBasePool(p){
+  let gs = wxApplySplits(wxLocPtPool(p));
+  if(WXD.win === 'h2h') gs = gs.filter(g => g.opp === p.opp);
+  if(WXD.win === 'l5' || WXD.win === 'l10') gs = gs.slice().sort(wxNewestFirst).slice(0, WXD.win === 'l5' ? 5 : 10);
+  return gs;
+}
+function wxBaseBits(){
+  const bits = [];
+  if(WXD.loc === 'home') bits.push('Home');
+  if(WXD.loc === 'away') bits.push('Away');
+  if(WXD.pt) bits.push(PT_MOON + ' Primetime');
+  if(WXD.win === 'l5') bits.push('L5');
+  if(WXD.win === 'l10') bits.push('L10');
+  if(WXD.win === 'h2h') bits.push('H2H');
+  (WXD.splits || []).forEach(s => bits.push((s.mode === 'with' ? 'With ' : 'Without ') + nflNameOf(s.slug) + (s.kind === 'opp' ? ' (Opp)' : '')));
+  return bits;
+}
+function wxSplitControlsHtml(p, games, shown){
+  WXD.splits = (WXD.splits || []).filter(s => getLogSafe(s.slug));
+  const mateOpts = wxTeammateOptions(p, games);
+  const oppOpts = wxOpponentOptions(p, games);
+  const splits = WXD.splits;
+  const outs = wxOutSlugs(p);
+  const onOut = wxTodayOutActive(p);
+  if(!mateOpts.length && !oppOpts.length && !outs.length && !splits.length) return '';
+  let html = '<div class="zs-split wx-split-ctl" data-wx-split-scope="weather">';
+  html += '<div class="zs-split-row">';
+  if(mateOpts.length){
+    html += '<span class="zs-split-ctl"><label for="wx-tm">Teammate</label>' +
+      '<select id="wx-tm" class="nfl-sel" data-wx-split-kind="tm" aria-label="Add teammate With or Without split">' +
+      '<option value="">Add teammate</option>' +
+      mateOpts.filter(m => !splits.some(s => s.slug === m.slug)).map(m => '<option value="' + esc(m.slug) + '">' + esc(m.name) + '</option>').join('') +
+      '</select></span>';
+  }
+  if(oppOpts.length){
+    html += '<span class="zs-split-ctl"><label for="wx-opp">Opponent</label>' +
+      '<select id="wx-opp" class="nfl-sel" data-wx-split-kind="opp" aria-label="Add opponent With or Without split">' +
+      '<option value="">Add opponent</option>' +
+      oppOpts.filter(m => !splits.some(s => s.slug === m.slug)).map(m => '<option value="' + esc(m.slug) + '">' + esc(m.name) + '</option>').join('') +
+      '</select></span>';
+  }
+  if(outs.length) html += '<button type="button" class="zs-today-out' + (onOut ? ' on' : '') + '" data-wx-today-out="1" aria-pressed="' + onOut + '">Today\'s Out</button>';
+  if(splits.length) html += '<button type="button" class="zs-split-clear" data-wx-split-clear="1">Clear</button>';
+  html += '</div>';
+  if(splits.length === 1){
+    const sp = splits[0];
+    const pool = sp.kind === 'opp' ? oppOpts : mateOpts;
+    const sel = pool.find(m => m.slug === sp.slug) || { with: 0, without: 0, covered: 0, name: nflNameOf(sp.slug) };
+    html += '<div class="zs-split-row"><span class="nfl-seg zs-mate-mode">' +
+      '<button type="button" data-wx-split-mode="with" data-wx-split-slug="' + esc(sp.slug) + '" class="' + (sp.mode === 'with' ? 'on' : '') + '">With <span>' + sel.with + '</span></button>' +
+      '<button type="button" data-wx-split-mode="without" data-wx-split-slug="' + esc(sp.slug) + '" class="' + (sp.mode === 'without' ? 'on' : '') + '">Without <span>' + sel.without + '</span></button>' +
+      '</span><span class="zs-split-n">' + esc(sel.name) + (sp.kind === 'opp' ? ' · Opp' : '') + ' · ' + sel.covered + ' covered games · showing ' + shown + '</span>' +
+      '<button type="button" class="zs-split-clear" data-wx-split-remove="' + esc(sp.slug) + '">Remove</button></div>';
+  } else if(splits.length > 1){
+    html += '<div class="zs-split-chips">' + splits.map(sp => {
+      const nm = nflNameOf(sp.slug);
+      return '<span class="zs-split-chip ' + sp.mode + (sp.kind === 'opp' ? ' opp' : '') + '">' +
+        '<button type="button" data-wx-split-toggle="' + esc(sp.slug) + '" title="Toggle With / Without">' +
+        (sp.mode === 'with' ? 'With ' : 'Without ') + esc(nm) + (sp.kind === 'opp' ? ' <small>Opp</small>' : '') +
+        '</button><button type="button" class="zs-split-x" data-wx-split-remove="' + esc(sp.slug) + '" aria-label="Remove ' + esc(nm) + '">×</button></span>';
+    }).join('') + '</div>';
+    html += '<div class="zs-split-n">Showing ' + shown + ' games matching every chip</div>';
+  }
+  html += '</div>';
+  return html;
+}
+function wxBaseFiltersHtml(p){
+  const up = wxGameOfPlayer(p);
+  const upPT = isPrimetimeGame(up);
+  const locAp = k => WXD.loc !== k && ((k === 'home' && p.home === true) || (k === 'away' && p.home === false));
+  const ptAp = upPT && !WXD.pt;
+  const locPt = wxLocPtPool(p);
+  const ptN = locPt.filter(g => g.prime).length;
+  const wins = [['all', 'All Games'], ['l5', 'L5'], ['l10', 'L10'], ['h2h', 'H2H vs ' + (p.opp || '')]];
+  const pool = wxBasePool(p);
+  return '<div class="wx-base no-capture" id="wx-base">' +
+    '<div class="wx-base-row">' +
+      '<span class="wx-base-lbl">Game Filters</span>' +
+      '<div class="nfl-seg wx-loc">' +
+        [['all', 'All'], ['home', 'Home'], ['away', 'Away']].map(([k, lbl]) => {
+          const ap = locAp(k);
+          return '<button type="button" data-wx-loc="' + k + '" class="' + (WXD.loc === k ? 'on' : ap ? 'zs-applies' : '') + '"' + (ap ? ' title="' + esc(p.name) + ' is ' + (p.home ? 'home' : 'away') + ' this week — click to filter ' + lbl + ' games"' : '') + '>' + lbl + '</button>';
+        }).join('') +
+      '</div>' +
+      '<button type="button" class="nfl-pt-toggle' + (WXD.pt ? ' on' : ptAp ? ' zs-applies' : '') + '" data-wx-pt="1" aria-pressed="' + WXD.pt + '" title="' + (ptAp ? 'This week\'s game is Primetime — click to filter' : 'Show primetime games only (kickoff 7:00 PM ET or later), combined with All / Home / Away') + '">' + PT_MOON + ' Primetime</button>' +
+      '<div class="wx-wins" role="group" aria-label="Sample window">' + wins.map(([k, lbl]) => '<button type="button" class="wx-pill' + (WXD.win === k ? ' on' : '') + '" data-wx-win="' + k + '">' + esc(lbl) + '</button>').join('') + '</div>' +
+      '<span class="wx-base-count">' + pool.length + ' game' + (pool.length === 1 ? '' : 's') + (WXD.pt ? '' : ' · ' + ptN + ' primetime') + '</span>' +
+    '</div>' +
+    wxSplitControlsHtml(p, locPt.filter(g => WXD.win !== 'h2h' || g.opp === p.opp), pool.length) +
+  '</div>';
+}
+
+/* ---- Gold "applies to this game" hints (unselected filters that match this week's game / forecast) ---- */
+function wxUpcoming(p){ return (p && WX && WX.upcoming && WX.upcoming[p.game]) || null; }
+function wxUpcomingIndoor(u){ return !!(u && (u.indoor || u.roof === 'dome' || u.roof === 'closed')); }
+function wxEnvApplies(p, env){
+  const u = wxUpcoming(p); if(!u || env === 'all') return false;
+  const indoor = wxUpcomingIndoor(u);
+  if(env === 'outdoor') return !indoor;
+  if(env === 'dome') return indoor;
+  if(indoor) return false;
+  if(env === 'rain') return u.cond === 'rain';
+  if(env === 'snow') return u.cond === 'snow';
+  if(env === 'rainsnow') return u.cond === 'rain' || u.cond === 'snow';
+  return false;
+}
+function wxWindApplies(p, v){
+  const u = wxUpcoming(p); if(!u || wxUpcomingIndoor(u)) return false;
+  const gust = Number(u.fc_gust);
+  return u.fc_gust !== null && u.fc_gust !== undefined && isFinite(gust) && gust >= v;
+}
+function wxTempApplies(p, v){
+  const u = wxUpcoming(p); if(!u) return false;
+  const t = Number(u.fc_temp);
+  return u.fc_temp !== null && u.fc_temp !== undefined && isFinite(t) && t <= v;
+}
+function wxApplyTitle(p, label){
+  const u = wxUpcoming(p);
+  const bits = [];
+  if(u){
+    if(wxUpcomingIndoor(u)) bits.push('Dome'); else if(u.fc_cond) bits.push(u.fc_cond);
+    if(u.fc_temp !== null && u.fc_temp !== undefined) bits.push(u.fc_temp + '°F');
+    if(!wxUpcomingIndoor(u) && u.fc_gust !== null && u.fc_gust !== undefined) bits.push('gusts ' + u.fc_gust + ' mph');
+  }
+  return 'This week\'s forecast' + (bits.length ? ' (' + bits.join(', ') + ')' : '') + ' matches ' + label + ' — click to filter';
+}
+function wxBindBase(root){
+  const lab = root.querySelector('#wx-lab');
+  if(!lab) return;
+  lab.querySelectorAll('[data-wx-loc]').forEach(b => b.addEventListener('click', () => { WXD.loc = b.dataset.wxLoc; render(); }));
+  lab.querySelectorAll('[data-wx-pt]').forEach(b => b.addEventListener('click', () => { WXD.pt = !WXD.pt; render(); }));
+  lab.querySelectorAll('[data-wx-win]').forEach(b => b.addEventListener('click', () => { WXD.win = b.dataset.wxWin; render(); }));
+  lab.querySelectorAll('[data-wx-split-kind]').forEach(sel => sel.addEventListener('change', () => {
+    const slug = sel.value; if(!slug) return;
+    if(!WXD.splits.some(s => s.slug === slug)) WXD.splits.push({ slug, mode: 'without', kind: sel.dataset.wxSplitKind === 'opp' ? 'opp' : 'tm' });
+    render();
+  }));
+  lab.querySelectorAll('[data-wx-today-out]').forEach(b => b.addEventListener('click', () => {
+    const p = wxPlayer(); if(!p) return;
+    const outs = wxOutSlugs(p);
+    if(wxTodayOutActive(p)){ const drop = new Set(outs.map(o => o.slug)); WXD.splits = WXD.splits.filter(s => !drop.has(s.slug)); }
+    else outs.forEach(o => { const hit = WXD.splits.find(s => s.slug === o.slug); if(hit) hit.mode = 'without'; else WXD.splits.push({ slug: o.slug, mode: 'without', kind: o.kind }); });
+    render();
+  }));
+  lab.querySelectorAll('[data-wx-split-clear]').forEach(b => b.addEventListener('click', () => { WXD.splits = []; render(); }));
+  lab.querySelectorAll('[data-wx-split-remove]').forEach(b => b.addEventListener('click', () => { WXD.splits = WXD.splits.filter(s => s.slug !== b.dataset.wxSplitRemove); render(); }));
+  lab.querySelectorAll('[data-wx-split-toggle]').forEach(b => b.addEventListener('click', () => { WXD.splits.forEach(s => { if(s.slug === b.dataset.wxSplitToggle) s.mode = s.mode === 'with' ? 'without' : 'with'; }); render(); }));
+  lab.querySelectorAll('[data-wx-split-mode]').forEach(b => b.addEventListener('click', () => { WXD.splits.forEach(s => { if(s.slug === b.dataset.wxSplitSlug) s.mode = b.dataset.wxSplitMode === 'with' ? 'with' : 'without'; }); render(); }));
+  const sf = root.querySelector('#wx-slate-filters');
+  if(sf){
+    sf.querySelectorAll('[data-wx-pos]').forEach(b => b.addEventListener('click', () => { WXD.pos = b.dataset.wxPos; render(); }));
+    sf.querySelectorAll('[data-wx-team]').forEach(b => b.addEventListener('click', () => { WXD.team = b.dataset.wxTeam; render(); }));
+    const q = sf.querySelector('#wx-sf-q');
+    if(q) q.addEventListener('input', () => {
+      WXD.q = q.value;
+      const res = sf.querySelector('#wx-sf-results');
+      if(res){ res.hidden = !WXD.q.trim(); res.innerHTML = wxSfResultsHtml(); wxBindPicks(res); }
+      const note = sf.querySelector('.wx-sf-note b');
+      if(note) note.textContent = String(Object.values(WX.players).filter(x => x.games.length && wxListOk(x)).length);
+    });
+    wxBindPicks(sf);
+  }
+}
+
 function wxBindPicks(lab){
   lab.querySelectorAll('[data-wx-pick]').forEach(b => { b.onclick = () => wxSelectPlayer(b.dataset.wxPick); });
 }
