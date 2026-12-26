@@ -108,3 +108,41 @@ th.zsp-pcol { z-index: 4; background: #0f1622; }
 .zsp-mu .zsp-tlogo { width: 14px; height: 14px; }
 .zsp-teamcell { white-space: nowrap; }
 .zsp-teamcell .zsp-tlogo { margin-right: 5px; }
+
+
+/* ZS53: Projections bubble filters (search above All Games, Team / Position / Stat / View bubbles, no dropdowns) */
+.zsp-searchrow { position: relative; display: flex; align-items: center; margin: 2px 0 8px; max-width: 420px; }
+.zsp-search-ico { position: absolute; left: 12px; display: inline-flex; color: #64748b; pointer-events: none; }
+.zsp-searchrow .zsp-search { width: 100%; flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 7px 12px 7px 34px; border-radius: 999px; background: #0d121b; border: 1px solid #1c2636; color: #f1f5f9; font-size: 13px; outline: none; transition: border-color 160ms, box-shadow 160ms; }
+.zsp-searchrow .zsp-search::placeholder { color: #64748b; }
+.zsp-searchrow .zsp-search:focus { border-color: #2dd4bf; box-shadow: 0 0 0 3px rgba(45, 212, 191, .14); }
+.zsp-searchrow .zsp-search::-webkit-search-cancel-button { filter: invert(.7); cursor: pointer; }
+.zsp-filters { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; background: #0b1018; border: 1px solid #1c2636; border-radius: 12px; padding: 8px 10px; margin: 2px 0 10px; max-width: 100%; min-width: 0; }
+.zsp-bubrow { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.zsp-bublbl { flex: 0 0 58px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #64748b; font-family: "IBM Plex Mono", monospace; }
+.zsp-bubs { display: flex; flex: 1 1 auto; gap: 6px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 2px 1px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.zsp-bubs::-webkit-scrollbar { display: none; }
+.zsp-bubs-wrap { flex-wrap: wrap; overflow: visible; }
+.zsp-bubrow-view { justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding-top: 2px; border-top: 1px solid #141c29; margin-top: 2px; }
+.zsp-bubrow-view .zsp-bubs { flex: 0 1 auto; }
+.zsp-bub { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; border: 1px solid #1c2636; background: #0d121b; color: #cbd5e1; border-radius: 999px; padding: 5px 12px; min-height: 30px; font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: border-color 150ms, background 150ms, color 150ms; }
+.zsp-bub:hover { border-color: #2b3a50; color: #f1f5f9; }
+.zsp-bub:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 1px; }
+.zsp-bub.on { border-color: #2dd4bf; background: rgba(45, 212, 191, .14); color: #5eead4; }
+.zsp-bub .zsp-tlogo { width: 16px; height: 16px; }
+.zsp-bub-mode { padding: 6px 14px; }
+.zsp-bub-mode.on { background: #14b8a6; border-color: #14b8a6; color: #04110f; }
+.zsp-bub-over.on { border-color: rgba(74, 222, 128, .7); background: rgba(74, 222, 128, .14); color: #4ade80; }
+.zsp-bub-under.on { border-color: rgba(248, 113, 113, .7); background: rgba(248, 113, 113, .14); color: #f87171; }
+.zsp-games { max-width: 100%; min-width: 0; -webkit-overflow-scrolling: touch; }
+@media (min-width: 761px) {
+  .zsp-bubrow-stat .zsp-bubs { flex-wrap: wrap; overflow: visible; }
+}
+@media (max-width: 760px) {
+  .zsp-searchrow { max-width: 100%; }
+  .zsp-filters { padding: 7px 8px; gap: 5px; }
+  .zsp-bublbl { flex-basis: 52px; font-size: 9px; }
+  .zsp-bub { padding: 5px 10px; font-size: 11.5px; min-height: 30px; }
+  .zsp-bubrow-view { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .zsp-bub, .zsp-searchrow .zsp-search { transition: none; } }

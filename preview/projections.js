@@ -27,7 +27,7 @@
   function mk(league) {
     return {
       league: league, status: 'idle', data: null, error: null,
-      mode: 'edges', game: 'all', pos: 'all', stat: 'all', side: 'all', q: '',
+      mode: 'edges', game: 'all', team: 'all', pos: 'all', stat: 'all', side: 'all', q: '', pt: false,
       sortKey: 'edge', sortDir: 'desc', allSortKey: null, allSortDir: 'desc'
     };
   }
@@ -282,6 +282,7 @@
     var rows = (d.props || []).filter(function (r) {
       if (!r) return false;
       if (st.game !== 'all' && r.game_id !== st.game) return false;
+      if (!inTeamScope(st, r, pmap)) return false;
       if (st.pos !== 'all' && String(r.position || '').toUpperCase() !== st.pos) return false;
       if (st.stat !== 'all' && r.prop_type !== st.stat) return false;
       if (st.side !== 'all' && r.edge_side !== st.side) return false;
@@ -402,6 +403,7 @@
     return (d.players || []).filter(function (p) {
       if (!p) return false;
       if (st.game !== 'all' && p.game_id !== st.game) return false;
+      if (!inTeamScope(st, p, null)) return false;
       if (st.pos !== 'all' && String(p.position || '').toUpperCase() !== st.pos) return false;
       if (q && String(p.name || '').toLowerCase().indexOf(q) < 0 && String(p.team || '').toLowerCase().indexOf(q) < 0) return false;
       if (st.league === 'nfl' && st.pos === 'all') {
@@ -462,13 +464,15 @@
     return h;
   }
 
-  /* ---------- filters ---------- */
+  /* ---------- filters (ZS53: bubble filters, no dropdowns) ---------- */
   function positions(st) {
     var set = {};
     var d = st.data;
     (d.players || []).forEach(function (p) { if (p && p.position) set[String(p.position).toUpperCase()] = 1; });
     (d.props || []).forEach(function (p) { if (p && p.position) set[String(p.position).toUpperCase()] = 1; });
-    var order = st.league === 'nba' ? ['PG', 'SG', 'SF', 'PF', 'C', 'G', 'F'] : ['QB', 'RB', 'WR', 'TE', 'K', 'DST', 'DEF'];
+    var order = st.league === 'nba' ? ['PG', 'SG', 'SF', 'PF', 'C'] : ['QB', 'RB', 'WR', 'TE', 'K'];
+    // ZS53: position bubbles use the standard positions only (combo labels like PG/SG stay under All Positions).
+    Object.keys(set).forEach(function (k) { if (order.indexOf(k) < 0) delete set[k]; });
     return Object.keys(set).sort(function (a, b) {
       var ia = order.indexOf(a), ib = order.indexOf(b);
       if (ia < 0) ia = 99; if (ib < 0) ib = 99;
@@ -482,6 +486,53 @@
     });
     return out;
   }
+  // NFL Primetime: kickoff 7:00 PM ET or later (same rule the NFL Primetime chip uses).
+  function isPtGame(g) {
+    if (!g) return false;
+    if (g.pt === true) return true;
+    var iso = g.kickoff || g.kickoff_iso;
+    if (!iso) return false;
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return false;
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(d);
+      var hh = 0, mm = 0;
+      parts.forEach(function (p) { if (p.type === 'hour') hh = Number(p.value) % 24; if (p.type === 'minute') mm = Number(p.value); });
+      return hh * 60 + mm >= 19 * 60;
+    } catch (e) { return false; }
+  }
+  function ptOn(st) { return st.league === 'nfl' && !!st.pt && st.game === 'all'; }
+  // Games currently in scope: one selected game, the NFL primetime subset, or the whole slate.
+  function scopeGames(st) {
+    var gs = (st.data && st.data.games) || [];
+    if (st.game !== 'all') return gs.filter(function (g) { return g.id === st.game; });
+    if (ptOn(st)) return gs.filter(isPtGame);
+    return gs;
+  }
+  function scopeTeams(st) {
+    var out = [];
+    scopeGames(st).forEach(function (g) {
+      [g.away, g.home].forEach(function (t) { if (t && out.indexOf(t) < 0) out.push(t); });
+    });
+    return out;
+  }
+  function scopeGameIds(st) {
+    return scopeGames(st).map(function (g) { return g.id; });
+  }
+  function inTeamScope(st, row, pmap) {
+    var p = pmap && row.slug ? pmap[row.slug] : null;
+    var team = row.team || (p && p.team) || '';
+    if (st.team && st.team !== 'all') return team === st.team;
+    if (ptOn(st)) {
+      var gid = row.game_id || (p && p.game_id);
+      if (gid) return scopeGameIds(st).indexOf(gid) >= 0;
+      return scopeTeams(st).indexOf(team) >= 0;
+    }
+    return true;
+  }
+  function syncTeam(st) {
+    if (st.team && st.team !== 'all' && scopeTeams(st).indexOf(st.team) < 0) st.team = 'all';
+  }
   function gameStrip(st) {
     var d = st.data;
     var h = '<div class="zsp-games" role="tablist" aria-label="Games">' +
@@ -491,24 +542,47 @@
     });
     return h + '</div>';
   }
+  function searchBar(st) {
+    return '<div class="zsp-searchrow">' +
+      '<span class="zsp-search-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></span>' +
+      '<input type="search" class="zsp-search" data-zsp-q placeholder="Search player\u2026" value="' + esc(st.q) + '" aria-label="Search player" autocomplete="off" enterkeyhint="search">' +
+      '</div>';
+  }
+  function bubble(attr, val, label, on, extraCls, logo) {
+    return '<button type="button" class="zsp-bub' + (extraCls ? ' ' + extraCls : '') + (on ? ' on' : '') + '" ' + attr + '="' + esc(val) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + (logo || '') + '<span>' + esc(label) + '</span></button>';
+  }
+  function bubbleRow(kind, label, inner) {
+    return '<div class="zsp-bubrow zsp-bubrow-' + kind + '" role="group" aria-label="' + esc(label) + '" data-zsp-row="' + kind + '">' +
+      '<span class="zsp-bublbl">' + esc(label) + '</span><div class="zsp-bubs">' + inner + '</div></div>';
+  }
   function filters(st) {
-    var h = '<div class="zsp-filters">' +
-      '<div class="zsp-modes" role="tablist">' +
-      '<button type="button" role="tab" class="zsp-mode' + (st.mode === 'edges' ? ' on' : '') + '" data-zsp-mode="edges" aria-selected="' + (st.mode === 'edges') + '">Best Edges</button>' +
-      '<button type="button" role="tab" class="zsp-mode' + (st.mode === 'all' ? ' on' : '') + '" data-zsp-mode="all" aria-selected="' + (st.mode === 'all') + '">All Projections</button>' +
-      '</div>' +
-      '<input type="search" class="zsp-search" data-zsp-q placeholder="Search player or team…" value="' + esc(st.q) + '" aria-label="Search player">' +
-      '<select class="zsp-sel" data-zsp-pos aria-label="Position"><option value="all">All positions</option>' +
-      positions(st).map(function (p) { return '<option value="' + esc(p) + '"' + (st.pos === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>';
+    syncTeam(st);
+    var h = '<div class="zsp-filters">';
+    // Team bubbles
+    var teams = scopeTeams(st);
+    var t = bubble('data-zsp-team', 'all', 'All Teams', st.team === 'all', 'zsp-bub-all');
+    teams.forEach(function (tm) { t += bubble('data-zsp-team', tm, tm, st.team === tm, 'zsp-bub-team', teamLogo(st.league, tm)); });
+    h += bubbleRow('team', 'Team', t);
+    // Position bubbles
+    var p = bubble('data-zsp-pos', 'all', 'All Positions', st.pos === 'all', 'zsp-bub-all');
+    positions(st).forEach(function (ps) { p += bubble('data-zsp-pos', ps, ps, st.pos === ps); });
+    h += bubbleRow('pos', 'Position', p);
     if (st.mode === 'edges') {
-      h += '<select class="zsp-sel" data-zsp-stat aria-label="Stat"><option value="all">All stats</option>' +
-        markets(st).map(function (m) { return '<option value="' + esc(m[0]) + '"' + (st.stat === m[0] ? ' selected' : '') + '>' + esc(m[1]) + '</option>'; }).join('') + '</select>' +
-        (posted(st) ? '<div class="zsp-sides">' +
-        [['all', 'All'], ['o', 'Over'], ['u', 'Under']].map(function (s) { return '<button type="button" class="zsp-sidebtn' + (st.side === s[0] ? ' on' : '') + '" data-zsp-side-f="' + s[0] + '">' + s[1] + '</button>'; }).join('') +
-        '</div>' : '');
+      var m = bubble('data-zsp-stat', 'all', 'All Stats', st.stat === 'all', 'zsp-bub-all');
+      markets(st).forEach(function (mk2) { m += bubble('data-zsp-stat', mk2[0], mk2[1], st.stat === mk2[0]); });
+      h += bubbleRow('stat', 'Stat', m);
     }
-    h += '<select class="zsp-sel zsp-game-sel" data-zsp-game-sel aria-label="Game"><option value="all">All games</option>' +
-      (st.data.games || []).map(function (g) { return '<option value="' + esc(g.id) + '"' + (st.game === g.id ? ' selected' : '') + '>' + esc(g.away) + ' @ ' + esc(g.home) + '</option>'; }).join('') + '</select>';
+    // Mode + Over/Under bubbles
+    var md = bubble('data-zsp-mode', 'edges', 'Best Edges', st.mode === 'edges', 'zsp-bub-mode') +
+      bubble('data-zsp-mode', 'all', 'All Projections', st.mode === 'all', 'zsp-bub-mode');
+    var view = '<div class="zsp-bubrow zsp-bubrow-view" data-zsp-row="view">' +
+      '<div class="zsp-bubs zsp-bubs-wrap" role="group" aria-label="View">' + md + '</div>';
+    if (st.mode === 'edges' && posted(st)) {
+      view += '<div class="zsp-bubs zsp-bubs-wrap zsp-sides" role="group" aria-label="Side">' +
+        [['all', 'All'], ['o', 'Over'], ['u', 'Under']].map(function (s) { return bubble('data-zsp-side-f', s[0], s[1], st.side === s[0], 'zsp-bub-side' + (s[0] === 'o' ? ' zsp-bub-over' : s[0] === 'u' ? ' zsp-bub-under' : '')); }).join('') +
+        '</div>';
+    }
+    h += view + '</div>';
     h += '</div>';
     return h;
   }
@@ -518,6 +592,9 @@
     var ae = document.activeElement;
     var keepFocus = ae && host.contains(ae) && ae.matches('[data-zsp-q]');
     var selStart = keepFocus ? ae.selectionStart : null;
+    var selEnd = keepFocus ? ae.selectionEnd : null;
+    var rowScroll = {};
+    host.querySelectorAll('[data-zsp-row] .zsp-bubs, .zsp-games').forEach(function (el) { var k = el.classList.contains('zsp-games') ? 'games' : (el.parentNode.dataset.zspRow + (el.classList.contains('zsp-sides') ? '-side' : '')); rowScroll[k] = el.scrollLeft; });
     var scrollLeft = {};
     host.querySelectorAll('.zsp-scroll').forEach(function (el, i) { scrollLeft[i] = el.scrollLeft; });
 
@@ -536,7 +613,7 @@
       if (!posted(st)) {
         h += '<div class="zsp-note" role="status">StatRankings hasn\'t posted ' + (wk || 'this slate\'s') + ' projections yet. Lines and prices are shown below and projections fill in automatically once posted.</div>';
       }
-      h += gameStrip(st) + filters(st);
+      h += searchBar(st) + gameStrip(st) + filters(st);
       if (!posted(st) && st.mode === 'all') {
         h += '<div class="zsp-state"><b>No projections posted yet</b><span>Switch to Best Edges to see the current lines and prices.</span></div>';
       } else {
@@ -546,9 +623,10 @@
     h += '</section>';
     host.innerHTML = h;
     host.querySelectorAll('.zsp-scroll').forEach(function (el, i) { if (scrollLeft[i]) el.scrollLeft = scrollLeft[i]; });
+    host.querySelectorAll('[data-zsp-row] .zsp-bubs, .zsp-games').forEach(function (el) { var k = el.classList.contains('zsp-games') ? 'games' : (el.parentNode.dataset.zspRow + (el.classList.contains('zsp-sides') ? '-side' : '')); if (rowScroll[k]) el.scrollLeft = rowScroll[k]; });
     if (keepFocus) {
       var inp = host.querySelector('[data-zsp-q]');
-      if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(selStart, selStart); } catch (e) {} }
+      if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(selStart, selEnd == null ? selStart : selEnd); } catch (e) {} }
     }
     bind(host, league);
   }
@@ -559,14 +637,17 @@
       b.addEventListener('click', function () { st.mode = b.dataset.zspMode; renderInto(host, league); });
     });
     host.querySelectorAll('[data-zsp-game]').forEach(function (b) {
-      b.addEventListener('click', function () { st.game = b.dataset.zspGame; renderInto(host, league); });
+      b.addEventListener('click', function () { st.game = b.dataset.zspGame; syncTeam(st); renderInto(host, league); });
     });
-    var gs = host.querySelector('[data-zsp-game-sel]');
-    if (gs) gs.addEventListener('change', function () { st.game = gs.value; renderInto(host, league); });
-    var ps = host.querySelector('[data-zsp-pos]');
-    if (ps) ps.addEventListener('change', function () { st.pos = ps.value; renderInto(host, league); });
-    var ss = host.querySelector('[data-zsp-stat]');
-    if (ss) ss.addEventListener('change', function () { st.stat = ss.value; renderInto(host, league); });
+    host.querySelectorAll('[data-zsp-team]').forEach(function (b) {
+      b.addEventListener('click', function () { st.team = b.dataset.zspTeam || 'all'; renderInto(host, league); });
+    });
+    host.querySelectorAll('button[data-zsp-pos]').forEach(function (b) {
+      b.addEventListener('click', function () { st.pos = b.dataset.zspPos || 'all'; renderInto(host, league); });
+    });
+    host.querySelectorAll('button[data-zsp-stat]').forEach(function (b) {
+      b.addEventListener('click', function () { st.stat = b.dataset.zspStat || 'all'; renderInto(host, league); });
+    });
     host.querySelectorAll('[data-zsp-side-f]').forEach(function (b) {
       b.addEventListener('click', function () { st.side = b.dataset.zspSideF; renderInto(host, league); });
     });
@@ -639,6 +720,31 @@
     if (league === 'nba') anchor.insertAdjacentElement('afterend', span);
     else { anchor.appendChild(document.createTextNode(' · ')); anchor.appendChild(span); }
   }
+
+  /* NFL Projections: follow the Primetime chip (added by nfl.js next to All Games) so the Team
+     bubbles narrow to the primetime teams and a team outside primetime resets to All Teams. */
+  (function watchPrimetime() {
+    var ptBusy = false;
+    function sync() {
+      if (ptBusy) return;
+      var host = document.getElementById('zs-proj-nfl');
+      if (!host) return;
+      var chip = host.querySelector('[data-nfl-proj-pt]');
+      if (!chip) return; // chip not (re)inserted yet; wait for the next mutation
+      var on = chip.classList.contains('on') && S.nfl.game === 'all';
+      var st = S.nfl;
+      if (!!st.pt === on) return;
+      st.pt = on;
+      ptBusy = true;
+      try { renderInto(host, 'nfl'); } finally { ptBusy = false; }
+    }
+    var start = function () {
+      var panel = document.getElementById('panel-nfl') || document.body;
+      new MutationObserver(sync).observe(panel, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+  })();
 
   window.ZS_PROJ = {
     mount: function (league) {
