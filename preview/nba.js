@@ -1556,7 +1556,7 @@
           svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + ovY(v).toFixed(1) + '" r="2.4" fill="#c4b5fd"/>';
         });
         if (dPath) svg += '<path d="' + dPath + '" fill="none" stroke="#a78bfa" stroke-width="2"/>';
-        svg += '<text x="' + (W - padR + 4) + '" y="' + (padT + 10) + '" fill="#c4b5fd" font-size="9">' + esc(ovChoice.name) + '</text>';
+        svg += '<text x="' + (padL + 4) + '" y="' + (padT + 10) + '" fill="#c4b5fd" font-size="9">' + esc(ovChoice.name) + '</text>';
       }
     }
 
@@ -4611,7 +4611,9 @@
     points: 'player_points', pts: 'player_points', rebounds: 'player_rebounds', reb: 'player_rebounds',
     assists: 'player_assists', ast: 'player_assists', threes: 'player_threes', tpm: 'player_threes',
     steals: 'player_steals', blocks: 'player_blocks', turnovers: 'player_turnovers',
-    pra: 'player_points_rebounds_assists', minutes: 'minutes', min: 'minutes'
+    pra: 'player_points_rebounds_assists', pts_reb_ast: 'player_points_rebounds_assists',
+    pts_reb: 'player_points_rebounds', pts_ast: 'player_points_assists', reb_ast: 'player_rebounds_assists',
+    minutes: 'minutes', min: 'minutes'
   };
   function nbaFindLogGame(pl, date, opp) {
     const f = state.fieldIdx;
@@ -4690,12 +4692,15 @@
     const out = [{ id: 'minutes', name: 'Minutes', unit: '' }];
     const pts = { id: 'player_points', name: 'Points', unit: '' };
     if (state.propType !== 'player_points') out.push(pts);
+    const seen = { minutes: true, 'player_points': state.propType === 'player_points' };
     nbaRsSections().forEach(sec => {
       const players = Array.isArray(sec.players) ? sec.players : [];
       if (players.length && players.indexOf(pl.slug) < 0) return;
       const series = sec.chart && Array.isArray(sec.chart.series) ? sec.chart.series : [];
       series.forEach((s, i) => {
         if (!s || !s.name || !Array.isArray(s.points) || !s.points.length) return;
+        const key = String(s.name).toLowerCase();
+        if (key === 'minutes' || (key === 'points' && state.propType === 'player_points')) return;
         out.push({ id: 'rs:' + (sec.id || 'chart') + ':' + i, name: s.name, unit: s.unit || '', series: s });
       });
     });
