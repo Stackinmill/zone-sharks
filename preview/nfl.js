@@ -866,11 +866,22 @@ function renderPropsGrid(){
     const p = DATA.players[pr.slug];
     const games = p ? p.games : [];
     const effLine = pr.line !== null ? pr.line : 0.5;
-    const s25 = calcSlice(games.filter(g => g.season === 2025), pr.prop_type, effLine, side);
-    const s26 = calcSlice(games.filter(g => g.season === 2026), pr.prop_type, effLine, side);
-    const h2h = calcSlice(games.filter(g => g.opp === pr.opponent), pr.prop_type, effLine, side);
-    const l5  = calcSlice(games.slice(0, 5), pr.prop_type, effLine, side);
-    const l10 = calcSlice(games.slice(0, 10), pr.prop_type, effLine, side);
+    let s25 = calcSlice(games.filter(g => g.season === 2025), pr.prop_type, effLine, side);
+    let s26 = calcSlice(games.filter(g => g.season === 2026), pr.prop_type, effLine, side);
+    let h2h = calcSlice(games.filter(g => g.opp === pr.opponent), pr.prop_type, effLine, side);
+    let l5  = calcSlice(games.slice(0, 5), pr.prop_type, effLine, side);
+    let l10 = calcSlice(games.slice(0, 10), pr.prop_type, effLine, side);
+    // Markets not stored on the game log (1st TD, Last TD, Team 1st TD) use the saved hit-rate slices.
+    const storedSlice = (k, cur) => {
+      const st = pr.rates && pr.rates[k];
+      if(cur.avg === null && st && st.avg !== null && st.avg !== undefined) return { hits: st.hits, total: st.total, pct: st.pct, avg: st.avg };
+      return cur;
+    };
+    l5 = storedSlice('l5', l5);
+    l10 = storedSlice('l10', l10);
+    s25 = storedSlice('s25', s25);
+    s26 = storedSlice('s26', s26);
+    h2h = storedSlice('h2h', h2h);
     const streak = calcStreak(games, pr.prop_type, effLine, side);
     const shark = calcSharkScore(pr, side);
     const oddsObj = side === 'u' ? pr.under : pr.over;
@@ -1252,8 +1263,8 @@ function renderSidePanel(p){
     const alignRows = [
       { label: 'Slot', tgt: aa.slot_targets, rec: aa.slot_receptions, rate: aa.slot_target_rate, fppr: aa.slot_fppr, dot: '#38bdf8' },
       { label: 'Wide / Perimeter', tgt: aa.perimeter_targets, rec: aa.perimeter_receptions, rate: aa.perimeter_target_rate, fppr: aa.perimeter_fppr, dot: '#a78bfa' },
-      { label: 'Left Aligned', tgt: aa.left_targets, rec: null, rate: null, fppr: aa.left_fppr, dot: '#4ade80' },
-      { label: 'Right Aligned', tgt: aa.right_targets, rec: null, rate: null, fppr: aa.right_fppr, dot: '#fbbf24' },
+      { label: 'Left Aligned', tgt: aa.left_targets, rec: aa.left_receptions, rate: aa.left_target_rate, fppr: aa.left_fppr, dot: '#4ade80' },
+      { label: 'Right Aligned', tgt: aa.right_targets, rec: aa.right_receptions, rate: aa.right_target_rate, fppr: aa.right_fppr, dot: '#fbbf24' },
     ];
     const slotSoft = aa.slot_fppr && aa.perimeter_fppr && aa.slot_fppr.rank < aa.perimeter_fppr.rank;
     body += '<div class="nfl-card">' +
@@ -1826,7 +1837,11 @@ function renderPlayerView(){
     all: locGames,
   };
   const chartGames = sliceMap[ST.range] || locGames.slice(0, 10);
-  const chartStats = calcSlice(chartGames, ST.market, line, side);
+  let chartStats = calcSlice(chartGames, ST.market, line, side);
+  if(chartStats.avg === null && curProp && curProp.rates && ['l5','l10','s26','s25','h2h'].includes(ST.range)){
+    const st = curProp.rates[ST.range];
+    if(st && st.avg !== null && st.avg !== undefined) chartStats = { hits: st.hits, total: st.total, pct: st.pct, avg: st.avg };
+  }
 
   const shark = calcSharkScore(Object.assign({}, curProp, { slug: p.slug, position: p.position, opponent: p.opponent, line }), side);
   const def = DATA.defense[p.opponent];
@@ -1858,7 +1873,8 @@ function renderPlayerView(){
   // Market Switcher Pills
   const pillsHtml = pProps.map(pr => {
     const el = pr.line !== null ? pr.line : 0.5;
-    const s10 = calcSlice(allGamesRaw.slice(0, 10), pr.prop_type, el, side);
+    let s10 = calcSlice(allGamesRaw.slice(0, 10), pr.prop_type, el, side);
+    if(s10.pct === null && pr.rates && pr.rates.l10 && pr.rates.l10.pct !== null && pr.rates.l10.pct !== undefined) s10 = pr.rates.l10;
     const pctStr = s10.pct !== null ? Math.round(s10.pct) + '%' : '—';
     return '<button class="nfl-spill ' + (pr.prop_type === ST.market ? 'on' : '') + '" data-market="' + esc(pr.prop_type) + '" data-mline="' + el + '">' +
       '<span>' + esc(shortLabel(pr.prop_type)) + '</span>' +
