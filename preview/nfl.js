@@ -1340,13 +1340,15 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
   let gap = n > 14 ? 8 : 10;
   const badgeTxt = 'LINE ' + line;
   const badgeW = Math.max(58, badgeTxt.length * 6.4 + 12);
-  let padL = Math.max(78, Math.ceil(badgeW + 10)), padR = 54, padT = 30, padB = 48;
+  const avgLabel = 'AVG ' + fmt1(avg);
+  const avgPad = Math.ceil(avgLabel.length * 6.4 + 12);
+  let padL = Math.max(78, Math.ceil(badgeW + 10)), padR = Math.max(58, avgPad), padT = 30, padB = 48;
   let chartW = Math.max(540, padL + padR + n * (barW + gap));
   let chartH = 262;
   const fitW = zsFitPhoneW();
   const fit = fitW > 0;
   if(fit){
-    padL = Math.max(70, Math.ceil(badgeW + 8)); padR = 48;
+    padL = Math.max(70, Math.ceil(badgeW + 8)); padR = Math.max(52, avgPad);
     const sl = (fitW - padL - padR) / n;
     gap = Math.max(0.6, Math.min(gap, sl * 0.2));
     barW = Math.max(1, sl - gap);
@@ -1379,7 +1381,7 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
 
   const yAvg = yOf(avg);
   inner += '<line x1="' + padL + '" y1="' + yAvg.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yAvg.toFixed(1) + '" stroke="#2bc4ae" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.85"/>';
-  if(!(fit && slot < 34)) inner += '<text x="' + (chartW - padR) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">AVG ' + fmt1(avg) + '</text>';
+  if(!(fit && slot < 34)) inner += '<text x="' + (chartW - 6) + '" y="' + (yAvg - 5).toFixed(1) + '" text-anchor="end" fill="#2bc4ae" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="600">' + avgLabel + '</text>';
 
   let anyRank = false;
   const scrub = [];

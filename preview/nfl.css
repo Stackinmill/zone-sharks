@@ -1032,7 +1032,7 @@
   top: 0;
   z-index: 3;
   pointer-events: none;
-  background: linear-gradient(90deg, var(--zs-bg) 78%, rgba(7,13,20,0));
+  background: var(--zs-bg);
 }
 .nfl-chart-axis-lbl {
   position: absolute;
