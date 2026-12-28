@@ -321,7 +321,7 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
 .zs-toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#142233;border:1px solid #2a4258;color:#e9f0f5;padding:10px 16px;border-radius:12px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;}
 .zs-toast.on{opacity:1;}
 </style>
-<link rel="stylesheet" href="pf-theme.css?v=20261223a">
+<link rel="stylesheet" href="pf-theme.css?v=20261228a">
 <link rel="stylesheet" href="nba.css?v=20261228f">
 <link rel="stylesheet" href="nfl.css?v=20261228i">
 <link rel="stylesheet" href="projections.css?v=20261226a">
@@ -353,6 +353,9 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
     <button data-mlb="sonar">Shark Sonar</button>
     <button data-mlb="track">Track Record</button>
     <button data-mlb="lookup">Lookup</button>
+    <button data-mlb="breaching">🌬️ Breaching</button>
+    <button data-mlb="weather">🌦️ Weather</button>
+    <button data-mlb="pairing">🔗 Pairing</button>
   </div>
   <!-- LEADERBOARD -->
   <section class="panel on" id="panel-leaderboard">
@@ -467,6 +470,11 @@ table.tr td:first-child,table.tr th:first-child{text-align:left;}
       <div id="lk-cmp-list"></div>
     </div>
   </section>
+
+  <!-- MLB Breaching / Weather / Pairing. Each page lives in preview/mlb/ and is loaded into its frame only when its sub-tab is first opened. -->
+  <section class="panel zs-mlb-embed" id="panel-breaching"><iframe class="zs-mlb-frame" data-src="mlb/breaching.html" title="MLB Breaching" allow="clipboard-write; clipboard-read"></iframe></section>
+  <section class="panel zs-mlb-embed" id="panel-weather"><iframe class="zs-mlb-frame" data-src="mlb/weather.html" title="MLB Weather" allow="clipboard-write; clipboard-read"></iframe></section>
+  <section class="panel zs-mlb-embed" id="panel-pairing"><iframe class="zs-mlb-frame" data-src="mlb/pairing.html" title="MLB Pairing" allow="clipboard-write; clipboard-read"></iframe></section>
 
   <!-- NBA -->
   <section class="panel" id="panel-nba"></section>
@@ -1358,15 +1366,38 @@ document.addEventListener('keydown', e => {
 window.ZS_COPY = { toast: zsToast, copyImage: zsCopyImage };
 
 /* ---------- tabs ---------- */
+const MLB_EMBEDS = ['breaching','weather','pairing'];
+function loadMlbEmbed(tab){
+  const f = document.querySelector('#panel-' + tab + ' iframe.zs-mlb-frame');
+  if(!f) return;
+  // Weather always starts fresh so it pulls the live Open-Meteo forecast each time its sub-tab is opened.
+  if(tab === 'weather' && f.dataset.loaded){ f.src = f.dataset.src + '?t=' + Date.now(); return; }
+  if(f.dataset.loaded) return;
+  f.dataset.loaded = '1';
+  f.src = f.dataset.src;
+}
+function sizeMlbEmbeds(){
+  document.querySelectorAll('iframe.zs-mlb-frame').forEach(f => {
+    const panel = f.parentElement;
+    if(!panel.classList.contains('on')) return;
+    const top = f.getBoundingClientRect().top + window.scrollY;
+    const nav = document.getElementById('bottom');
+    const navH = (nav && getComputedStyle(nav).display !== 'none' && window.innerWidth <= 760) ? 78 : 12;
+    f.style.height = Math.max(480, Math.round(window.innerHeight - top - navH)) + 'px';
+  });
+}
+window.addEventListener('resize', sizeMlbEmbeds);
 function switchTab(tab, subHash){
-  if(!['leaderboard','sonar','track','lookup','nba','nfl'].includes(tab)) tab = 'leaderboard';
+  if(!['leaderboard','sonar','track','lookup','breaching','weather','pairing','nba','nfl'].includes(tab)) tab = 'leaderboard';
   if(tab === 'lookup'){ lkLoadPlayers(); lkWarm(); }
   const sameTab = S.tab === tab;
   S.tab = tab;
   const mainEl = document.querySelector('main.wrap');
   if(mainEl) mainEl.classList.toggle('nba-wide', tab === 'nba' || tab === 'nfl');
+  if(mainEl) mainEl.classList.toggle('zs-embed-wide', MLB_EMBEDS.includes(tab));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
-  const isMlb = ['leaderboard','sonar','track','lookup'].includes(tab);
+  const isMlb = ['leaderboard','sonar','track','lookup','breaching','weather','pairing'].includes(tab);
+  if(MLB_EMBEDS.includes(tab)) loadMlbEmbed(tab);
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab || (b.dataset.tab === 'mlb' && isMlb)));
   const mlbNav = document.getElementById('mlb-subnav');
   if(mlbNav){
@@ -1375,6 +1406,7 @@ function switchTab(tab, subHash){
   }
   if(tab === 'nba' && window.ZS_NBA) window.ZS_NBA.onShow(subHash);
   if(tab === 'nfl' && window.ZS_NFL) window.ZS_NFL.onShow(subHash);
+  if(MLB_EMBEDS.includes(tab)) requestAnimationFrame(sizeMlbEmbeds);
   renderHeader();
   if(!sameTab) window.scrollTo(0,0);
 }
@@ -1389,7 +1421,7 @@ function applyHash(){
     switchTab('nfl', h.startsWith('#nfl/') ? h.slice(5) : '');
   } else if(h === '#mlb' || h.startsWith('#mlb/')){
     const ms = h.startsWith('#mlb/') ? h.slice(5) : '';
-    switchTab(['sonar','track','lookup'].includes(ms) ? ms : 'leaderboard');
+    switchTab(['sonar','track','lookup','breaching','weather','pairing'].includes(ms) ? ms : 'leaderboard');
   } else if(h){
     switchTab(h.slice(1));
   }
@@ -1397,7 +1429,7 @@ function applyHash(){
 window.addEventListener('hashchange', applyHash);
 document.querySelectorAll('#mlb-subnav [data-mlb]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.mlb;
-  switchTab(t); history.replaceState(null, '', '#' + t);
+  switchTab(t); history.replaceState(null, '', '#' + (MLB_EMBEDS.includes(t) ? 'mlb/' + t : t));
 }));
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.tab;

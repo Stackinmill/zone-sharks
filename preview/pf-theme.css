@@ -590,3 +590,12 @@ body.zs-ov-lock { overflow: hidden; }
     transform: translateY(-0.5px);
   }
 }
+
+/* MLB Breaching / Weather / Pairing embedded pages */
+.zs-mlb-embed { margin: 0; }
+iframe.zs-mlb-frame { display: block; width: 100%; height: calc(100vh - 190px); min-height: 480px; border: 1px solid var(--pf-border, #1c2636); border-radius: 12px; background: #070d17; }
+main.wrap.zs-embed-wide { max-width: 1500px; }
+@media (max-width: 760px) {
+  iframe.zs-mlb-frame { border-radius: 10px; }
+  .mlb-subnav button .zs-ico, .mlb-subnav button { white-space: nowrap; }
+}
