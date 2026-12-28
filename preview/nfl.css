@@ -851,6 +851,65 @@
   color: var(--zs-dim);
   margin-top: 2px;
 }
+.nfl-kpi .s.wrap {
+  white-space: normal;
+  line-height: 1.35;
+}
+.nfl-usage-strip { margin-bottom: 0; }
+.nfl-catch-strip {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  margin-bottom: 0;
+}
+.nfl-tbl-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+.nfl-tbl-hint {
+  display: none;
+  font-size: 10px;
+  color: var(--zs-faint);
+  margin: 0 0 6px;
+}
+.nfl-tbl-hint[hidden] { display: none !important; }
+@media (max-width: 700px) {
+  .nfl-tbl-hint:not([hidden]) { display: block; }
+}
+.nfl-personnel-note {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--zs-faint);
+  font-weight: 400;
+}
+.nfl-team-note {
+  font-size: 11px;
+  color: var(--zs-dim);
+  margin: 0 0 10px;
+  line-height: 1.4;
+}
+.nfl-team-group { margin-top: 10px; }
+.nfl-team-group:first-of-type { margin-top: 0; }
+.nfl-team-group-title {
+  font-family: var(--zs-font-hd);
+  font-size: 11px;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+  color: var(--zs-faint);
+  margin-bottom: 6px;
+}
+.nfl-team-row { margin-bottom: 8px; }
+.nfl-team-row-hdr {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.nfl-team-row-hdr span:last-child {
+  font-family: var(--zs-font-num);
+  color: var(--zs-dim);
+  white-space: nowrap;
+}
 
 /* Stat Market Switcher Pills */
 .nfl-stat-pills {
@@ -965,6 +1024,39 @@
   border-radius: 10px;
   padding: 10px 8px 6px;
   margin-bottom: 10px;
+}
+.nfl-chart-box .zs-scrub { position: relative; }
+.nfl-chart-axis-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--zs-bg);
+}
+.nfl-chart-axis-lbl {
+  position: absolute;
+  right: 7px;
+  transform: translateY(-50%);
+  color: #64748b;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  line-height: 1;
+}
+.nfl-chart-line-badge {
+  position: absolute;
+  left: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #0b0e14;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
 }
 .nfl-chart-scroll {
   overflow-x: auto;
