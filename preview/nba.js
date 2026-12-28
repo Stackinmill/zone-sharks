@@ -4723,7 +4723,7 @@
     if (!choices.length) return '';
     return '<div class="nba-ovl-row no-capture" role="group" aria-label="Chart overlays">' +
       '<button type="button" data-nba-ovl="" class="' + (!state.chartOverlay ? 'on' : '') + '">No overlay</button>' +
-      choices.map(c => '<button type="button" data-nba-ovl="' + esc(c.id) + '" class="' + (state.chartOverlay === c.id ? 'on' : '') + '">' + esc(c.name) + (c.unit ? ' (' + esc(c.unit) + ')' : '') + '</button>').join('') +
+      choices.map(c => '<button type="button" data-nba-ovl="' + esc(c.id) + '" class="' + (state.chartOverlay === c.id ? 'on' : '') + '">' + esc(c.name) + (c.unit && String(c.name).toLowerCase().indexOf(String(c.unit).toLowerCase()) < 0 ? ' (' + esc(c.unit) + ')' : '') + '</button>').join('') +
       '</div>';
   }
   function nbaActiveOverlay(pl) {

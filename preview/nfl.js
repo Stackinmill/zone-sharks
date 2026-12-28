@@ -1794,12 +1794,16 @@ function renderSidePanel(p){
         '</tbody></table></div>';
     }
     body += renderSimilarMatchups(p);
-    body += renderRedZoneMatchup(p);
+    const rzCard = renderRedZoneMatchup(p);
+    const rbGapCard = renderRbRunGaps(p);
+    const rzMerged = !!rzCard && !!nflRsPlayerTitle(p.slug, 'Red Zone Matchup');
+    const rbGapsMerged = !!rbGapCard && !!nflRsPlayerTitle(p.slug, 'Run Gaps');
+    body += rzCard;
     body += renderExplosivePlays(p);
-    body += renderRbRunGaps(p);
-    body += renderNflRsPlayer(p, 'nfl-player-matchup');
+    body += rbGapCard;
+    body += nflRsForPlayer(p.slug, 'nfl-player-matchup').filter(sec => !(p.position === 'RB' && sec.title === 'Run Gaps' && rbGapsMerged)).map(renderNflRsSection).join('');
     body += renderNflRsPlayer(p, 'nfl-props');
-    body += renderNflRsPlayer(p, 'nfl-touchdowns');
+    body += nflRsForPlayer(p.slug, 'nfl-touchdowns').filter(sec => !(sec.title === 'Red Zone Matchup' && rzMerged)).map(renderNflRsSection).join('');
     body += nflRsOrphanPlayerSections(p.slug).map(renderNflRsSection).join('');
   }
 
@@ -6053,6 +6057,29 @@ function renderExplosivePlays(p){
   return html;
 }
 
+function nflRsPlayerTitle(slug, title){
+  return nflRsSections().find(sec => nflRsSectionHasData(sec) && sec.title === title && Array.isArray(sec.players) && sec.players.indexOf(slug) >= 0) || null;
+}
+function nflRsTableInner(sec){
+  if(!sec) return '';
+  const cols = Array.isArray(sec.columns) && sec.columns.length ? sec.columns : ['Stat', 'Value'];
+  const rows = (sec.rows || []).filter(nflRsRowHasData);
+  let html = '';
+  if(rows.length){
+    html += '<div class="nfl-rs-tblwrap"><table class="nfl-mini-tbl"><thead><tr>' +
+      cols.map((c, i) => '<th' + (i ? ' class="r"' : '') + '>' + esc(c) + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      rows.map(row => '<tr>' + cols.map((_, i) => {
+        const v = nflRsCell(row[i]);
+        if(v === null) return '<td' + (i ? ' class="r"' : '') + '></td>';
+        return '<td' + (i ? ' class="r"' : '') + '>' + (i ? '<b>' : '') + esc(v) + (i ? '</b>' : '') + '</td>';
+      }).join('') + '</tr>').join('') +
+      '</tbody></table></div>';
+  }
+  if(sec.note) html += '<div class="nfl-rs-note">' + esc(sec.note) + '</div>';
+  return html;
+}
+
 function renderRedZoneMatchup(p){
   const rz = p.redZone || {};
   const def = DATA.defense[p.opponent] || {};
@@ -6070,9 +6097,11 @@ function renderRedZoneMatchup(p){
   if(dRz.rz_pass_tds && nflDisp(dRz.rz_pass_tds)) kpis.push({ k: 'RZ pass TDs allowed', v: nflDisp(dRz.rz_pass_tds), s: nflRankTxt(dRz.rz_pass_tds) });
   const tdChance = rz.td_chance || rz.tdChance;
   if(nflHasNum(tdChance) || (tdChance && nflDisp(tdChance))) kpis.push({ k: 'TD chance', v: nflDisp(tdChance) || String(tdChance), s: 'posted' });
-  if(!kpis.length) return '';
+  const rs = nflRsPlayerTitle(p.slug, 'Red Zone Matchup');
+  if(!kpis.length && !rs) return '';
   return '<div class="nfl-card nfl-rs-card"><div class="nfl-card-head"><div class="nfl-card-title">Red Zone Matchup <small>' + esc(p.name) + ' vs ' + esc(p.opponent) + '</small></div></div>' +
-    '<div class="nfl-rs-kpis">' + kpis.map(x => '<div class="nfl-kpi"><div class="k">' + esc(x.k) + '</div><div class="v" style="font-size:16px">' + esc(x.v) + '</div><div class="s">' + esc(x.s || '') + '</div></div>').join('') + '</div></div>';
+    (kpis.length ? '<div class="nfl-rs-kpis">' + kpis.map(x => '<div class="nfl-kpi"><div class="k">' + esc(x.k) + '</div><div class="v" style="font-size:16px">' + esc(x.v) + '</div><div class="s">' + esc(x.s || '') + '</div></div>').join('') + '</div>' : '') +
+    nflRsTableInner(rs) + '</div>';
 }
 
 function trSideForTeam(team){
@@ -6089,19 +6118,57 @@ function renderRbRunGaps(p){
   const side = trSideForTeam(p.team);
   const gaps = side && Array.isArray(side.run_gaps) ? side.run_gaps : [];
   if(!gaps.length) return '';
-  return '<div class="nfl-card nfl-rs-card"><div class="nfl-card-head"><div class="nfl-card-title">Team Run Gaps <small>' + esc(p.team) + ' offense vs ' + esc(p.opponent) + ' run defense</small></div></div>' +
-    '<div class="nfl-rs-tblwrap"><table class="nfl-mini-tbl nfl-gap-mini"><thead><tr><th>Gap</th><th class="r">' + esc(p.team) + ' YPC</th><th class="r">' + esc(p.team) + ' att</th><th class="r">' + esc(p.opponent) + ' YPC allowed</th><th class="r">Def rank</th></tr></thead><tbody>' +
-    gaps.map(g => {
-      const off = g.off_ypc, def = g.def_ypc_allowed, att = g.off_att;
-      if(!nflDisp(off) && !nflDisp(def)) return '';
-      return '<tr><td><b>' + esc(g.label || g.short || g.gap) + '</b></td>' +
-        '<td class="r">' + esc(nflDisp(off) || '') + (nflRankTxt(off) ? ' <span class="nfl-rk-badge rk-na">' + esc(nflRankTxt(off)) + '</span>' : '') + '</td>' +
-        '<td class="r">' + esc(nflDisp(att) || '') + '</td>' +
-        '<td class="r"><b>' + esc(nflDisp(def) || '') + '</b></td>' +
-        '<td class="r">' + esc(nflRankTxt(def) || '') + '</td></tr>';
-    }).join('') +
-    '</tbody></table></div>' +
-    '<div class="nfl-rs-note">Team run-gap rates from Trenches. Defense ranks: 1 = fewest yards allowed.</div></div>';
+  const rs = nflRsPlayerTitle(p.slug, 'Run Gaps');
+  const rsRows = rs && Array.isArray(rs.rows) ? rs.rows : [];
+  const byGap = {};
+  rsRows.forEach(r => { if(r && r[0]) byGap[String(r[0])] = r; });
+  const merged = !!rsRows.length;
+  let html = '<div class="nfl-card nfl-rs-card"><div class="nfl-card-head"><div class="nfl-card-title">' + (merged ? 'Run Gaps' : 'Team Run Gaps') + ' <small>' + esc(p.team) + ' offense vs ' + esc(p.opponent) + ' run defense</small></div></div>';
+  if(!merged){
+    html += '<div class="nfl-rs-tblwrap"><table class="nfl-mini-tbl nfl-gap-mini"><thead><tr><th>Gap</th><th class="r">' + esc(p.team) + ' YPC</th><th class="r">' + esc(p.team) + ' att</th><th class="r">' + esc(p.opponent) + ' YPC allowed</th><th class="r">Def rank</th></tr></thead><tbody>' +
+      gaps.map(g => {
+        const off = g.off_ypc, def = g.def_ypc_allowed, att = g.off_att;
+        if(!nflDisp(off) && !nflDisp(def)) return '';
+        return '<tr><td><b>' + esc(g.label || g.short || g.gap) + '</b></td>' +
+          '<td class="r">' + esc(nflDisp(off) || '') + (nflRankTxt(off) ? ' <span class="nfl-rk-badge rk-na">' + esc(nflRankTxt(off)) + '</span>' : '') + '</td>' +
+          '<td class="r">' + esc(nflDisp(att) || '') + '</td>' +
+          '<td class="r"><b>' + esc(nflDisp(def) || '') + '</b></td>' +
+          '<td class="r">' + esc(nflRankTxt(def) || '') + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      '<div class="nfl-rs-note">Team run-gap rates from Trenches. Defense ranks: 1 = fewest yards allowed.</div></div>';
+    return html;
+  }
+  const cell = v => { const x = nflRsCell(v); return x === null ? '' : esc(x); };
+  html += '<div class="nfl-rs-tblwrap"><table class="nfl-mini-tbl nfl-gap-mini"><thead><tr><th>Gap</th><th class="r">Player carries</th><th class="r">Share of carries</th><th class="r">Player YPC</th><th class="r">Explosive runs (10+)</th><th class="r">' + esc(p.team) + ' YPC</th><th class="r">' + esc(p.team) + ' att</th><th class="r">' + esc(p.opponent) + ' YPC allowed</th><th class="r">Def rank</th></tr></thead><tbody>';
+  gaps.forEach(g => {
+    const lab = g.label || g.short || g.gap;
+    const off = g.off_ypc, def = g.def_ypc_allowed, att = g.off_att;
+    const rr = byGap[String(lab)] || [];
+    if(!nflDisp(off) && !nflDisp(def) && !rr.length) return;
+    html += '<tr><td><b>' + esc(lab) + '</b></td>' +
+      '<td class="r">' + cell(rr[1]) + '</td>' +
+      '<td class="r">' + cell(rr[2]) + '</td>' +
+      '<td class="r">' + cell(rr[3]) + '</td>' +
+      '<td class="r">' + cell(rr[4]) + '</td>' +
+      '<td class="r">' + esc(nflDisp(off) || '') + (nflRankTxt(off) ? ' <span class="nfl-rk-badge rk-na">' + esc(nflRankTxt(off)) + '</span>' : '') + '</td>' +
+      '<td class="r">' + esc(nflDisp(att) || '') + '</td>' +
+      '<td class="r"><b>' + esc(nflDisp(def) || '') + '</b></td>' +
+      '<td class="r">' + esc(nflRankTxt(def) || '') + '</td></tr>';
+  });
+  const tot = byGap['All carries with a recorded gap'];
+  if(tot){
+    html += '<tr><td><b>' + esc(tot[0]) + '</b></td>' +
+      '<td class="r">' + cell(tot[1]) + '</td>' +
+      '<td class="r">' + cell(tot[2]) + '</td>' +
+      '<td class="r">' + cell(tot[3]) + '</td>' +
+      '<td class="r">' + cell(tot[4]) + '</td>' +
+      '<td class="r"></td><td class="r"></td><td class="r"></td><td class="r"></td></tr>';
+  }
+  html += '</tbody></table></div>' +
+    '<div class="nfl-rs-note">Team run-gap rates from Trenches. Defense ranks: 1 = fewest yards allowed.</div>' +
+    (rs.note ? '<div class="nfl-rs-note">' + esc(rs.note) + '</div>' : '') + '</div>';
+  return html;
 }
 
 function nflGradeComponents(p, prop){
