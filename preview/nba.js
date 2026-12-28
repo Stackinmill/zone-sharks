@@ -716,6 +716,7 @@
     if (h === '#nba' && state.subtab === 'defensive') history.replaceState(null, '', '#nba/defensive');
     if (h === '#nba' && state.subtab === 'projections') history.replaceState(null, '', '#nba/projections');
     if (h === '#nba' && state.subtab === 'quarters') history.replaceState(null, '', '#nba/quarters');
+    if (h === '#nba' && state.subtab === 'trends') history.replaceState(null, '', '#nba/trends');
   }
 
   function parseSubHash(sub) {
@@ -731,6 +732,11 @@
     }
     if (clean === 'quarters') {
       state.subtab = 'quarters';
+      state.view = 'grid';
+      return;
+    }
+    if (clean === 'trends') {
+      state.subtab = 'trends';
       state.view = 'grid';
       return;
     }
@@ -771,7 +777,7 @@
     return '#nba/' + params.toString();
   }
   let projReturn = false;
-  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : (state.subtab === 'projections' ? '#nba/projections' : (state.subtab === 'quarters' ? '#nba/quarters' : '#nba')); }
+  function baseHash() { return state.subtab === 'defensive' ? '#nba/defensive' : (state.subtab === 'projections' ? '#nba/projections' : (state.subtab === 'quarters' ? '#nba/quarters' : (state.subtab === 'trends' ? '#nba/trends' : '#nba'))); }
 
   function openPlayer(slug, propType, side, customLine) {
     if (!state.data || !state.data.players[slug]) return;
@@ -798,9 +804,11 @@
       state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
       state.splits = [];
       state.todayOut = false;
+      state.similarOnly = false;
     } else if (prevSlug && prevSlug !== slug) {
       state.splits = [];
       state.todayOut = false;
+      state.similarOnly = false;
     }
     if (!wasOpen) {
       history.pushState({ zsNbaOverlay: 1 }, '', playerHash());
@@ -883,6 +891,8 @@
       Object.keys(TEAM_DATE_CACHE).forEach(k => { delete TEAM_DATE_CACHE[k]; });
       loadExtras();
       loadTracking();
+      loadNbaResearch();
+      loadNbaSimilar();
       state.fieldIdx = {};
       (d.log_fields || []).forEach((k, i) => { state.fieldIdx[k] = i; });
       state.booksByKey = {};
@@ -1530,6 +1540,26 @@
     svg += '<rect x="' + (W - padR + 3) + '" y="' + (ly - 9).toFixed(1) + '" width="42" height="18" rx="4" fill="#f59e0b"/>';
     svg += '<text x="' + (W - padR + 24) + '" y="' + (ly + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-size="10" font-weight="700">' + line + '</text>';
 
+    const ovPl = state.data && state.playerSlug ? state.data.players[state.playerSlug] : null;
+    const ovChoice = ovPl ? nbaActiveOverlay(ovPl) : null;
+    if (ovChoice) {
+      const ovVals = games.map(g => nbaOverlayValue(ovPl, g, ovChoice));
+      const ovNums = ovVals.filter(v => v != null && isFinite(v));
+      if (ovNums.length) {
+        const ovMax = Math.max.apply(null, ovNums.concat([1])) * 1.15;
+        const ovY = v => padT + plotH - (Math.max(0, v) / ovMax) * plotH;
+        let dPath = '';
+        ovVals.forEach((v, i) => {
+          if (v == null || !isFinite(v)) return;
+          const cx = padL + slot * i + slot / 2;
+          dPath += (dPath ? ' L ' : 'M ') + cx.toFixed(1) + ' ' + ovY(v).toFixed(1);
+          svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + ovY(v).toFixed(1) + '" r="2.4" fill="#c4b5fd"/>';
+        });
+        if (dPath) svg += '<path d="' + dPath + '" fill="none" stroke="#a78bfa" stroke-width="2"/>';
+        svg += '<text x="' + (padL + 4) + '" y="' + (padT + 10) + '" fill="#c4b5fd" font-size="9">' + esc(ovChoice.name) + '</text>';
+      }
+    }
+
     svg += '</svg>';
     const legend = (state.showDvp && anyRank)
       ? '<div class="zs-rank-legend"><b>R:#</b> = opponent\'s <u>current</u> 2026-27 season defensive rank vs ' + esc(pos) + ' (1 = allows the most, easiest for ' + (dvpKey === 'turnovers' ? 'turnovers' : 'overs') + '). It is today\'s rank, not the rank on that game\'s date.</div>'
@@ -1603,7 +1633,12 @@
 
     const rawLog = getLog(pl.slug);
     const filteredLog = applyMateFilter(applyQuickFilters(rawLog, state.filters), pl);
-    const winGames = getWindowGames(filteredLog, pl.opponent, state.window);
+    let winGames = getWindowGames(filteredLog, pl.opponent, state.window);
+    if (state.similarOnly) {
+      const fSim = state.fieldIdx;
+      const keys = new Set(nbaSimilarChartGames(pl).map(g => g[fSim.date] + '|' + g[fSim.opp]));
+      winGames = filteredLog.filter(g => keys.has(g[fSim.date] + '|' + g[fSim.opp]));
+    }
     const winStats = calcStats(winGames, propType, line, side);
 
     const f = state.fieldIdx;
@@ -1701,6 +1736,8 @@
       { id: 'min25', lbl: '25+ Min', on: state.filters.min25, n: countWith({ min25: true }) },
       { id: 's26Only', lbl: '2026-27', on: state.filters.s26Only, n: countWith({ s26Only: true }) },
     ];
+    const simN = nbaSimilarChartGames(pl).length;
+    if (simN) qchips.push({ id: 'similar', lbl: 'Similar', on: !!state.similarOnly, n: simN });
     let qfHtml = '<div class="nba-qfilters no-capture">';
     qchips.forEach(c => {
       qfHtml += '<button class="nba-qchip' + (c.on ? ' on' : '') + '" data-qchip="' + c.id + '">' + esc(c.lbl) + ' <span>' + c.n + '</span></button>';
@@ -1780,6 +1817,7 @@
       (ynMkt ? '' : '<button class="nba-mini-tog' + (state.showAvg ? ' on' : '') + '" id="nba-tog-avg">Avg ' + fmtNum(winStats.avg) + '</button>' +
       '<button class="nba-mini-tog' + (state.showDvp ? ' on' : '') + '" id="nba-tog-dvp">DvP</button>') +
       '</div></div>' +
+      renderNbaOverlayToggles(pl) +
       '<div class="nba-svg-wrap" id="nba-chart-svg">' + svgHtml + '</div>' +
       stripHtml +
       altHtml +
@@ -2695,13 +2733,13 @@
   function renderSideTabs(pl, overviewHtml) {
     const tab = state.sideTab || 'overview';
     let body = overviewHtml;
-    if (tab === 'playtypes') body = renderPlayTypes(pl);
+    if (tab === 'playtypes') body = renderPlayTypes(pl) + renderNbaRsPlayer(pl, 'nba-player-playtypes') + nbaRsForTeam(pl.opponent, 'nba-player-playtypes').map(renderNbaRsSection).join('');
     else if (tab === 'shotzones') body = renderShotZones(pl);
     else if (tab === 'drives') body = renderDrives(pl);
     else if (tab === 'opportunity') body = renderOpportunity(pl);
     else if (tab === 'clutch') body = renderClutch(pl);
     else if (tab === 'minutes') body = renderMinutes(pl);
-    else if (tab === 'wowy') body = renderWowy(pl);
+    else if (tab === 'wowy') body = renderWowy(pl) + nbaOnOffCard(pl) + renderNbaRsPlayer(pl, 'nba-player-withwithout') + nbaRsForTeam(pl.team, 'nba-player-withwithout').map(renderNbaRsSection).join('');
     const strip = '<div class="nba-side-tabs no-capture" role="tablist" aria-label="Player stat groups">' +
       SIDE_TABS.map(([k, l]) => '<button type="button" role="tab" data-nba-side-tab="' + k + '" aria-selected="' + (tab === k ? 'true' : 'false') + '" class="' + (tab === k ? 'on' : '') + '">' + esc(l) + '</button>').join('') +
       '</div>';
@@ -2877,7 +2915,15 @@
       '<button data-logcard-tab="books" class="' + (state.logCardTab === 'books' ? 'on' : '') + '">Books</button>' +
       '</div></div>' + logCardBody + '</div>';
 
-    return renderSideTabs(pl, '<div class="nba-side-stack">' + dvpCard + splitCard + logCard + '</div>');
+    const overviewHtml = '<div class="nba-side-stack">' + dvpCard + splitCard + logCard +
+      renderNbaSimilar(pl, propType, line, side) +
+      renderNbaRsPlayer(pl, 'nba-player-overview') +
+      renderNbaRsPlayer(pl, 'nba-player-matchup') +
+      nbaRsForTeam(pl.team, 'nba-player-overview').map(renderNbaRsSection).join('') +
+      nbaRsForTeam(pl.opponent, 'nba-player-overview').map(renderNbaRsSection).join('') +
+      nbaRsForTeam(pl.opponent, 'nba-player-matchup').map(renderNbaRsSection).join('') +
+      '</div>';
+    return renderSideTabs(pl, overviewHtml);
   }
 
   /* ===================== DEFENSIVE MATCHUPS HEATMAP ===================== */
@@ -3696,6 +3742,8 @@
       bodyHtml = renderQuarters();
     } else if (state.subtab === 'defensive') {
       bodyHtml = renderDefensiveMatchups();
+    } else if (state.subtab === 'trends') {
+      bodyHtml = renderNbaTrends();
     } else {
       bodyHtml = renderPropsGrid();
     }
@@ -3717,6 +3765,7 @@
       '<button data-subtab="defensive" class="' + (state.subtab === 'defensive' ? 'on' : '') + '">Defensive Matchups</button>' +
       '<button data-subtab="projections" class="' + (state.subtab === 'projections' ? 'on' : '') + '">Projections</button>' +
       '<button data-subtab="quarters" class="' + (state.subtab === 'quarters' ? 'on' : '') + '">Every Quarter</button>' +
+      '<button data-subtab="trends" class="' + (state.subtab === 'trends' ? 'on' : '') + '">Trends</button>' +
       '</div>' +
       '<div class="nba-slate-meta">' +
       '<span class="nba-pill-meta">Slate: <b>' + esc(d.date || '') + '</b></span>' +
@@ -3735,6 +3784,7 @@
     document.body.classList.toggle('zs-ov-lock', !!overlayOpen);
     bindInteractive();
     if (state.subtab === 'quarters') bindQuarters();
+    if (state.subtab === 'trends') bindNbaResearch();
     afterRenderMotion();
     if (window.ZS_PROJ) {
       if (state.subtab === 'projections') window.ZS_PROJ.mount('nba');
@@ -3911,7 +3961,7 @@
     const subBtn = t.closest('[data-subtab]');
     if (subBtn) {
       state.subtab = subBtn.dataset.subtab;
-      if (state.subtab === 'props' || state.subtab === 'projections' || state.subtab === 'quarters') state.view = 'grid';
+      if (state.subtab === 'props' || state.subtab === 'projections' || state.subtab === 'quarters' || state.subtab === 'trends') state.view = 'grid';
       updateHash();
       render();
       return;
@@ -4108,12 +4158,20 @@
     // Chart overlay toggles
     if (t.closest('#nba-tog-avg')) { state.showAvg = !state.showAvg; render(); return; }
     if (t.closest('#nba-tog-dvp')) { state.showDvp = !state.showDvp; render(); return; }
+    const ovlBtn = t.closest('[data-nba-ovl]');
+    if (ovlBtn) { state.chartOverlay = ovlBtn.dataset.nbaOvl || null; render(); return; }
 
     // Quick filter chips
     const qchip = t.closest('[data-qchip]');
     if (qchip) {
       const id = qchip.dataset.qchip;
+      if (id === 'similar') {
+        state.similarOnly = !state.similarOnly;
+        render();
+        return;
+      }
       if (id === 'reset') {
+        state.similarOnly = false;
         state.filters = { venue: null, rest: null, result: null, min25: false, s26Only: false };
       } else if (id.startsWith('venue:')) {
         const v = id.split(':')[1];
@@ -4432,4 +4490,367 @@
       zglOpen(slug, g);
     });
   })();
+
+  /* ==========================================================================
+     NBA research features — pace, play-type defense, style, lineups, overlays,
+     trends, similar matchups. Finished research JSON only; no scoring model.
+     ========================================================================== */
+  state.research = null;
+  state.researchLoading = false;
+  state.similar = null;
+  state.similarLoading = false;
+  state.similarOnly = false;
+  state.chartOverlay = null;
+  state.trSit = 'tonight';
+  state.trMinHit = 70;
+  state.trQ = '';
+  state.trTeam = 'ALL';
+
+  function nbaSlateDate() {
+    return (state.data && state.data.date) || '2026-12-28';
+  }
+  async function loadNbaResearch() {
+    if (state.research || state.researchLoading) return;
+    state.researchLoading = true;
+    try {
+      const r = await fetch('./nba_research.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.research = await r.json();
+    } catch (e) {
+      state.research = { date: '', sections: [] };
+    } finally {
+      state.researchLoading = false;
+      if (state.data) render();
+    }
+  }
+  async function loadNbaSimilar() {
+    if (state.similar || state.similarLoading) return;
+    state.similarLoading = true;
+    try {
+      const r = await fetch('./nba_similar.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      state.similar = await r.json();
+    } catch (e) {
+      state.similar = { date: '', players: {} };
+    } finally {
+      state.similarLoading = false;
+      if (state.data) render();
+    }
+  }
+  function nbaRsSections() {
+    return (state.research && Array.isArray(state.research.sections)) ? state.research.sections : [];
+  }
+  function nbaRsCell(v) { return (v === null || v === undefined || v === '') ? null : v; }
+  function nbaRsRowHasData(row) {
+    if (!Array.isArray(row) || !row.length) return false;
+    return row.slice(1).some(c => nbaRsCell(c) !== null) || (row.length === 1 && nbaRsCell(row[0]) !== null);
+  }
+  function nbaRsSectionHasData(sec) {
+    if (!sec) return false;
+    const rows = Array.isArray(sec.rows) ? sec.rows.filter(nbaRsRowHasData) : [];
+    const chart = sec.chart && Array.isArray(sec.chart.series) && sec.chart.series.some(s => s && Array.isArray(s.points) && s.points.length);
+    return rows.length > 0 || !!chart;
+  }
+  function nbaRsPlacement(sec) {
+    const p = String((sec && sec.placement) || '');
+    const known = ['nba-player-overview', 'nba-player-playtypes', 'nba-player-withwithout', 'nba-player-matchup'];
+    return known.indexOf(p) >= 0 ? p : 'nba-player-overview';
+  }
+  function nbaRsForPlayer(slug, placement) {
+    return nbaRsSections().filter(sec => {
+      if (!nbaRsSectionHasData(sec)) return false;
+      if (nbaRsPlacement(sec) !== placement) return false;
+      const players = Array.isArray(sec.players) ? sec.players : [];
+      return players.indexOf(slug) >= 0;
+    });
+  }
+  function nbaRsLeague(placement) {
+    return nbaRsSections().filter(sec => {
+      if (!nbaRsSectionHasData(sec)) return false;
+      if (nbaRsPlacement(sec) !== placement) return false;
+      const players = Array.isArray(sec.players) ? sec.players : [];
+      return !players.length;
+    });
+  }
+  function nbaRsForTeam(team, placement) {
+    return nbaRsLeague(placement).filter(sec => !sec.team || sec.team === team);
+  }
+  function renderNbaRsSection(sec) {
+    if (!nbaRsSectionHasData(sec)) return '';
+    const cols = Array.isArray(sec.columns) && sec.columns.length ? sec.columns : ['Stat', 'Value'];
+    const rows = (sec.rows || []).filter(nbaRsRowHasData);
+    let html = '<div class="nba-card nba-rs-card">' + xHead(sec.title || sec.id || 'Research', sec.team || '') ;
+    if (rows.length) {
+      html += '<div class="nba-rs-tblwrap"><table class="nba-mini nba-x-tbl"><thead><tr>' +
+        cols.map((c, i) => '<th' + (i ? '' : ' class="l"') + '>' + esc(c) + '</th>').join('') +
+        '</tr></thead><tbody>' +
+        rows.map(row => '<tr>' + cols.map((_, i) => {
+          const v = nbaRsCell(row[i]);
+          if (v === null) return '<td' + (i ? '' : ' class="l"') + '></td>';
+          return '<td' + (i ? '' : ' class="l"') + '>' + (i ? '<b>' : '') + esc(v) + (i ? '</b>' : '') + '</td>';
+        }).join('') + '</tr>').join('') +
+        '</tbody></table></div>';
+    }
+    if (sec.note) html += '<div class="nba-rs-note">' + esc(sec.note) + '</div>';
+    html += '</div>';
+    return html;
+  }
+  function renderNbaRsPlayer(pl, placement) {
+    return nbaRsForPlayer(pl.slug, placement).map(renderNbaRsSection).join('');
+  }
+
+  function nbaSimilarPack(pl) {
+    if (!state.similar || !pl) return null;
+    if (state.similar.date && nbaSlateDate() && state.similar.date !== nbaSlateDate()) return null;
+    const pack = state.similar.players && state.similar.players[pl.slug];
+    if (!pack || !Array.isArray(pack.games) || !pack.games.length) return null;
+    if (pack.opponent && pl.opponent && String(pack.opponent).toUpperCase() !== String(pl.opponent).toUpperCase()) return null;
+    return pack;
+  }
+  const NBA_SIM_STAT = {
+    points: 'player_points', pts: 'player_points', rebounds: 'player_rebounds', reb: 'player_rebounds',
+    assists: 'player_assists', ast: 'player_assists', threes: 'player_threes', tpm: 'player_threes',
+    steals: 'player_steals', blocks: 'player_blocks', turnovers: 'player_turnovers',
+    pra: 'player_points_rebounds_assists', pts_reb_ast: 'player_points_rebounds_assists',
+    pts_reb: 'player_points_rebounds', pts_ast: 'player_points_assists', reb_ast: 'player_rebounds_assists',
+    minutes: 'minutes', min: 'minutes'
+  };
+  function nbaFindLogGame(pl, date, opp) {
+    const f = state.fieldIdx;
+    const d = String(date || '');
+    const o = String(opp || '').toUpperCase();
+    return getLog(pl.slug).find(g => String(g[f.date]) === d && String(g[f.opp] || '').toUpperCase() === o) || null;
+  }
+  function nbaSimStatFromFallback(stats, market) {
+    if (!stats || typeof stats !== 'object') return null;
+    if (stats[market] != null && stats[market] !== '') return Number(stats[market]);
+    const keys = Object.keys(stats);
+    for (let i = 0; i < keys.length; i++) {
+      const mapped = NBA_SIM_STAT[keys[i]] || keys[i];
+      if (mapped === market && stats[keys[i]] != null && stats[keys[i]] !== '') return Number(stats[keys[i]]);
+    }
+    return null;
+  }
+  function nbaSimilarResolved(pl, market) {
+    const pack = nbaSimilarPack(pl);
+    if (!pack) return [];
+    return pack.games.map(g => {
+      const log = nbaFindLogGame(pl, g.date, g.opponent);
+      let val = log ? statVal(log, market) : null;
+      if (val == null) val = nbaSimStatFromFallback(g.stats, market);
+      return { date: g.date, opponent: g.opponent, reason: g.reason || '', log: log, value: (val != null && isFinite(Number(val))) ? Number(val) : null };
+    });
+  }
+  function nbaSimilarChartGames(pl) {
+    return nbaSimilarResolved(pl, state.propType).map(x => x.log).filter(Boolean);
+  }
+  function renderNbaSimilar(pl, propType, line, side) {
+    loadNbaSimilar();
+    const pack = nbaSimilarPack(pl);
+    if (!pack) return '';
+    const rows = nbaSimilarResolved(pl, propType);
+    const valued = rows.filter(r => r.value != null);
+    let hits = 0, n = 0, sum = 0;
+    valued.forEach(r => {
+      sum += r.value;
+      if (line != null && Math.abs(r.value - line) < 1e-9) return;
+      n++;
+      if (line != null && ((side === 'u' && r.value < line) || (side !== 'u' && r.value > line))) hits++;
+    });
+    const simAvg = valued.length ? sum / valued.length : null;
+    const simPct = n ? (100 * hits / n) : null;
+    const seasonGames = sliceGames(getLog(pl.slug), pl.opponent).s26;
+    const season = calcStats(seasonGames, propType, line, side);
+    const traits = Array.isArray(pack.traits) ? pack.traits.filter(Boolean) : [];
+    let html = '<div class="nba-card nba-rs-card">' + xHead('Similar Matchups', pl.name + ' vs defenses like ' + pl.opponent + ' · ' + rows.length + ' game' + (rows.length === 1 ? '' : 's'));
+    if (traits.length) html += '<div class="nba-sim-traits">' + traits.map(t => '<span>' + esc(t) + '</span>').join('') + '</div>';
+    html += '<div class="nba-sim-kpis">' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Similar avg</div><div class="nba-dvp-val">' + (simAvg != null ? fmtNum(simAvg) : '') + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Similar hit</div><div class="nba-dvp-val">' + (simPct != null ? Math.round(simPct) + '%' : '') + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Season avg</div><div class="nba-dvp-val">' + (season.avg != null ? fmtNum(season.avg) : '') + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Season hit</div><div class="nba-dvp-val">' + (season.pct != null ? season.pct + '%' : '') + '</div></div>' +
+      '</div>';
+    html += '<div class="nba-rs-tblwrap"><table class="nba-mini"><thead><tr><th>Date</th><th>Opp</th><th>Why similar</th><th>' + esc(propLabel(propType)) + '</th></tr></thead><tbody>' +
+      rows.map(r => {
+        let cls = '';
+        if (r.value != null && line != null) {
+          if (Math.abs(r.value - line) < 1e-9) cls = 'push';
+          else {
+            const over = r.value > line;
+            cls = ((side === 'u' && !over) || (side !== 'u' && over)) ? 'over' : 'under';
+          }
+        }
+        return '<tr><td>' + esc(r.date || '') + '</td><td><b>' + esc(r.opponent || '') + '</b></td><td>' + esc(r.reason || '') + '</td>' +
+          '<td class="nba-sim-hit ' + cls + '">' + (r.value != null ? fmtNum(r.value) : '') + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>' +
+      '<div class="nba-rs-note">Green / red = over / under today\'s line. Push is neutral. The Similar chart filter does not change The Reef.</div></div>';
+    return html;
+  }
+
+  function nbaOverlayChoices(pl) {
+    const out = [{ id: 'minutes', name: 'Minutes', unit: '' }];
+    const pts = { id: 'player_points', name: 'Points', unit: '' };
+    if (state.propType !== 'player_points') out.push(pts);
+    const seen = { minutes: true, 'player_points': state.propType === 'player_points' };
+    nbaRsSections().forEach(sec => {
+      const players = Array.isArray(sec.players) ? sec.players : [];
+      if (players.length && players.indexOf(pl.slug) < 0) return;
+      const series = sec.chart && Array.isArray(sec.chart.series) ? sec.chart.series : [];
+      series.forEach((s, i) => {
+        if (!s || !s.name || !Array.isArray(s.points) || !s.points.length) return;
+        const key = String(s.name).toLowerCase();
+        if (key === 'minutes' || (key === 'points' && state.propType === 'player_points')) return;
+        out.push({ id: 'rs:' + (sec.id || 'chart') + ':' + i, name: s.name, unit: s.unit || '', series: s });
+      });
+    });
+    return out;
+  }
+  function nbaOverlayValue(pl, game, choice) {
+    if (!choice) return null;
+    const f = state.fieldIdx;
+    if (choice.id === 'minutes') return game[f.minutes] != null ? Number(game[f.minutes]) : null;
+    if (choice.id === 'player_points') return game[f.player_points] != null ? Number(game[f.player_points]) : null;
+    if (choice.series) {
+      const d = String(game[f.date] || '');
+      const hit = (choice.series.points || []).find(pt => String(pt.date) === d);
+      return hit && hit.value != null && isFinite(Number(hit.value)) ? Number(hit.value) : null;
+    }
+    return null;
+  }
+  function renderNbaOverlayToggles(pl) {
+    const choices = nbaOverlayChoices(pl);
+    if (!choices.length) return '';
+    return '<div class="nba-ovl-row no-capture" role="group" aria-label="Chart overlays">' +
+      '<button type="button" data-nba-ovl="" class="' + (!state.chartOverlay ? 'on' : '') + '">No overlay</button>' +
+      choices.map(c => '<button type="button" data-nba-ovl="' + esc(c.id) + '" class="' + (state.chartOverlay === c.id ? 'on' : '') + '">' + esc(c.name) + (c.unit && String(c.name).toLowerCase().indexOf(String(c.unit).toLowerCase()) < 0 ? ' (' + esc(c.unit) + ')' : '') + '</button>').join('') +
+      '</div>';
+  }
+  function nbaActiveOverlay(pl) {
+    if (!state.chartOverlay) return null;
+    return nbaOverlayChoices(pl).find(c => c.id === state.chartOverlay) || null;
+  }
+
+  function nbaOnOffCard(pl) {
+    const f = state.fieldIdx;
+    const log = getLog(pl.slug).filter(g => g[f.season] === 2026);
+    if (!log.length) return '';
+    let w = 0, l = 0, pts = 0, opp = 0;
+    log.forEach(g => {
+      if (g[f.win] === 1) w++; else l++;
+      pts += Number(g[f.team_score]) || 0;
+      opp += Number(g[f.opp_score]) || 0;
+    });
+    const n = log.length;
+    return '<div class="nba-card nba-rs-card">' + xHead('Team results in his games', pl.team + ' · 2026-27 · ' + n + ' games') +
+      '<div class="nba-rs-kpis">' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Record</div><div class="nba-dvp-val">' + w + '-' + l + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Team PPG</div><div class="nba-dvp-val">' + fmtNum(pts / n) + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Opp PPG</div><div class="nba-dvp-val">' + fmtNum(opp / n) + '</div></div>' +
+      '<div class="nba-dvp-box"><div class="nba-dvp-stat">Net</div><div class="nba-dvp-val">' + ((pts - opp) / n >= 0 ? '+' : '') + fmtNum((pts - opp) / n) + '</div></div>' +
+      '</div>' +
+      '<div class="nba-rs-note">Team record and scoring in games this player logged. Combination and on/off lineups appear here when posted.</div></div>';
+  }
+
+  function nbaTrendRows() {
+    const d = state.data;
+    if (!d) return [];
+    const f = state.fieldIdx;
+    const sit = state.trSit || 'tonight';
+    const minHit = Number(state.trMinHit) || 70;
+    const rows = [];
+    Object.values(d.players || {}).forEach(pl => {
+      if (state.trTeam !== 'ALL' && pl.team !== state.trTeam) return;
+      if (state.trQ) {
+        const q = state.trQ.toLowerCase();
+        if (!(pl.name + ' ' + pl.team).toLowerCase().includes(q)) return;
+      }
+      const log = getLog(pl.slug);
+      if (!log.length) return;
+      Object.keys(pl.markets || {}).forEach(mKey => {
+        if (!CORE_SET.has(mKey)) return;
+        const mk = pl.markets[mKey];
+        if (!mk || mk.line == null) return;
+        if (state.trQ) {
+          const q = state.trQ.toLowerCase();
+          const lbl = (mk.label || mKey);
+          if (!(pl.name + ' ' + pl.team + ' ' + lbl).toLowerCase().includes(q) && !(pl.name + ' ' + pl.team).toLowerCase().includes(q)) return;
+        }
+        let games = [];
+        let minN = 6;
+        let sitLbl = '';
+        if (sit === 'tonight') {
+          games = log.filter(g => pl.home ? g[f.home] === 1 : g[f.home] !== 1);
+          minN = 6;
+          sitLbl = pl.home ? 'Home' : 'Away';
+        } else if (sit === 'h2h') {
+          games = log.filter(g => g[f.opp] === pl.opponent);
+          minN = 2;
+          sitLbl = 'H2H vs ' + pl.opponent;
+        } else if (sit === 'l10') {
+          games = log.slice(-10);
+          minN = 8;
+          sitLbl = 'Last 10';
+        } else if (sit === 'season') {
+          games = log.filter(g => g[f.season] === 2026);
+          minN = 8;
+          sitLbl = '2026-27';
+        } else if (sit === 'out') {
+          const outs = nbaOutSlugs(pl).filter(o => o.kind === 'tm');
+          if (!outs.length) return;
+          games = applySplits(log, pl, outs.map(o => ({ slug: o.slug, mode: 'without', kind: 'tm' })));
+          minN = 3;
+          sitLbl = 'Without ' + outs.map(o => o.name).join(', ');
+        }
+        const st = calcStats(games, mKey, mk.line, 'o');
+        if (!st.total || st.total < minN || st.pct == null) return;
+        if (st.pct + 1e-9 < minHit) return;
+        rows.push({ slug: pl.slug, name: pl.name, team: pl.team, opp: pl.opponent, home: pl.home, market: mKey, label: mk.label || mKey, line: mk.line, sit: sitLbl, hits: st.hits, total: st.total, pct: st.pct, avg: st.avg });
+      });
+    });
+    rows.sort((a, b) => b.pct - a.pct || b.total - a.total || a.name.localeCompare(b.name));
+    return rows;
+  }
+  function renderNbaTrends() {
+    loadNbaResearch();
+    const rows = nbaTrendRows();
+    const sits = [['tonight', 'Tonight (H/A)'], ['h2h', 'Head-to-head'], ['l10', 'Last 10'], ['season', 'Season'], ['out', 'Key teammate out']];
+    const teams = Array.from(new Set(Object.values(state.data.players || {}).map(p => p.team))).sort();
+    let html = '<div class="nba-card"><div class="nba-side-card-head"><div class="nba-side-card-title">Slate Trends <small class="nba-x-sub">Overs that keep hitting in tonight\'s situation</small></div></div>' +
+      '<div class="nba-tr-controls">' +
+      sits.map(([k, l]) => '<button type="button" class="nba-qchip' + (state.trSit === k ? ' on' : '') + '" data-nba-tr-sit="' + k + '">' + l + '</button>').join('') +
+      [['60', '≥ 60%'], ['70', '≥ 70%'], ['80', '≥ 80%']].map(([k, l]) => '<button type="button" class="nba-qchip' + (String(state.trMinHit) === k ? ' on' : '') + '" data-nba-tr-min="' + k + '">' + l + '</button>').join('') +
+      '<button type="button" class="nba-qchip' + (state.trTeam === 'ALL' ? ' on' : '') + '" data-nba-tr-team="ALL">All Teams</button>' +
+      teams.map(t => '<button type="button" class="nba-qchip' + (state.trTeam === t ? ' on' : '') + '" data-nba-tr-team="' + t + '">' + t + '</button>').join('') +
+      '<input id="nba-tr-q" type="search" placeholder="Search player or market..." value="' + esc(state.trQ) + '" style="min-width:180px;background:var(--zs-nba-surface);border:1px solid var(--zs-nba-border2);border-radius:8px;padding:6px 10px;">' +
+      '<span class="nba-count"><b>' + rows.length + '</b> props · min sample H/A 6 · H2H 2 · L10 8 · season 8 · teammate out 3</span>' +
+      '</div>' +
+      '<div class="nba-table-wrap"><table class="nba-tbl nba-tr-table"><thead><tr><th class="l">Player</th><th>Market</th><th>Line</th><th>Situation</th><th>Hit rate</th><th>Avg</th></tr></thead><tbody>';
+    if (!rows.length) html += '<tr><td colspan="6"><div class="nba-empty">No props meet this situation and sample minimum.</div></td></tr>';
+    rows.forEach(r => {
+      html += '<tr data-open-player="' + esc(r.slug) + '" data-open-prop="' + esc(r.market) + '" data-open-line="' + r.line + '">' +
+        '<td class="l"><div class="nba-pl-name">' + esc(r.name) + '</div><div class="nba-pl-sub"><b>' + esc(r.team) + '</b> ' + (r.home ? 'vs ' : '@ ') + esc(r.opp) + '</div></td>' +
+        '<td>' + esc(r.label) + '</td><td>o' + r.line + '</td><td>' + esc(r.sit) + '</td>' +
+        '<td><b>' + r.pct + '%</b> <span style="color:var(--zs-nba-dim)">' + r.hits + '/' + r.total + '</span></td>' +
+        '<td>' + fmtNum(r.avg) + '</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+    html += nbaRsLeague('nba-player-overview').concat(nbaRsLeague('nba-player-matchup')).map(renderNbaRsSection).join('');
+    return html;
+  }
+
+  function bindNbaResearch() {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('[data-nba-tr-sit]').forEach(b => b.addEventListener('click', () => { state.trSit = b.dataset.nbaTrSit; render(); }));
+    rootEl.querySelectorAll('[data-nba-tr-min]').forEach(b => b.addEventListener('click', () => { state.trMinHit = Number(b.dataset.nbaTrMin); render(); }));
+    rootEl.querySelectorAll('[data-nba-tr-team]').forEach(b => b.addEventListener('click', () => { state.trTeam = b.dataset.nbaTrTeam; render(); }));
+    const tq = rootEl.querySelector('#nba-tr-q');
+    if (tq) tq.addEventListener('input', () => {
+      state.trQ = tq.value;
+      render();
+      const n = document.getElementById('nba-tr-q');
+      if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    });
+  }
+
 })();

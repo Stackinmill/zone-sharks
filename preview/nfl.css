@@ -2781,3 +2781,37 @@ button.zs-applies:not(.on)::after {
   .wx-base-count { margin-left: 0; }
 }
 .wx-sf-results[hidden] { display: none; }
+
+/* ===== Research features: explosive, red zone, trends, run gaps, grade ===== */
+.nfl-rs-card { margin-top: 10px; }
+.nfl-rs-note { font-size: 11.5px; color: var(--zs-dim); margin: 8px 0 0; line-height: 1.45; }
+.nfl-rs-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.nfl-rs-tblwrap { overflow-x: auto; }
+.nfl-grade-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 0; }
+.nfl-grade-cell { background: var(--zs-surf2); border: 1px solid var(--zs-bdr); border-radius: 10px; padding: 8px 10px; }
+.nfl-grade-cell .k { font-size: 10px; letter-spacing: .6px; text-transform: uppercase; color: var(--zs-faint); }
+.nfl-grade-cell .v { font-family: var(--zs-font-num); font-size: 20px; font-weight: 700; margin-top: 2px; }
+.nfl-tr-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.nfl-tr-controls .nfl-seg { flex-wrap: wrap; max-width: 100%; }
+.nfl-tr-controls .nfl-count { white-space: normal; max-width: 100%; }
+.nfl-tr-table td.nfl-tr-hit { font-weight: 700; }
+.nfl-tr-table tr { cursor: pointer; }
+.nfl-gap-mini td, .nfl-gap-mini th { font-size: 11.5px; }
+.nfl-sim-traits { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.nfl-sim-traits span { border: 1px solid var(--zs-bdr2); background: var(--zs-surf2); border-radius: 999px; padding: 3px 9px; font-size: 11px; color: var(--zs-dim); }
+.nfl-sim-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.nfl-sim-hit { font-weight: 700; }
+.nfl-sim-hit.over { color: var(--zs-green-hi); }
+.nfl-sim-hit.under { color: var(--zs-red-hi); }
+.nfl-sim-hit.push { color: var(--zs-amber-hi); }
+.nfl-sim-toggle.on { border-color: var(--zs-accent); color: var(--zs-accent); }
+@media (max-width: 760px) {
+  .nfl-sim-kpis { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .nfl-rs-kpis, .nfl-grade-row { grid-template-columns: 1fr 1fr; }
+  .nfl-tr-controls { gap: 6px; }
+  .nfl-tr-controls .nfl-seg { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .nfl-tr-controls .nfl-seg::-webkit-scrollbar { display: none; }
+  .nfl-tr-controls .nfl-seg button { flex: 0 0 auto; }
+}

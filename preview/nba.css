@@ -1375,3 +1375,35 @@ select.nba-eq-select option { background-color: #0f172a; color: #e2e8f0; }
 }
 #nba-chart-svg .nba-bar-g.zs-gl-bar:active .nba-bar { opacity: .75; }
 .nbab-back { z-index: 1400; }
+
+/* ===== Research features: pace, play-type D, style, lineups, overlays, trends ===== */
+.nba-rs-card { margin-top: 10px; }
+.nba-rs-note { font-size: 11.5px; color: var(--zs-nba-dim); margin: 8px 0 0; line-height: 1.45; }
+.nba-rs-kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.nba-rs-tblwrap { overflow-x: auto; }
+.nba-ovl-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.nba-ovl-row button { border: 1px solid var(--zs-nba-border2); background: var(--zs-nba-surface); color: var(--zs-nba-dim); border-radius: 999px; padding: 5px 10px; font-size: 11.5px; cursor: pointer; }
+.nba-ovl-row button.on { border-color: var(--zs-nba-accent); color: var(--zs-nba-accent); background: var(--zs-nba-accent-dim); }
+.nba-tr-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.nba-tr-table tr { cursor: pointer; }
+.nba-tr-controls { max-width: 100%; }
+.nba-tr-table .nba-pl-name { font-weight: 700; }
+@media (max-width: 760px) {
+  .nba-tr-controls { flex-wrap: wrap; overflow-x: visible; }
+  .nba-tr-controls .nba-qchip { flex: 0 0 auto; }
+}
+.nba-lineup-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.nba-sim-traits { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.nba-sim-traits span { border: 1px solid var(--zs-nba-border2); background: var(--zs-nba-surface2); border-radius: 999px; padding: 3px 9px; font-size: 11px; color: var(--zs-nba-dim); }
+.nba-sim-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.nba-sim-hit { font-weight: 700; }
+.nba-sim-hit.over { color: #4ade80; }
+.nba-sim-hit.under { color: #f87171; }
+.nba-sim-hit.push { color: #fbbf24; }
+@media (max-width: 760px) {
+  .nba-sim-kpis { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .nba-rs-kpis { grid-template-columns: 1fr; }
+  .nba-subnav { overflow-x: auto; max-width: 100%; }
+}
