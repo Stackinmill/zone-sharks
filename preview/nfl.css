@@ -2815,3 +2815,12 @@ button.zs-applies:not(.on)::after {
   .nfl-tr-controls .nfl-seg::-webkit-scrollbar { display: none; }
   .nfl-tr-controls .nfl-seg button { flex: 0 0 auto; }
 }
+
+/* Preview V1: opponent receiving TDs allowed by alignment, shown in gold next to player receiving TDs */
+.nfl-rs-gold { color: #facc15 !important; font-weight: 800; }
+.nfl-mini-tbl th.nfl-rs-goldcol, .nfl-mini-tbl td.nfl-rs-goldcol { white-space: nowrap; }
+.nfl-mini-tbl th.nfl-rs-goldcol { white-space: normal; min-width: 52px; }
+@media (max-width: 480px) {
+  .nfl-rs-card .nfl-mini-tbl th, .nfl-rs-card .nfl-mini-tbl td { padding-left: 3px; padding-right: 3px; }
+  .nfl-rs-card .nfl-mini-tbl { font-size: 11px; }
+}

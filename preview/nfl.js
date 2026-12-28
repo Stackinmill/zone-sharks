@@ -5996,17 +5996,26 @@ function renderNflRsSection(sec){
   if(!nflRsSectionHasData(sec)) return '';
   const cols = Array.isArray(sec.columns) && sec.columns.length ? sec.columns : ['Stat', 'Value'];
   const rows = (sec.rows || []).filter(nflRsRowHasData);
+  const goldCols = Array.isArray(sec.goldColumns) ? sec.goldColumns : [];
   let html = '<div class="nfl-card nfl-rs-card">' +
     '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(sec.title || sec.id || 'Research') +
     (sec.team ? ' <small>' + esc(sec.team) + '</small>' : '') + '</div></div>';
   if(rows.length){
     html += '<div class="nfl-rs-tblwrap"><table class="nfl-mini-tbl"><thead><tr>' +
-      cols.map((c, i) => '<th' + (i ? ' class="r"' : '') + '>' + esc(c) + '</th>').join('') +
+      cols.map((c, i) => {
+        const gold = goldCols.indexOf(i) >= 0;
+        const cls = (i ? 'r' : '') + (gold ? ' nfl-rs-goldcol nfl-rs-gold' : '');
+        return '<th' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') + '>' + esc(c) + '</th>';
+      }).join('') +
       '</tr></thead><tbody>' +
       rows.map(row => '<tr>' + cols.map((_, i) => {
         const v = nflRsCell(row[i]);
-        if(v === null) return '<td' + (i ? ' class="r"' : '') + '></td>';
-        return '<td' + (i ? ' class="r"' : '') + '>' + (i ? '<b>' : '') + esc(v) + (i ? '</b>' : '') + '</td>';
+        const gold = goldCols.indexOf(i) >= 0;
+        const cls = (i ? 'r' : '') + (gold ? ' nfl-rs-goldcol' : '');
+        const attr = cls.trim() ? ' class="' + cls.trim() + '"' : '';
+        if(v === null) return '<td' + attr + '></td>';
+        if(gold) return '<td' + attr + '><b class="nfl-rs-gold">' + esc(v) + '</b></td>';
+        return '<td' + attr + '>' + (i ? '<b>' : '') + esc(v) + (i ? '</b>' : '') + '</td>';
       }).join('') + '</tr>').join('') +
       '</tbody></table></div>';
   }
