@@ -6014,7 +6014,12 @@ function renderNflRsSection(sec){
         const cls = (i ? 'r' : '') + (gold ? ' nfl-rs-goldcol' : '');
         const attr = cls.trim() ? ' class="' + cls.trim() + '"' : '';
         if(v === null) return '<td' + attr + '></td>';
-        if(gold) return '<td' + attr + '><b class="nfl-rs-gold">' + esc(v) + '</b></td>';
+        if(gold) {
+          const parts = String(v).split('\n');
+          const goldHtml = '<b class="nfl-rs-gold">' + esc(parts[0]) + '</b>' +
+            (parts.length > 1 ? '<span class="nfl-rs-gold nfl-rs-gold-lbl">' + parts.slice(1).map(esc).join(' ') + '</span>' : '');
+          return '<td' + attr + '>' + goldHtml + '</td>';
+        }
         return '<td' + attr + '>' + (i ? '<b>' : '') + esc(v) + (i ? '</b>' : '') + '</td>';
       }).join('') + '</tr>').join('') +
       '</tbody></table></div>';

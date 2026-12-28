@@ -2824,3 +2824,12 @@ button.zs-applies:not(.on)::after {
   .nfl-rs-card .nfl-mini-tbl th, .nfl-rs-card .nfl-mini-tbl td { padding-left: 3px; padding-right: 3px; }
   .nfl-rs-card .nfl-mini-tbl { font-size: 11px; }
 }
+
+/* Preview V1: gold defensive alignment labels name the opponent and position */
+.nfl-mini-tbl td.nfl-rs-goldcol { white-space: normal; }
+.nfl-rs-gold-lbl { display: block; font-size: 9.5px; font-weight: 700; line-height: 1.2; margin-top: 1px; white-space: normal; }
+.nfl-mini-tbl th.nfl-rs-goldcol { min-width: 64px; max-width: 110px; line-height: 1.25; }
+@media (max-width: 480px) {
+  .nfl-rs-gold-lbl { font-size: 9px; }
+  .nfl-mini-tbl th.nfl-rs-goldcol { min-width: 58px; max-width: 84px; }
+}
