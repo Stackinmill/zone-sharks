@@ -52,6 +52,275 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmtOdds = p => (p === null || p === undefined || isNaN(p)) ? '—' : (Number(p) > 0 ? '+' + Number(p) : String(Number(p)));
 const fmt1 = v => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(1);
 const fmt2 = v => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(2);
+function fmtCountDisp(metric){
+  if(!metric) return '—';
+  const n = Number(metric.value);
+  if(metric.value !== null && metric.value !== undefined && metric.value !== '' && isFinite(n) && Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+  return metric.display || '—';
+}
+function ordinalRank(n){
+  const v = Math.abs(Math.round(Number(n)));
+  if(!isFinite(v)) return '';
+  const mod100 = v % 100;
+  if(mod100 >= 11 && mod100 <= 13) return v + 'th';
+  switch(v % 10){
+    case 1: return v + 'st';
+    case 2: return v + 'nd';
+    case 3: return v + 'rd';
+    default: return v + 'th';
+  }
+}
+function shellShareSubtitle(cell){
+  if(!cell || cell.value === null || cell.value === undefined || cell.value === '') return '—';
+  const rankTxt = cell.rank || (cell.rank_number != null ? ordinalRank(cell.rank_number) : '');
+  const pool = cell.pool;
+  if(rankTxt && pool) return 'of his routes, ' + rankTxt + ' of ' + pool;
+  if(rankTxt) return 'of his routes, ' + rankTxt;
+  if(pool) return 'of his routes, pool of ' + pool;
+  return 'of his routes';
+}
+function gamesHaveStat(games, statKey){
+  return (games || []).some(g => g && g.stats && Object.prototype.hasOwnProperty.call(g.stats, statKey));
+}
+function defaultMarketFor(slug){
+  const p = DATA && DATA.players ? DATA.players[slug] : null;
+  const pos = String((p && p.position) || '').toUpperCase();
+  const pref = { QB: 'player_pass_yds', RB: 'player_rush_yds', WR: 'player_reception_yds', TE: 'player_reception_yds', K: 'player_kicking_points' }[pos];
+  const props = (DATA && DATA.props ? DATA.props : []).filter(x => x.slug === slug);
+  if(pref && props.some(x => x.prop_type === pref)) return pref;
+  const nonTd = props.find(x => catOf(x.prop_type) !== 'Touchdowns');
+  if(nonTd) return nonTd.prop_type;
+  if(props[0]) return props[0].prop_type;
+  return pref || 'player_reception_yds';
+}
+function hasStatValue(v){
+  return v !== null && v !== undefined && v !== '';
+}
+function fmtNullableNum(v, digits){
+  if(v !== 0 && !hasStatValue(v)) return null;
+  const n = Number(v);
+  if(!isFinite(n)) return null;
+  if(digits === 0 || Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+  return n.toFixed(digits == null ? 1 : digits);
+}
+function fmtPct100(v){
+  if(v !== 0 && !hasStatValue(v)) return null;
+  const n = Number(v);
+  if(!isFinite(n)) return null;
+  return fmt1(n) + '%';
+}
+function usagePctDisplay(cell){
+  if(!cell || (cell.value !== 0 && !hasStatValue(cell.value))) return '—';
+  const d = cell.display;
+  if(d && String(d).indexOf('%') >= 0) return String(d);
+  return fmt1(cell.value) + '%';
+}
+function usagePlainDisplay(cell){
+  if(!cell || (cell.value !== 0 && !hasStatValue(cell.value))) return '—';
+  if(cell.display !== null && cell.display !== undefined && cell.display !== '') return String(cell.display);
+  return fmt1(cell.value);
+}
+function rankOfTotal(rank, peerTotal){
+  if(rank !== 0 && !hasStatValue(rank)) return '';
+  const rk = ordinalRank(rank);
+  if(!rk) return '';
+  if(peerTotal !== 0 && hasStatValue(peerTotal)) return rk + ' of ' + peerTotal;
+  return rk;
+}
+function renderUsageStatCards(p){
+  const u = p.usage || {};
+  const specs = [
+    { key: 'route_participation', label: 'Route Participation', pct: true },
+    { key: 'first_read_share', label: 'First-Read Share', pct: true },
+    { key: 'adot', label: 'aDOT', pct: false },
+    { key: 'target_separation', label: 'Separation', pct: false },
+  ];
+  if(!specs.some(s => u[s.key] && (u[s.key].value === 0 || hasStatValue(u[s.key].value)))) return '';
+  return '<div class="nfl-card">' +
+    '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(p.name) + ' Usage <small>2026</small></div></div>' +
+    '<div class="nfl-kpi-strip nfl-usage-strip">' +
+    specs.map(s => {
+      const cell = u[s.key];
+      const val = s.pct ? usagePctDisplay(cell) : usagePlainDisplay(cell);
+      const rk = rankOfTotal(cell && cell.rank, cell && cell.peer_total);
+      return '<div class="nfl-kpi"><div class="k">' + s.label + '</div><div class="v" style="font-size:16px">' + esc(val) + '</div><div class="s">' + esc(rk || '—') + '</div></div>';
+    }).join('') +
+    '</div></div>';
+}
+function renderCatchQuality(p){
+  const rows = Array.isArray(p.catch_quality) ? p.catch_quality : [];
+  const usable = rows.filter(r => r && ((r.display !== null && r.display !== undefined && r.display !== '') || r.value === 0 || hasStatValue(r.value)));
+  if(!usable.length) return '';
+  return '<div class="nfl-card">' +
+    '<div class="nfl-card-head"><div class="nfl-card-title">Catch Quality</div></div>' +
+    '<div class="nfl-kpi-strip nfl-catch-strip">' +
+    usable.map(r => {
+      const disp = (r.display !== null && r.display !== undefined && r.display !== '') ? String(r.display) : String(r.value);
+      const rk = rankOfTotal(r.rank, r.peer_total);
+      return '<div class="nfl-kpi"><div class="k">' + esc(r.label || 'Stat') + '</div><div class="v" style="font-size:16px">' + esc(disp) + '</div>' +
+        (rk ? '<div class="s">' + esc(rk) + '</div>' : '') + '</div>';
+    }).join('') +
+    '</div></div>';
+}
+function shellRowHasData(r){
+  if(!r || !r.shell) return false;
+  return ['yprr','routes','targets','target_share','receptions','yards','fp_per_route','defense_rate'].some(k => r[k] === 0 || hasStatValue(r[k]));
+}
+function renderShellPerformance(p, oppName){
+  const rows = (Array.isArray((p.coverage || {}).by_shell) ? p.coverage.by_shell : []).filter(shellRowHasData);
+  if(!rows.length) return '';
+  const cols = [
+    { key: 'yprr', label: 'YPRR', fmt: v => fmtNullableNum(v, 2) },
+    { key: 'routes', label: 'Routes', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'targets', label: 'Targets', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'target_share', label: 'Tgt Share', fmt: fmtPct100 },
+    { key: 'receptions', label: 'Rec', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'yards', label: 'Yards', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'fp_per_route', label: 'FP/Route', fmt: v => fmtNullableNum(v, 2) },
+    { key: 'defense_rate', label: (oppName || 'Opp') + ' Use', fmt: fmtPct100 },
+  ].filter(c => rows.some(r => r[c.key] === 0 || hasStatValue(r[c.key])));
+  return '<div class="nfl-card">' +
+    '<div class="nfl-card-head"><div class="nfl-card-title">Performance by Coverage Shell</div></div>' +
+    '<div class="nfl-tbl-hint">Swipe sideways for more columns</div><div class="nfl-tbl-scroll"><table class="nfl-mini-tbl"><thead><tr><th>Coverage</th>' +
+    cols.map(c => '<th class="r">' + esc(c.label) + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.map(r => '<tr><td><b>' + esc(r.shell) + '</b></td>' +
+      cols.map(c => {
+        const txt = (r[c.key] === 0 || hasStatValue(r[c.key])) ? c.fmt(r[c.key]) : null;
+        return '<td class="r">' + esc(txt || '—') + '</td>';
+      }).join('') +
+    '</tr>').join('') +
+    '</tbody></table></div></div>';
+}
+const PERSONNEL_HELP = {
+  '10': '1 RB, 0 TE',
+  '11': '1 RB, 1 TE',
+  '12': '1 RB, 2 TE',
+  '13': '1 RB, 3 TE',
+  '21': '2 RB, 1 TE',
+  '22': '2 RB, 2 TE',
+};
+function personnelCode(raw){
+  return String(raw || '').replace(/\s*personnel$/i, '').trim();
+}
+function personnelRowHasData(r){
+  if(!r || !personnelCode(r.personnel)) return false;
+  return ['route_participation','target_rate','yprr'].some(k => r[k] === 0 || hasStatValue(r[k]));
+}
+function renderPersonnelSplits(p){
+  const rows = (Array.isArray(p.personnel_splits) ? p.personnel_splits : []).filter(personnelRowHasData);
+  if(!rows.length) return '';
+  const cols = [
+    { key: 'route_participation', label: 'Route %', fmt: fmtPct100 },
+    { key: 'target_rate', label: 'Tgt Rate', fmt: fmtPct100 },
+    { key: 'yprr', label: 'YPRR', fmt: v => fmtNullableNum(v, 2) },
+  ].filter(c => rows.some(r => r[c.key] === 0 || hasStatValue(r[c.key])));
+  return '<div class="nfl-card">' +
+    '<div class="nfl-card-head"><div class="nfl-card-title">Personnel Splits</div></div>' +
+    '<div class="nfl-tbl-hint">Swipe sideways for more columns</div><div class="nfl-tbl-scroll"><table class="nfl-mini-tbl"><thead><tr><th>Personnel</th>' +
+    cols.map(c => '<th class="r">' + c.label + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.map(r => {
+      const code = personnelCode(r.personnel);
+      const help = PERSONNEL_HELP[code];
+      return '<tr><td><b>' + esc(code) + ' personnel</b>' + (help ? '<div class="nfl-personnel-note">' + esc(help) + '</div>' : '') + '</td>' +
+        cols.map(c => {
+          const txt = (r[c.key] === 0 || hasStatValue(r[c.key])) ? c.fmt(r[c.key]) : null;
+          return '<td class="r">' + esc(txt || '—') + '</td>';
+        }).join('') +
+      '</tr>';
+    }).join('') +
+    '</tbody></table></div></div>';
+}
+function sideRowHasData(d){
+  if(!d || typeof d !== 'object') return false;
+  return ['yprr','targets','target_rate','receptions','catch_rate','yards'].some(k => d[k] === 0 || hasStatValue(d[k]));
+}
+function qbEntryHasValue(entry){
+  if(!entry) return false;
+  if(entry.display !== null && entry.display !== undefined && entry.display !== '') return true;
+  return entry.value === 0 || hasStatValue(entry.value);
+}
+function teamItemHasCount(item){
+  return item && item.label && (item.count === 0 || hasStatValue(item.count));
+}
+function renderQbPassProfile(p){
+  const profile = p.qb_pass_profile;
+  if(!profile || typeof profile !== 'object') return '';
+  const qbRows = (Array.isArray(profile.qb) ? profile.qb : []).filter(qbEntryHasValue);
+  const teamGroups = (Array.isArray(profile.team) ? profile.team : []).map(g => {
+    const items = (g && Array.isArray(g.items) ? g.items : []).filter(teamItemHasCount);
+    return { title: g && g.title, items };
+  }).filter(g => g.items.length);
+  if(!qbRows.length && !teamGroups.length) return '';
+  let html = '';
+  if(qbRows.length){
+    html += '<div class="nfl-card">' +
+      '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(p.name) + ' Passing Profile</div></div>' +
+      '<div class="nfl-kpi-strip nfl-catch-strip">' +
+      qbRows.map(r => {
+        const disp = (r.display !== null && r.display !== undefined && r.display !== '') ? String(r.display) : String(r.value);
+        const rk = rankOfTotal(r.rank, r.peer_total);
+        return '<div class="nfl-kpi"><div class="k">' + esc(r.label || 'Stat') + '</div><div class="v" style="font-size:16px">' + esc(disp) + '</div>' +
+          (rk ? '<div class="s">' + esc(rk) + '</div>' : '') + '</div>';
+      }).join('') +
+      '</div></div>';
+  }
+  if(teamGroups.length){
+    const teamLabel = teamNick(p.team) || p.team;
+    html += '<div class="nfl-card">' +
+      '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(teamLabel) + ' Team Data</div></div>' +
+      '<div class="nfl-team-note">These numbers include all of the team\'s quarterbacks.</div>' +
+      teamGroups.map(g => {
+        const total = g.items.reduce((sum, it) => sum + Number(it.count || 0), 0);
+        return '<div class="nfl-team-group">' +
+          (g.title ? '<div class="nfl-team-group-title">' + esc(g.title) + '</div>' : '') +
+          g.items.map(it => {
+            const count = Number(it.count || 0);
+            const pct = total > 0 ? (100 * count / total) : 0;
+            return '<div class="nfl-team-row">' +
+              '<div class="nfl-team-row-hdr"><span>' + esc(it.label) + '</span><span>' + esc(String(it.count)) + ' · ' + fmt1(pct) + '%</span></div>' +
+              '<div class="nfl-bar-bg"><div class="nfl-bar-fill" style="width:' + Math.max(0, Math.min(100, pct)).toFixed(1) + '%"></div></div>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      }).join('') +
+    '</div>';
+  }
+  return html;
+}
+function renderSideEfficiency(p){
+  const se = p.side_efficiency;
+  if(!se || typeof se !== 'object') return '';
+  const rows = [['Left', se.left], ['Right', se.right]].filter(x => sideRowHasData(x[1]));
+  if(!rows.length) return '';
+  const cols = [
+    { key: 'targets', label: 'Targets', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'target_rate', label: 'Tgt Rate', fmt: fmtPct100 },
+    { key: 'receptions', label: 'Rec', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'catch_rate', label: 'Catch Rate', fmt: fmtPct100 },
+    { key: 'yards', label: 'Yards', fmt: v => fmtNullableNum(v, 0) },
+    { key: 'yprr', label: 'YPRR', fmt: v => fmtNullableNum(v, 2) },
+  ].filter(c => rows.some(x => x[1][c.key] === 0 || hasStatValue(x[1][c.key])) || (c.key === 'yprr' && rows.some(x => x[1].yprr_rank === 0 || hasStatValue(x[1].yprr_rank))));
+  return '<div class="nfl-card">' +
+    '<div class="nfl-card-head"><div class="nfl-card-title">Left vs. Right Efficiency</div></div>' +
+    '<div class="nfl-tbl-hint">Swipe sideways for more columns</div><div class="nfl-tbl-scroll"><table class="nfl-mini-tbl"><thead><tr><th>Side</th>' +
+    cols.map(c => '<th class="r">' + c.label + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.map(([label, d]) => '<tr><td><b>' + label + '</b></td>' +
+      cols.map(c => {
+        if(c.key === 'yprr'){
+          const y = (d.yprr === 0 || hasStatValue(d.yprr)) ? c.fmt(d.yprr) : null;
+          const rk = (d.yprr_rank === 0 || hasStatValue(d.yprr_rank)) ? ('#' + d.yprr_rank) : '';
+          const txt = y ? (y + (rk ? ' ' + rk : '')) : (rk || '—');
+          return '<td class="r">' + esc(txt) + '</td>';
+        }
+        const txt = (d[c.key] === 0 || hasStatValue(d[c.key])) ? c.fmt(d[c.key]) : null;
+        return '<td class="r">' + esc(txt || '—') + '</td>';
+      }).join('') +
+    '</tr>').join('') +
+    '</tbody></table></div></div>';
+}
 const initialsOf = name => String(name || '?').trim().split(/\s+/).map(w => w[0] || '').slice(0, 2).join('').toUpperCase() || '?';
 
 function avatarHtml(src, name, cls){
@@ -290,8 +559,8 @@ function renderGauge(score){
 }
 
 function renderPfHrCell(slice){
-  if(!slice || !slice.total || slice.pct === null || slice.pct === undefined){
-    return '<td class="pf-hr-td"><div class="pf-hr-cell hr-na"><span class="frac">0/0</span></div></td>';
+  if(!slice || slice.missing || !slice.total || slice.pct === null || slice.pct === undefined){
+    return '<td class="pf-hr-td"><div class="pf-hr-cell hr-na"><span class="frac">' + (slice && slice.missing ? '—' : '0/0') + '</span></div></td>';
   }
   const cls = hrClass(slice.pct);
   return '<td class="pf-hr-td"><div class="pf-hr-cell ' + cls + '">' +
@@ -307,15 +576,15 @@ function posGroup(pos){
 
 function calcSlice(games, statKey, line, side){
   if(!games || !games.length) return { hits: 0, total: 0, pct: null, avg: null };
-  if(!(statKey in (games[0].stats || {}))) return { hits: 0, total: 0, pct: null, avg: null };
-  const vals = games.map(g => Number(g.stats[statKey] || 0));
+  if(!gamesHaveStat(games, statKey)) return { hits: 0, total: 0, pct: null, avg: null, missing: true };
+  const vals = games.map(g => Number((g.stats && g.stats[statKey]) || 0));
   const hits = vals.filter(v => side === 'u' ? v < line : v > line).length;
   const avg = vals.reduce((a,b) => a + b, 0) / vals.length;
   return { hits, total: vals.length, pct: Math.round(1000 * hits / vals.length) / 10, avg: Math.round(avg * 10) / 10 };
 }
 
 function calcStreak(games, statKey, line, side){
-  if(!games || !games.length || !(statKey in (games[0].stats || {}))) return 0;
+  if(!games || !games.length || !gamesHaveStat(games, statKey)) return 0;
   let k = 0;
   for(const g of games){
     const v = Number(g.stats[statKey] || 0);
@@ -743,11 +1012,16 @@ function parseSubHash(sub){
     if(sl && DATA && DATA.players[sl]) ST.slug = sl;
     const m = sp.get('m');
     if(m) ST.market = m;
+    else if(ST.slug) ST.market = defaultMarketFor(ST.slug);
     const l = sp.get('l');
     ST.line = (l !== null && !isNaN(parseFloat(l))) ? parseFloat(l) : null;
     const s = sp.get('s');
     ST.pSide = (s === 'u') ? 'u' : 'o';
     ST.view = 'player';
+    if(ST.line === null && ST.slug){
+      const match = DATA.props.find(x => x.slug === ST.slug && x.prop_type === ST.market);
+      if(match && match.line !== null) ST.line = match.line;
+    }
     return;
   }
   ST.view = 'props';
@@ -768,11 +1042,8 @@ function openPlayer(slug, market, line, side){
     ST.market = market;
   } else if(wasOpen && ST.market) {
     // keep current market when switching players from the rail if available
-  } else if(pProps.length){
-    const pref = pProps.find(x => !catOf(x.prop_type).startsWith('Touch')) || pProps[0];
-    ST.market = pref.prop_type;
   } else {
-    ST.market = 'player_reception_yds';
+    ST.market = defaultMarketFor(slug);
   }
   const match = pProps.find(x => x.prop_type === ST.market);
   ST.line = (line !== null && line !== undefined && !isNaN(line)) ? Number(line) : (match && match.line !== null ? match.line : 0.5);
@@ -1054,6 +1325,10 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     LAST_CHART_GAMES = [];
     return '<div class="nfl-chart-box"><div class="nfl-chart-empty">No games match this range/filter for this player. Try switching to Season, L10, All (24–26), or clearing Home/Away' + (ST.ptOnly ? ' or Primetime' : '') + '</div></div>';
   }
+  if(!gamesHaveStat(games, statKey)){
+    LAST_CHART_GAMES = [];
+    return '<div class="nfl-chart-box"><div class="nfl-chart-empty">Game logs do not include ' + esc(shortLabel(statKey)) + ' results, so this chart cannot score those games.</div></div>';
+  }
   const chronological = games.slice().reverse();
   LAST_CHART_GAMES = chronological;
   const vals = chronological.map(g => Number((g.stats && g.stats[statKey]) || 0));
@@ -1063,13 +1338,15 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
   const n = chronological.length;
   let barW = n > 14 ? 40 : Math.max(46, Math.floor(560 / Math.max(n, 5)));
   let gap = n > 14 ? 8 : 10;
-  let padL = 40, padR = 18, padT = 30, padB = 48;
+  const badgeTxt = 'LINE ' + line;
+  const badgeW = Math.max(58, badgeTxt.length * 6.4 + 12);
+  let padL = Math.max(78, Math.ceil(badgeW + 10)), padR = 54, padT = 30, padB = 48;
   let chartW = Math.max(540, padL + padR + n * (barW + gap));
   let chartH = 262;
   const fitW = zsFitPhoneW();
   const fit = fitW > 0;
   if(fit){
-    padL = 28; padR = 6;
+    padL = Math.max(70, Math.ceil(badgeW + 8)); padR = 48;
     const sl = (fitW - padL - padR) / n;
     gap = Math.max(0.6, Math.min(gap, sl * 0.2));
     barW = Math.max(1, sl - gap);
@@ -1092,11 +1369,12 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
     '<div class="zs-scrub" tabindex="0" role="slider" aria-label="Game log scrubber. Use left and right arrow keys." aria-valuemin="1" aria-valuemax="' + n + '">';
   let inner = '<svg class="nfl-chart-svg" viewBox="0 0 ' + chartW + ' ' + chartH + '" style="' + (fit ? 'width:100%;' : 'width:' + chartW + 'px;max-width:none;') + '">';
 
+  let axisPin = '<div class="nfl-chart-axis-pin" style="width:' + padL + 'px;height:' + chartH + 'px" aria-hidden="true">';
   for(let i = 0; i <= 4; i++){
     const gv = (maxV / 4) * i;
     const gy = yOf(gv);
     inner += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + gy.toFixed(1) + '" stroke="#192232" stroke-width="1"/>';
-    inner += '<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" fill="#64748b" font-family="IBM Plex Mono,monospace" font-size="9.5">' + (maxV >= 10 ? Math.round(gv) : gv.toFixed(1)) + '</text>';
+    axisPin += '<span class="nfl-chart-axis-lbl" style="top:' + gy.toFixed(1) + 'px">' + (maxV >= 10 ? Math.round(gv) : gv.toFixed(1)) + '</span>';
   }
 
   const yAvg = yOf(avg);
@@ -1174,13 +1452,10 @@ function renderBarChart(games, statKey, line, side, oppAbbr, position){
   });
 
   inner += '<line x1="' + padL + '" y1="' + yLine.toFixed(1) + '" x2="' + (chartW - padR) + '" y2="' + yLine.toFixed(1) + '" stroke="#f8fafc" stroke-width="1.8" stroke-dasharray="6 3"/>';
-  const badgeTxt = 'LINE ' + line;
-  const badgeW = Math.max(58, badgeTxt.length * 6.4 + 12);
-  inner += '<rect x="' + padL + '" y="' + (yLine - 9).toFixed(1) + '" width="' + badgeW.toFixed(0) + '" height="18" rx="4" fill="#f8fafc"/>';
-  inner += '<text x="' + (padL + badgeW / 2).toFixed(1) + '" y="' + (yLine + 3.5).toFixed(1) + '" text-anchor="middle" fill="#0b0e14" font-family="IBM Plex Mono,monospace" font-size="9.5" font-weight="700">' + badgeTxt + '</text>';
   inner += '</svg>';
+  axisPin += '<b class="nfl-chart-line-badge" style="top:' + (yLine - 9).toFixed(1) + 'px;width:' + badgeW.toFixed(0) + 'px">' + esc(badgeTxt) + '</b></div>';
 
-  svg += '<div class="nfl-chart-scroll zs-scrub-scroll">' + inner + '</div>' +
+  svg += axisPin + '<div class="nfl-chart-scroll zs-scrub-scroll">' + inner + '</div>' +
     '<div class="zs-scrub-line" hidden></div><div class="zs-scrub-read" hidden aria-live="polite"></div></div></div>';
   svg = svg.replace('<div class="zs-scrub" ', '<div class="zs-scrub" data-scrub="' + esc(JSON.stringify(scrub)) + '" ');
   if(anyRank){
@@ -1252,26 +1527,30 @@ function renderSidePanel(p){
     const alignRows = [
       { label: 'Slot', tgt: aa.slot_targets, rec: aa.slot_receptions, rate: aa.slot_target_rate, fppr: aa.slot_fppr, dot: '#38bdf8' },
       { label: 'Wide / Perimeter', tgt: aa.perimeter_targets, rec: aa.perimeter_receptions, rate: aa.perimeter_target_rate, fppr: aa.perimeter_fppr, dot: '#a78bfa' },
-      { label: 'Left Aligned', tgt: aa.left_targets, rec: null, rate: null, fppr: aa.left_fppr, dot: '#4ade80' },
-      { label: 'Right Aligned', tgt: aa.right_targets, rec: null, rate: null, fppr: aa.right_fppr, dot: '#fbbf24' },
+      { label: 'Left Aligned', tgt: aa.left_targets, rec: aa.left_receptions, rate: aa.left_target_rate, fppr: aa.left_fppr, dot: '#4ade80' },
+      { label: 'Right Aligned', tgt: aa.right_targets, rec: aa.right_receptions, rate: aa.right_target_rate, fppr: aa.right_fppr, dot: '#fbbf24' },
     ];
-    const slotSoft = aa.slot_fppr && aa.perimeter_fppr && aa.slot_fppr.rank < aa.perimeter_fppr.rank;
+    const slotRk = aa.slot_fppr && aa.slot_fppr.rank;
+    const periRk = aa.perimeter_fppr && aa.perimeter_fppr.rank;
+    let splitTxt = '';
+    if(slotRk && periRk){
+      if(slotRk === periRk) splitTxt = esc(oppName) + ' ranks <b>#' + slotRk + '</b> in both Slot and Wide/Perimeter FP/Route allowed. Rank #1 allows the most.';
+      else if(slotRk < periRk) splitTxt = esc(oppName) + ' allows more FP/Route vs <b>Slot</b> (#' + slotRk + ') than <b>Wide/Perimeter</b> (#' + periRk + '). Rank #1 allows the most.';
+      else splitTxt = esc(oppName) + ' allows more FP/Route vs <b>Wide/Perimeter</b> (#' + periRk + ') than <b>Slot</b> (#' + slotRk + '). Rank #1 allows the most.';
+    }
     body += '<div class="nfl-card">' +
-      '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(oppName) + ' Defense vs. Alignment <small>#1 = softest</small></div></div>' +
+      '<div class="nfl-card-head"><div class="nfl-card-title">' + esc(oppName) + ' Defense vs. Alignment <small>#1 = most allowed</small></div></div>' +
       '<table class="nfl-mini-tbl"><thead><tr><th>Alignment</th><th class="r">Targets</th><th class="r">Rec</th><th class="r">Tgt %</th><th class="r">FP / Rte</th></tr></thead><tbody>' +
       alignRows.map(r => '<tr>' +
         '<td><span style="color:' + r.dot + ';margin-right:5px">●</span><b>' + r.label + '</b></td>' +
-        '<td class="r">' + (r.tgt ? r.tgt.display + ' <span class="nfl-rk-badge ' + highIsSoftRkClass(r.tgt.rank) + '">#' + r.tgt.rank + '</span>' : '—') + '</td>' +
+        '<td class="r">' + (r.tgt ? r.tgt.display + ' <span class="nfl-rk-badge rk-na">#' + r.tgt.rank + '</span>' : '—') + '</td>' +
         '<td class="r">' + (r.rec ? r.rec.display : '—') + '</td>' +
         '<td class="r">' + (r.rate ? r.rate.display : '—') + '</td>' +
         '<td class="r">' + (r.fppr ? r.fppr.display + ' <span class="nfl-rk-badge ' + highIsSoftRkClass(r.fppr.rank) + '">#' + r.fppr.rank + '</span>' : '—') + '</td>' +
       '</tr>').join('') +
       '</tbody></table>' +
-      '<div class="nfl-callout"><b>' + esc(oppName) + ' Split:</b> ' +
-        (slotSoft
-          ? 'Softer vs <b>Slot</b> (#' + aa.slot_fppr.rank + ' FP/Rte allowed) than <b>Wide/Perimeter</b> (#' + aa.perimeter_fppr.rank + ').'
-          : 'Softer vs <b>Wide/Perimeter</b> (#' + aa.perimeter_fppr.rank + ' FP/Rte allowed) than <b>Slot</b> (#' + aa.slot_fppr.rank + ').') +
-      '</div></div>';
+      (splitTxt ? '<div class="nfl-callout"><b>' + esc(oppName) + ' Split:</b> ' + splitTxt + '</div>' : '') +
+      '</div>';
 
     const pa = p.alignment;
     if(pa){
@@ -1317,18 +1596,25 @@ function renderSidePanel(p){
       if(primary){
         const oppRk = primary.label === 'Slot' ? aa.slot_fppr.rank : aa.perimeter_fppr.rank;
         body += '<div class="nfl-callout"><b>Alignment Matchup:</b> ' + esc(p.name) + ' aligns most in <b>' + primary.label + ' (' + fmt1(primary.pct) + '%)</b>. ' +
-          esc(oppName) + ' ranks <b>#' + oppRk + '</b> in FP/Route allowed there.</div>';
+          esc(oppName) + ' ranks <b>#' + oppRk + '</b> in FP/Route allowed there. Rank #1 allows the most.</div>';
       }
       body += '</div>';
     } else {
-      body += '<div class="nfl-card"><div class="nfl-card-title">Alignment</div><div style="font-size:12px;color:var(--zs-dim);margin-top:6px">Route alignment splits apply to WRs, TEs, and RBs. Check the <b>Coverage</b> tab for ' + esc(p.name) + '&#39;s Man vs Zone splits.</div></div>';
+      const qbProfile = p.position === 'QB' ? renderQbPassProfile(p) : '';
+      if(qbProfile) body += qbProfile;
+      else body += '<div class="nfl-card"><div class="nfl-card-title">Alignment</div><div style="font-size:12px;color:var(--zs-dim);margin-top:6px">Route alignment splits apply to WRs, TEs, and RBs. Check the <b>Coverage</b> tab for ' + esc(p.name) + '&#39;s Man vs Zone splits.</div></div>';
     }
+    if(pa && p.position === 'QB') body += renderQbPassProfile(p);
+    body += renderSideEfficiency(p);
+    body += renderPersonnelSplits(p);
   }
   else if(ST.sideTab === 'routetree'){
+    body += renderUsageStatCards(p);
+    body += renderCatchQuality(p);
     const rt = p.routeTree || [];
     body += '<div class="nfl-card">' +
       '<div class="nfl-card-head">' +
-        '<div class="nfl-card-title">Route Tree <small>' + (p.usage && p.usage.routes_run ? p.usage.routes_run.display + ' routes' : '13 routes') + '</small></div>' +
+        '<div class="nfl-card-title">Route Tree' + ((p.routeTree && p.routeTree.length && p.usage && p.usage.routes_run) ? ' <small>' + fmtCountDisp(p.usage.routes_run) + ' routes</small>' : '') + '</div>' +
         '<div class="nfl-seg">' +
           '<button data-rt-mode="tree" class="' + (ST.rtMode === 'tree' ? 'on' : '') + '">Diagram</button>' +
           '<button data-rt-mode="table" class="' + (ST.rtMode === 'table' ? 'on' : '') + '">Table</button>' +
@@ -1397,6 +1683,7 @@ function renderSidePanel(p){
           '<tr><td>Passer Rating</td><td class="r"><b>' + esc((pc.passer_rating_vs_man && pc.passer_rating_vs_man.display) || '—') + '</b></td><td class="r"><b>' + esc((pc.passer_rating_vs_zone && pc.passer_rating_vs_zone.display) || '—') + '</b></td></tr>' +
           '<tr><td>ANY / A</td><td class="r">' + esc((pc.any_a_vs_man && pc.any_a_vs_man.display) || '—') + '</td><td class="r">' + esc((pc.any_a_vs_zone && pc.any_a_vs_zone.display) || '—') + '</td></tr>' +
         '</tbody></table></div>';
+      body += renderShellPerformance(p, oppName);
     } else {
       const heavyZone = cov.zone_rate.value >= 70;
       const ym = pc.yprr_vs_man && pc.yprr_vs_man.value;
@@ -1411,16 +1698,18 @@ function renderSidePanel(p){
           '<tr><td>Targets / Route (TPRR)</td><td class="r">' + esc((pc.tprr_vs_man && pc.tprr_vs_man.display) || '—') + '</td><td class="r">' + esc((pc.tprr_vs_zone && pc.tprr_vs_zone.display) || '—') + '</td></tr>' +
           '<tr><td>Win Rate</td><td class="r">' + esc((pc.win_rate_vs_man && pc.win_rate_vs_man.display) || '—') + '</td><td class="r">' + esc((pc.win_rate_vs_zone && pc.win_rate_vs_zone.display) || '—') + '</td></tr>' +
           '<tr><td>Target Separation</td><td class="r">' + esc((pc.separation_vs_man && pc.separation_vs_man.display) || '—') + '</td><td class="r">' + esc((pc.separation_vs_zone && pc.separation_vs_zone.display) || '—') + '</td></tr>' +
-          '<tr><td>Routes Run</td><td class="r">' + esc((pc.routes_vs_man && pc.routes_vs_man.display) || '—') + '</td><td class="r">' + esc((pc.routes_vs_zone && pc.routes_vs_zone.display) || '—') + '</td></tr>' +
+          '<tr><td>Routes Run</td><td class="r">' + esc(fmtCountDisp(pc.routes_vs_man)) + '</td><td class="r">' + esc(fmtCountDisp(pc.routes_vs_zone)) + '</td></tr>' +
         '</tbody></table>';
       if(pc.shell_rates){
         const sh = pc.shell_rates;
+        const sh1 = sh.single_high, sh2 = sh.two_high;
         body += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
-          '<div class="nfl-kpi"><div class="k">vs 1-High Shell</div><div class="v" style="font-size:17px">' + esc((sh.single_high && sh.single_high.value) || '—') + '</div><div class="s">' + esc((sh.single_high && sh.single_high.rank) || '') + ' YPRR</div></div>' +
-          '<div class="nfl-kpi"><div class="k">vs 2-High Shell</div><div class="v" style="font-size:17px">' + esc((sh.two_high && sh.two_high.value) || '—') + '</div><div class="s">' + esc((sh.two_high && sh.two_high.rank) || '') + ' YPRR</div></div>' +
+          '<div class="nfl-kpi"><div class="k">vs 1-High Shell</div><div class="v" style="font-size:17px">' + esc((sh1 && sh1.value) || '—') + '</div><div class="s wrap">' + esc(shellShareSubtitle(sh1)) + '</div></div>' +
+          '<div class="nfl-kpi"><div class="k">vs 2-High Shell</div><div class="v" style="font-size:17px">' + esc((sh2 && sh2.value) || '—') + '</div><div class="s wrap">' + esc(shellShareSubtitle(sh2)) + '</div></div>' +
         '</div>';
       }
       body += '<div class="nfl-callout"><b>Shell Matchup:</b> ' + esc(oppName) + ' runs <b>' + esc(cov.zone_rate.display) + ' Zone</b> (#' + cov.zone_rate.rank + ') and <b>' + esc(cov.two_high_rate.display) + ' 2-High</b>. Primary shell: <b>' + (shells[0] ? shells[0].label + ' (' + shells[0].m.display + ')' : 'Zone') + '</b>.</div></div>';
+      body += renderShellPerformance(p, oppName);
     }
   }
   else { // 'matchup'
@@ -1880,7 +2169,7 @@ function renderPlayerView(){
       const sl = calcSlice(gs, ST.market, line, side);
       return '<button class="nfl-split-card ' + (ST.range === k ? 'on' : '') + '" data-range="' + k + '">' +
         '<div class="slbl">' + esc(lbl) + '</div>' +
-        '<div class="sfrac">' + sl.hits + '/' + sl.total + '</div>' +
+        '<div class="sfrac">' + (sl.missing ? '—' : (sl.hits + '/' + sl.total)) + '</div>' +
         '<div class="spct ' + hrClass(sl.pct) + '">' + (sl.pct !== null ? Math.round(sl.pct) + '%' : '—') + '</div>' +
         '<div class="savg">' + (sl.avg !== null ? 'Avg ' + fmt1(sl.avg) : '—') + '</div>' +
       '</button>';
@@ -1928,7 +2217,7 @@ function renderPlayerView(){
       '<div class="zs-kpi"><div class="zs-kpi-k">' + esc(({l5:'L5', l10:'L10', s26:"'26 Season", s25:"'25 Season", h2h:'H2H', all:'All'})[ST.range] || ST.range) + (ST.ptOnly ? ' ' + PT_MOON + ' Primetime' : '') + ' Hit Rate</div>' +
         '<div class="zs-kpi-v ' + hrClass(chartStats.pct) + '">' + (chartStats.pct !== null ? '<span data-count="' + Math.round(chartStats.pct) + '" data-suffix="%">' + Math.round(chartStats.pct) + '%</span>' : '—') + '</div>' +
         '<div class="zs-meter"><i data-fill="' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '" style="width:' + (chartStats.pct !== null ? Math.round(chartStats.pct) : 0) + '%"></i></div>' +
-        '<div class="zs-kpi-s">' + chartStats.hits + '/' + chartStats.total + ' games · ' + (side === 'u' ? 'Under' : 'Over') + ' ' + line + '</div></div>' +
+        '<div class="zs-kpi-s">' + (chartStats.missing ? 'No game-level results' : (chartStats.hits + '/' + chartStats.total + ' games')) + ' · ' + (side === 'u' ? 'Under' : 'Over') + ' ' + line + '</div></div>' +
       '<div class="zs-kpi"><div class="zs-kpi-k">Graph Avg</div><div class="zs-kpi-v" style="color:var(--zs-accent)">' + (chartStats.avg !== null ? '<span data-count="' + fmt1(chartStats.avg) + '" data-dec="1">' + fmt1(chartStats.avg) + '</span>' : '—') + '</div>' +
         '<div class="zs-meter cyan"><i data-fill="' + (chartStats.avg !== null ? Math.max(0, Math.min(100, chartStats.avg / Math.max(line * 1.5, 1) * 100)) : 0).toFixed(0) + '" style="width:' + (chartStats.avg !== null ? Math.max(0, Math.min(100, chartStats.avg / Math.max(line * 1.5, 1) * 100)) : 0).toFixed(0) + '%"></i></div>' +
         '<div class="zs-kpi-s">' + (chartStats.avg !== null ? ((chartStats.avg - line >= 0 ? '+' : '') + (chartStats.avg - line).toFixed(1) + ' vs line ' + line) : '—') + ' · ' + esc(shareLabel) + ' ' + esc(shareVal) + '</div></div>' +
@@ -2800,6 +3089,14 @@ function bindEvents(root){
   }));
 
   if(!root.querySelector('.zs-scrub')) bindChartTooltips(root);
+  const syncTblHints = () => {
+    root.querySelectorAll('.nfl-tbl-scroll').forEach(sc => {
+      const hint = sc.previousElementSibling;
+      if(hint && hint.classList.contains('nfl-tbl-hint')) hint.hidden = sc.scrollWidth <= sc.clientWidth + 2;
+    });
+  };
+  syncTblHints();
+  requestAnimationFrame(syncTblHints);
 
   // Copy Image & Share Link
   const copyBtn = root.querySelector('#nfl-copy-btn');
