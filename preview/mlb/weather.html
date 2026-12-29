@@ -682,6 +682,7 @@ function drawLayerPlane(h, alpha, edge){
     [-45, 0, 45].forEach(a=>{ const f=fenceAt(a); const p=pol(a, f.d*1.1); line([p[0],p[1],0],[p[0],p[1],h], "rgba(217,178,60,0.35)", 1); });
   }
 }
+const zsGradCache = {};
 function drawStreaks(h, dt, alphaMul, stride){
   const ang = flowOf(h)*Math.PI/180;
   const dx = Math.sin(ang), dy = Math.cos(ang);
@@ -701,11 +702,35 @@ function drawStreaks(h, dt, alphaMul, stride){
     const tail = proj(p.x - dx*L, p.y - dy*L, h);
     const head = proj(p.x, p.y, h);
     const c = windRGB(v);
-    const g = ctx.createLinearGradient(tail[0], tail[1], head[0], head[1]);
-    g.addColorStop(0, rgb(c, 0));
-    g.addColorStop(1, rgb(c, 0.95*alphaMul));
-    ctx.strokeStyle = g; ctx.lineWidth = (mobile?1.6:2.1) * (0.8 + v/40);
-    ctx.beginPath(); ctx.moveTo(tail[0], tail[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
+    const lw = (mobile?1.6:2.1) * (0.8 + v/40);
+    const gx = head[0]-tail[0], gy = head[1]-tail[1], gl = Math.hypot(gx, gy);
+    if (gl > 0.01){
+      // Same gradient streak, drawn with one reusable unit gradient so no new
+      // gradient object is built for every streak on every frame.
+      const gk = c[0]+","+c[1]+","+c[2]+","+alphaMul;
+      let g = zsGradCache[gk];
+      if (!g){
+        ctx.save(); ctx.setTransform(1,0,0,1,0,0);
+        g = ctx.createLinearGradient(0, 0, 1, 0);
+        g.addColorStop(0, rgb(c, 0));
+        g.addColorStop(1, rgb(c, 0.95*alphaMul));
+        ctx.restore();
+        zsGradCache[gk] = g;
+      }
+      ctx.save();
+      ctx.translate(tail[0], tail[1]);
+      ctx.rotate(Math.atan2(gy, gx));
+      ctx.scale(gl, gl);
+      ctx.strokeStyle = g; ctx.lineWidth = lw / gl;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 0); ctx.stroke();
+      ctx.restore();
+    } else {
+      const g = ctx.createLinearGradient(tail[0], tail[1], head[0], head[1]);
+      g.addColorStop(0, rgb(c, 0));
+      g.addColorStop(1, rgb(c, 0.95*alphaMul));
+      ctx.strokeStyle = g; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(tail[0], tail[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
+    }
   }
 }
 function drawHeightGauge(){
@@ -20521,9 +20546,67 @@ setupCamera = function(){
 
 })();
 
+/* ================= static stadium cache =================
+   The park background (sky, stands, field, walls, distance labels) never changes
+   between frames; only the wind moves. Draw it once into an offscreen canvas and
+   reuse that picture each frame, redrawing only when the park, size, camera,
+   logo or fonts change. Pixels are identical to drawing it every frame. */
+(function(){
+  const _zsSky = drawSky, _zsStands = drawStands, _zsField = drawField, _zsWall = drawWall, _zsDims = drawDimLabels;
+  let zsBg = null, zsBgKey = "", zsSkip = false, zsFontTick = 0;
+  if (document.fonts){
+    try { document.fonts.ready.then(()=>{ zsFontTick++; }); } catch(e){}
+    try { document.fonts.addEventListener("loadingdone", ()=>{ zsFontTick++; }); } catch(e){}
+  }
+  function zsKey(){
+    return [park && park.id, cv.width, cv.height, W, H, dpr, mobile ? 1 : 0,
+      focal, offX, offY, CAM.x, CAM.y, CAM.z, TGT.x, TGT.y, TGT.z,
+      logoReady ? 1 : 0, zsFontTick, document.fonts ? document.fonts.status : ""].join("|");
+  }
+  drawSky = function(){
+    const k = zsKey();
+    if (zsBg && zsBgKey === k && zsBg.width === cv.width && zsBg.height === cv.height){
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(zsBg, 0, 0);
+      ctx.restore();
+      zsSkip = true;
+      return;
+    }
+    zsSkip = false;
+    return _zsSky.apply(this, arguments);
+  };
+  drawStands = function(){ if (zsSkip) return; return _zsStands.apply(this, arguments); };
+  drawField = function(){ if (zsSkip) return; return _zsField.apply(this, arguments); };
+  drawWall = function(){ if (zsSkip) return; return _zsWall.apply(this, arguments); };
+  drawDimLabels = function(){
+    if (zsSkip) return;
+    const r = _zsDims.apply(this, arguments);
+    try {
+      if (!zsBg) zsBg = document.createElement("canvas");
+      if (zsBg.width !== cv.width || zsBg.height !== cv.height){ zsBg.width = cv.width; zsBg.height = cv.height; }
+      const b = zsBg.getContext("2d");
+      b.setTransform(1, 0, 0, 1, 0, 0);
+      b.clearRect(0, 0, zsBg.width, zsBg.height);
+      b.drawImage(cv, 0, 0);
+      zsBgKey = zsKey();
+    } catch(e){ zsBg = null; zsBgKey = ""; }
+    return r;
+  };
+})();
+
 /* ================= frame ================= */
 let last = performance.now();
+let zsPaused = false, zsLoopOn = true;
+function zsHidden(){
+  if (document.hidden || document.visibilityState === "hidden") return true;
+  try { const fe = window.frameElement; if (fe && (fe.offsetWidth === 0 || fe.offsetHeight === 0 || getComputedStyle(fe).visibility === "hidden")) return true; } catch(e){}
+  return false;
+}
+function zsStopLoop(){ zsLoopOn = false; }
+function zsStartLoop(){ if (zsLoopOn) return; zsLoopOn = true; zsPaused = false; last = performance.now(); requestAnimationFrame(frame); }
 function frame(now){
+  if (zsHidden()){ zsLoopOn = false; zsPaused = true; return; }
   const dt = playing ? Math.min(0.05, (now-last)/1000) : 0; last = now;
   ctx.setTransform(dpr,0,0,dpr,0,0);
   drawSky();
@@ -20796,6 +20879,21 @@ resize();
 renderAll();
 requestAnimationFrame(frame);
 fetchMode("now");
+document.addEventListener("visibilitychange", ()=>{ if (!zsHidden()) zsStartLoop(); });
+window.addEventListener("pageshow", ()=>{ if (!zsHidden()) zsStartLoop(); });
+window.addEventListener("focus", ()=>{ if (!zsHidden()) zsStartLoop(); });
+window.addEventListener("resize", ()=>{ if (!zsHidden()) zsStartLoop(); });
+try {
+  const zsFE = window.frameElement;
+  if (zsFE && window.parent && window.parent !== window){
+    const zsCheck = ()=>{ if (zsHidden()) return; zsStartLoop(); };
+    new MutationObserver(zsCheck).observe(zsFE.parentElement, {attributes:true, attributeFilter:["class","style","hidden"]});
+    new MutationObserver(zsCheck).observe(zsFE, {attributes:true, attributeFilter:["class","style","hidden"]});
+    window.parent.addEventListener("resize", zsCheck);
+    if (window.IntersectionObserver){ try { new IntersectionObserver(zsCheck).observe(zsFE); } catch(e){} }
+  }
+} catch(e){}
+setInterval(()=>{ if (!zsLoopOn && !zsHidden()) zsStartLoop(); }, 500);
 
 </script>
 <script>
