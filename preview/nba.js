@@ -8,9 +8,9 @@
     { key: 'player_assists', short: 'AST', label: 'Assists', dvp: 'assists' },
     { key: 'player_threes', short: '3PM', label: '3PM', dvp: 'threes' },
     { key: 'player_points_rebounds_assists', short: 'PRA', label: 'PRA', dvp: 'pra' },
-    { key: 'player_points_rebounds', short: 'P+R', label: 'P+R', dvp: 'pra' },
-    { key: 'player_points_assists', short: 'P+A', label: 'P+A', dvp: 'pra' },
-    { key: 'player_rebounds_assists', short: 'R+A', label: 'R+A', dvp: 'pra' },
+    { key: 'player_points_rebounds', short: 'P+R', label: 'P+R', dvp: 'pr' },
+    { key: 'player_points_assists', short: 'P+A', label: 'P+A', dvp: 'pa' },
+    { key: 'player_rebounds_assists', short: 'R+A', label: 'R+A', dvp: 'ra' },
     { key: 'player_steals', short: 'STL', label: 'Steals', dvp: 'steals' },
     { key: 'player_blocks', short: 'BLK', label: 'Blocks', dvp: 'blocks' },
     { key: 'player_turnovers', short: 'TOV', label: 'Turnovers', dvp: 'turnovers' },
@@ -167,6 +167,84 @@
     if (fr <= 10) return 'g';
     if (fr <= 20) return 'a';
     return 'r';
+  }
+
+  // Safety net for any daily load: give every player a real DvP position and build missing combo boards.
+  function normalizeNbaDvpData(d) {
+    if (!d) return d;
+    const std = ['PG', 'SG', 'SF', 'PF', 'C'];
+    const generic = {
+      G: ['PG', 'SG'], GUARD: ['PG', 'SG'], F: ['SF', 'PF'], FORWARD: ['SF', 'PF'],
+      W: ['SF', 'SG'], WING: ['SF', 'SG'], CENTER: ['C']
+    };
+    const tokens = x => Array.isArray(x) ? x.flatMap(tokens) : String(x || '').toUpperCase().split(/[^A-Z]+/).filter(Boolean);
+    const norm = x => String(x || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const resolve = (own, projected) => {
+      if (std.includes(own)) return own;
+      const a = tokens(projected), b = tokens(own);
+      for (const t of a.concat(b)) {
+        if (std.includes(t)) return t;
+      }
+      for (const t of a.concat(b)) {
+        if (generic[t]) return generic[t][0];
+      }
+      return null;
+    };
+    const roster = Array.isArray(d.def_roster) ? d.def_roster : [];
+    Object.values(d.players || {}).forEach(pl => {
+      if (std.includes(pl.position)) return;
+      const rp = roster.find(r => r.slug === pl.slug) || roster.find(r => norm(r.name) === norm(pl.name));
+      const mapped = resolve(pl.position, rp && rp.positions);
+      if (mapped) {
+        pl.listed_position = pl.position;
+        pl.position = mapped;
+      }
+    });
+    roster.forEach(rp => {
+      const positions = Array.isArray(rp.positions) ? rp.positions : [];
+      if (positions.length && positions.every(t => std.includes(t))) return;
+      const expanded = [];
+      tokens(positions).forEach(t => {
+        (std.includes(t) ? [t] : (generic[t] || [])).forEach(v => { if (!expanded.includes(v)) expanded.push(v); });
+      });
+      const known = d.players && d.players[rp.slug];
+      if (known && std.includes(known.position) && !expanded.includes(known.position)) expanded.unshift(known.position);
+      if (expanded.length) rp.positions = expanded;
+    });
+
+    const stats = d.dvp && d.dvp.stats;
+    if (!stats) return d;
+    const combos = { pr: ['points', 'rebounds'], pa: ['points', 'assists'], ra: ['rebounds', 'assists'] };
+    Object.keys(combos).forEach(key => {
+      if (stats[key]) return;
+      const parts = combos[key];
+      if (!parts.every(c => stats[c] && stats[c].by_position)) return;
+      const by_position = {};
+      std.forEach(pos => {
+        const comps = parts.map(c => stats[c].by_position[pos] || {});
+        const dd = {};
+        Object.keys(comps[0]).forEach(t => { dd[t] = {}; });
+        [null, 'last_5', 'last_10'].forEach(win => {
+          const vals = {};
+          Object.keys(dd).forEach(t => {
+            const v = comps.map(c => {
+              const e = c[t] || {};
+              return (win ? (e[win] || {}) : e).value;
+            });
+            if (v.every(x => x != null && !isNaN(Number(x)))) vals[t] = Number(v.reduce((a, x) => a + Number(x), 0).toFixed(1));
+          });
+          Object.keys(dd).forEach(t => {
+            const e = t in vals
+              ? { rank: 1 + Object.values(vals).filter(x => x < vals[t]).length, value: vals[t] }
+              : { rank: null, value: null };
+            if (win) dd[t][win] = e; else Object.assign(dd[t], e);
+          });
+        });
+        by_position[pos] = dd;
+      });
+      stats[key] = { board_id: 'computed:' + parts.join('+'), computed_from: parts, by_position };
+    });
+    return d;
   }
 
   function getDvpEntry(statKey, pos, team, winKey) {
@@ -886,7 +964,7 @@
     try {
       const r = await fetch('./nba_data.json?t=' + Math.floor(Date.now() / 60000));
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
+      const d = normalizeNbaDvpData(await r.json());
       state.data = d;
       Object.keys(TEAM_DATE_CACHE).forEach(k => { delete TEAM_DATE_CACHE[k]; });
       loadExtras();
@@ -2818,7 +2896,9 @@
       '</div></div>' +
       '<div class="nba-dvp-grid">' +
       dvpBox('points', 'PTS') + dvpBox('rebounds', 'REB') + dvpBox('assists', 'AST') + dvpBox('threes', '3PM') +
-      dvpBox('pra', 'PRA') + dvpBox('steals', 'STL') + dvpBox('blocks', 'BLK') + dvpBox('stocks', 'S+B') + dvpBox('turnovers', 'TOV') +
+      dvpBox('pra', 'PRA') +
+      (['player_points_rebounds', 'player_points_assists', 'player_rebounds_assists'].includes(propType)
+        ? dvpBox(propDvpKey(propType), MARKET_META[propType].short) : '') + dvpBox('steals', 'STL') + dvpBox('blocks', 'BLK') + dvpBox('stocks', 'S+B') + dvpBox('turnovers', 'TOV') +
       '</div></div>';
 
     // Card 2: Split Comparison Card
