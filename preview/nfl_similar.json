@@ -40233,6 +40233,369 @@
      }
     }
    ]
+  },
+  "erik-ezukanma": {
+   "opponent": "SF",
+   "traits": [
+    "Mostly zone",
+    "Single-high heavy",
+    "High pressure rate",
+    "Tough on slot receivers"
+   ],
+   "games": [
+    {
+     "date": "2026-12-24",
+     "opponent": "HOU",
+     "reason": "Similar production allowed to outside receivers and two-high rate",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 14,
+      "home": true
+     }
+    }
+   ],
+   "note": "Only 1 game this season in the site game log"
+  },
+  "foyesade-oluokun": {
+   "opponent": "WAS",
+   "traits": [
+    "Allows many passing yards",
+    "Stingy run defense"
+   ],
+   "games": [
+    {
+     "date": "2026-11-05",
+     "opponent": "BAL",
+     "reason": "Similar yards per carry allowed and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 82,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-11",
+     "opponent": "PHI",
+     "reason": "Similar yards per pass attempt allowed and pressure rate",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 100,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-12-20",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 100,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-18",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 94,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-09-27",
+     "opponent": "NE",
+     "reason": "Similar yards per pass attempt allowed and passing yards allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 84,
+      "home": true
+     }
+    }
+   ]
+  },
+  "jourdan-lewis": {
+   "opponent": "WAS",
+   "traits": [
+    "Allows many passing yards",
+    "Stingy run defense"
+   ],
+   "games": [
+    {
+     "date": "2026-11-05",
+     "opponent": "BAL",
+     "reason": "Similar yards per carry allowed and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 27,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-11",
+     "opponent": "PHI",
+     "reason": "Similar yards per pass attempt allowed and pressure rate",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 66,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-12-20",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 74,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-18",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 65,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-11-29",
+     "opponent": "TEN",
+     "reason": "Similar passing yards allowed and yards per carry allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 66,
+      "home": true
+     }
+    }
+   ]
+  },
+  "montaric-brown": {
+   "opponent": "WAS",
+   "traits": [
+    "Allows many passing yards",
+    "Stingy run defense"
+   ],
+   "games": [
+    {
+     "date": "2026-11-05",
+     "opponent": "BAL",
+     "reason": "Similar yards per carry allowed and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 75,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-11",
+     "opponent": "PHI",
+     "reason": "Similar yards per pass attempt allowed and pressure rate",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 10,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-12-20",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 100,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-09-27",
+     "opponent": "NE",
+     "reason": "Similar yards per pass attempt allowed and passing yards allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 48,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-11-29",
+     "opponent": "TEN",
+     "reason": "Similar passing yards allowed and yards per carry allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 70,
+      "home": true
+     }
+    }
+   ]
+  },
+  "ventrell-miller": {
+   "opponent": "WAS",
+   "traits": [
+    "Allows many passing yards",
+    "Stingy run defense"
+   ],
+   "games": [
+    {
+     "date": "2026-11-05",
+     "opponent": "BAL",
+     "reason": "Similar yards per carry allowed and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 62,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-11",
+     "opponent": "PHI",
+     "reason": "Similar yards per pass attempt allowed and pressure rate",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 73,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-12-20",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 72,
+      "home": false
+     }
+    },
+    {
+     "date": "2026-10-18",
+     "opponent": "HOU",
+     "reason": "Similar pressure rate and yards per pass attempt allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 84,
+      "home": true
+     }
+    },
+    {
+     "date": "2026-09-27",
+     "opponent": "NE",
+     "reason": "Similar yards per pass attempt allowed and passing yards allowed",
+     "stats": {
+      "targets": 0,
+      "receptions": 0,
+      "receiving_yards": 0,
+      "longest_reception": 0,
+      "touchdowns": 0,
+      "anytime_td": 0,
+      "snap_pct": 73,
+      "home": true
+     }
+    }
+   ]
   }
  }
 }
