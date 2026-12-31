@@ -204,11 +204,15 @@
 }
 .nba-reset-btn:hover { background: rgba(239, 68, 68, .22); }
 
+
 .nba-count {
   margin-left: auto; font-size: 11px; color: #34d399;
   background: var(--zs-nba-accent-dim);
   border: 1px solid rgba(16, 185, 129, .3);
   border-radius: 999px; padding: 4px 10px; font-weight: 600; white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .nba-count { white-space: normal; margin-left: 0; max-width: 100%; }
 }
 
 /* High-Density Dense Props & Defensive Tables */
